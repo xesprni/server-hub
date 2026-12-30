@@ -6,8 +6,8 @@ impl Agent {
         match t.op.as_str() {
             "summary" | "network" | "processes" => metrics::diagnose(&t.op).await,
             "discover" => discovery::discover(&self.config).await,
-            "read" | "write" | "list" | "file_chunk" | "file_meta" | "file_stage"
-            | "file_finish" => {
+            "verify_write" | "read" | "write" | "list" | "file_chunk" | "file_meta"
+            | "file_stage" | "file_finish" => {
                 let state = self.state.clone();
                 let s = s.clone();
                 let task: Task = serde_json::from_value(json!(t))?;

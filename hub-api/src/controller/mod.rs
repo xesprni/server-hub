@@ -45,6 +45,8 @@ pub fn routes() -> Router<Hub> {
         ("post", "/hosts/{host}/tasks", "task"),
         ("post", "/hosts/{host}/files", "file"),
         ("get", "/tasks/{task_id}", "result"),
+        ("post", "/tasks/{task_id}/inspect", "inspectTask"),
+        ("post", "/tasks/{task_id}/fence", "fenceTask"),
         ("post", "/transfers", "transfer"),
         ("get", "/transfers/{transfer}", "transferStatus"),
         ("put", "/transfers/{transfer}/parts/{part}", "putPart"),

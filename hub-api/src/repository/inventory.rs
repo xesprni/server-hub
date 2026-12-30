@@ -65,7 +65,8 @@ impl Tx {
                 .exec(&self.0)
                 .await?
                 .rows_affected,
-        )
+        )?;
+        self.cancel_stale_parts(host).await
     }
     pub async fn version(&self, i: &Instance, new: &V) -> Result<()> {
         let mut info = i.info.clone();
@@ -93,6 +94,6 @@ impl Tx {
                 [key.into(), json!(items).into(), engines.into()],
             ))
             .await?;
-        Ok(())
+        self.cancel_stale_parts(key).await
     }
 }

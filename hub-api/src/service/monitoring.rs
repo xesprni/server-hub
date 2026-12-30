@@ -125,6 +125,7 @@ impl Hub {
             tx.serialize(c.credential).await?;
         }
         let actor = tx.identify(c.credential, false).await?;
+        self.authenticated(c.credential)?;
         let outcome = self.remote_request(tx, &actor, &c).await;
         self.store
             .audit(Audit {

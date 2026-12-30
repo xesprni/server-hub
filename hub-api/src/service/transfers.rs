@@ -68,9 +68,14 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     } else {
         key(v, "transfer")?.to_owned()
     };
-    let host = tx.transfer_host(&tid, &a.name).await?;
+    let owner = if op == "cancelTransfer" && a.unrestricted() {
+        None
+    } else {
+        Some(a.name.as_str())
+    };
+    let host = tx.transfer_host(&tid, owner).await?;
     let h = tx.host(&host).await?;
-    let t = tx.transfer(&tid, &a.name).await?;
+    let t = tx.transfer(&tid, owner).await?;
     if op == "cancelTransfer" {
         ensure(
             t.state != "committing" && (t.mode == "read" || t.state != "complete"),
@@ -94,7 +99,10 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     let mut args = json!(t);
     args["binding"] = i.info["source"].clone();
     let (action, part, checksum) = match op {
-        "transfer" => ("file_meta", -1, ""),
+        "transfer" => {
+            args["max_bytes"] = json!(setting("MAX_FILE_BYTES", MAX_FILE).min(MAX_FILE));
+            ("file_meta", -1, "")
+        }
         "finishTransfer" if t.mode == "write" => ("file_finish", -2, t.digest.as_str()),
         "putPart" | "getPart" => {
             let p = num(v, "part")?;
@@ -128,6 +136,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     )?;
     if t.mode == "write" {
         ensure(!tx.locked(&t.host, &t.service).await?, CONFLICT)?;
+        tx.no_uncertain_job(&t.host, &t.service).await?;
     }
     if action == "file_finish" {
         ensure(tx.completed_parts(&tid).await? == parts as u64, CONFLICT)?;
@@ -144,16 +153,37 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             actor: &a.name,
             op: action,
             service: &t.service,
-            args,
+            args: args.clone(),
             deadline: t.expires,
             rev: t.rev,
             instance_rev: t.instance_rev,
             release: None,
         })
         .await?;
+    if action == "file_finish" {
+        inspection::remember(tx, task, &h, &args, action).await?;
+    }
     tx.track_part(tid.clone(), part, task, checksum.into())
         .await?;
     Ok(response(task))
+}
+pub(super) fn checked_receipt(t: &Task, result: &V) -> V {
+    if t.op == "file_meta" && result["ok"] != false {
+        let max = setting("MAX_FILE_BYTES", MAX_FILE)
+            .min(MAX_FILE)
+            .min(t.args["max_bytes"].as_i64().unwrap_or(MAX_FILE));
+        let data = &result["data"];
+        if result["ok"] != true
+            || result["unknown"] == true
+            || !data["size"]
+                .as_i64()
+                .is_some_and(|n| (0..=max).contains(&n))
+            || !data["version"].as_str().is_some_and(digest)
+        {
+            return json!({"ok":false,"error":"file metadata invalid or exceeds configured size limit"});
+        }
+    }
+    result.clone()
 }
 pub(super) async fn receipt(tx: &Tx, t: &Task, result: &V) -> Result<()> {
     let ok = result["ok"] == true;

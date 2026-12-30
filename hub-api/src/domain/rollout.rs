@@ -71,18 +71,39 @@ fn last<'a>(history: &'a [V], host: &str) -> Option<&'a V> {
         .rev()
         .find(|r| r["host"] == host && (r["ok"].is_boolean() || r["verified"] == true))
 }
+/// Only a verified observation of the previous version or a successful rollback
+/// retires a possible side effect. An unchanged attempt says nothing about prior attempts.
+pub fn changed(history: &[V], host: &str) -> bool {
+    let mut dirty = false;
+    for entry in history.iter().filter(|e| e["host"] == host) {
+        if entry["verified"] == true {
+            dirty = entry["changed"] != false;
+        } else if entry["rollback"] == true && entry["ok"] == true {
+            dirty = false
+        } else if entry["changed"] == true
+            || entry["ok"].is_boolean() && entry["unchanged"] != true && entry["changed"] != false
+        {
+            dirty = true
+        }
+    }
+    dirty
+}
 pub fn changed_target(plan: &V, history: &[V], index: i32) -> Result<Option<i32>> {
     for i in (0..=index).rev() {
-        let host = key(&plan["targets"][i as usize], "host")?;
-        if last(history, host).is_some_and(|r| {
-            r["changed"]
-                .as_bool()
-                .unwrap_or(!(r["rollback"] == true && r["ok"] == true))
-        }) {
+        if changed(history, key(&plan["targets"][i as usize], "host")?) {
             return Ok(Some(i));
         }
     }
     Ok(None)
+}
+pub fn interrupted_state(op: &str, sent: bool) -> &'static str {
+    if sent || op == "release_check" {
+        "unknown"
+    } else if op == "rollback" {
+        "blocked"
+    } else {
+        "paused"
+    }
 }
 pub fn all_prior_succeeded(plan: &V, history: &[V], index: i32) -> Result<bool> {
     for i in 0..index {
@@ -140,5 +161,30 @@ mod tests {
             );
             assert_eq!(next(s, false, true, 1, 3).0, "blocked");
         }
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+    #[test]
+    fn unchanged_does_not_reset_prior_state() {
+        let mut events = vec![
+            json!({"host":"one","ok":false,"changed":true}),
+            json!({"host":"one","ok":false,"unchanged":true,"changed":false}),
+        ];
+        assert!(changed(&events, "one"));
+        assert_eq!(
+            changed_target(&json!({"targets":[{"host":"one"}]}), &events, 0).unwrap(),
+            Some(0)
+        );
+        events.push(json!({"host":"one","ok":true,"rollback":true}));
+        assert!(!changed(&events, "one"));
+        events.push(json!({"host":"one","verified":true,"changed":true}));
+        assert!(changed(&events, "one"));
+        events.push(json!({"host":"one","verified":true,"changed":false}));
+        assert!(!changed(&events, "one"));
+        assert_eq!(interrupted_state("rollback", false), "blocked");
+        assert_eq!(interrupted_state("rollback", true), "unknown");
     }
 }

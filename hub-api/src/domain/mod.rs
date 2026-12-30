@@ -1,6 +1,7 @@
 mod identity;
 pub mod metrics;
 mod models;
+pub mod rate;
 pub mod rollout;
 mod subscription;
 pub use identity::*;

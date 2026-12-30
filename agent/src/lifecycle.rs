@@ -30,3 +30,43 @@ pub(super) async fn lifecycle(s: &V, action: &str) -> Result<String> {
         _ => run(field(s, "driver")?, &[action], 30).await,
     }
 }
+
+pub(super) async fn observe(s: &V, t: &Task) -> Result<V> {
+    let name = field(s, "name")?;
+    ensure!(id(name));
+    let state = match field(s, "runtime")? {
+        "docker" | "podman" => {
+            run(
+                field(s, "runtime")?,
+                &["inspect", "--format", "{{.State.Status}}", name],
+                6,
+            )
+            .await?
+        }
+        "systemd" => {
+            run(
+                "systemctl",
+                &["show", "-p", "ActiveState", "--value", name],
+                6,
+            )
+            .await?
+        }
+        "launchd" => {
+            let target = format!("{}/{name}", s["domain"].as_str().unwrap_or("system"));
+            let status = run("launchctl", &["print", &target], 6).await?;
+            status
+                .lines()
+                .find_map(|l| l.trim().strip_prefix("state = "))
+                .context("no runtime evidence")?
+                .to_owned()
+        }
+        _ => crate::service::status(s).await?,
+    };
+    let observed = match state.as_str() {
+        "running" | "active" => "running",
+        "inactive" | "stopped" | "exited" | "not running" => "stopped",
+        v if shared::digest(v) => "running",
+        _ => anyhow::bail!("ambiguous runtime observation"),
+    };
+    Ok(json!({"prior":t.args["prior"],"challenge":t.args["challenge"],"observed":observed}))
+}

@@ -124,7 +124,9 @@ async fn enqueue(tx: &Tx, a: &Actor, host: &str, op: &str, v: &V) -> Result<V> {
     let action = key(v, "op")?;
     let cap = shared::capability(action).ok_or(BAD)?;
     ensure(
-        !matches!(cap, "deploy" | "upgrade") && !action.starts_with("file_"),
+        !matches!(cap, "deploy" | "upgrade")
+            && !action.starts_with("verify_")
+            && !action.starts_with("file_"),
         DENY,
     )?;
     if op == "file" {
@@ -144,6 +146,7 @@ async fn enqueue(tx: &Tx, a: &Actor, host: &str, op: &str, v: &V) -> Result<V> {
         }
         if matches!(cap, "write" | "control") {
             ensure(!tx.locked(host, service).await?, CONFLICT)?;
+            tx.no_uncertain_job(host, service).await?;
         }
         if action == "write" {
             ensure(
@@ -170,12 +173,13 @@ async fn enqueue(tx: &Tx, a: &Actor, host: &str, op: &str, v: &V) -> Result<V> {
         host,
         op: action,
         service,
-        args,
+        args: args.clone(),
         deadline: now() + setting("TASK_SECONDS", 300),
         rev: h.rev,
         instance_rev,
         release: None,
     };
     let id = tx.enqueue(job).await?;
+    inspection::remember(tx, id, &h, &args, action).await?;
     Ok(json!({"id":id,"url":format!("/tasks/{id}")}))
 }

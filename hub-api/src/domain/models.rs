@@ -58,6 +58,8 @@ pub struct Task {
     pub release: Option<i64>,
     pub state: String,
     pub result: Option<V>,
+    pub evidence: V,
+    pub verifies: Option<i64>,
 }
 pub struct Job<'a> {
     pub host: &'a str,

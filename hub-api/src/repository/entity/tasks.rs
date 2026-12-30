@@ -15,6 +15,8 @@ pub struct Model {
     pub release: Option<i64>,
     pub state: String,
     pub result: Option<Json>,
+    pub evidence: Json,
+    pub verifies: Option<i64>,
     pub created: i64,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

@@ -2,6 +2,15 @@ use super::*;
 use releases::{Column as R, Entity as Releases};
 use tasks::{Column as T, Entity as Tasks};
 impl Tx {
+    pub async fn release_plan(&self, id: i64) -> Result<V> {
+        Releases::find_by_id(id)
+            .select_only()
+            .column(R::Plan)
+            .into_tuple()
+            .one(&self.0)
+            .await?
+            .ok_or(MISSING)
+    }
     pub async fn last_step(&self, release: i64) -> Result<Task> {
         Ok(Tasks::find()
             .filter(T::Release.eq(release))
@@ -18,6 +27,20 @@ impl Tx {
                 .one(&self.0)
                 .await?
                 .is_some(),
+            CONFLICT,
+        )
+    }
+    pub async fn no_uncertain_job(&self, host: &str, service: &str) -> Result<()> {
+        ensure(
+            Tasks::find()
+                .filter(T::Host.eq(host))
+                .filter(T::Service.eq(service))
+                .filter(T::Release.is_null())
+                .filter(T::State.eq("unknown"))
+                .filter(T::Op.is_in(["write", "file_finish", "start", "stop", "restart"]))
+                .one(&self.0)
+                .await?
+                .is_none(),
             CONFLICT,
         )
     }
@@ -67,7 +90,7 @@ impl Tx {
                 continue;
             }
             let uncertain = job.state == "sent" || job.op == "release_check";
-            let state = if uncertain { "unknown" } else { "paused" };
+            let state = rollout::interrupted_state(&job.op, uncertain);
             let reason = if host.is_some() {
                 "revoked"
             } else {

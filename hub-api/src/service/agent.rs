@@ -23,6 +23,7 @@ impl Hub {
         let h = tx
             .heartbeat(credential, v["version"].as_str().filter(|s| id(s)))
             .await?;
+        self.authenticated(credential)?;
         if v.get("caps").is_some() {
             let caps = names(v, "caps")?;
             if caps != h.caps {
@@ -78,7 +79,7 @@ impl Hub {
                     if let Some(rid) = t.release {
                         let r = tx.release(rid, true).await?;
                         if tx.last_step(rid).await?.id == t.id {
-                            tx.transition(rid,if unknown{"unknown"}else{"paused"},r.cursor,json!({"host":h.id,"task":t.id,"unknown":unknown,"reason":message,"at":now()})).await?;
+                            tx.transition(rid,rollout::interrupted_state(&t.op,unknown),r.cursor,json!({"host":h.id,"task":t.id,"unknown":unknown,"reason":message,"at":now()})).await?;
                         }
                     }
                     if t.op.starts_with("file_") {
@@ -97,11 +98,49 @@ impl Hub {
     pub async fn receipt(&self, credential: &str, v: &V) -> Result<()> {
         let id = num(v, "id")?;
         let result = &v["result"];
-        let ok = result["ok"].as_bool().ok_or(BAD)?;
+
         let tx = self.store.begin().await?;
         let h = tx.heartbeat(credential, None).await?;
+        self.authenticated(credential)?;
         let t = tx.lock_task(&h.id, id).await?;
         if matches!(t.state.as_str(), "sent" | "unknown") {
+            if t.verifies.is_some() {
+                inspection::finish(&tx, &h, &t, result).await?;
+                return tx.commit().await;
+            }
+            if t.release.is_none()
+                && inspection::mutation(&t.op)
+                && (t.state == "unknown" || h.rev != t.rev || t.deadline <= now())
+            {
+                if t.state == "sent" {
+                    tx.task_state(
+                        id,
+                        "unknown",
+                        Some(
+                            json!({"unknown":true,"ok":false,"error":"fresh inspection required"}),
+                        ),
+                    )
+                    .await?
+                }
+                return tx.commit().await;
+            }
+            if t.op == "discover"
+                && (t.state == "unknown"
+                    || t.deadline <= now()
+                    || h.rev != t.rev
+                    || allowed(&tx, &h, &t).await.is_err())
+            {
+                tx.task_state(
+                    id,
+                    "denied",
+                    Some(json!({"ok":false,"error":"stale inventory"})),
+                )
+                .await?;
+                return tx.commit().await;
+            }
+            let normalized = transfers::checked_receipt(&t, result);
+            let result = &normalized;
+            let ok = result["ok"].as_bool().ok_or(BAD)?;
             if let Some(rid) = t.release
                 && !release::recovery::current(&tx, &t, rid).await?
             {
@@ -179,6 +218,9 @@ async fn allowed(tx: &Tx, h: &Host, t: &Task) -> Result<()> {
             CONFLICT,
         )?;
     }
+    if t.verifies.is_some() {
+        inspection::permitted(tx, h, t, &a).await?;
+    }
     if t.op.starts_with("file_") {
         ensure(tx.transfer_open(t.id).await?, CONFLICT)?;
     }
@@ -191,6 +233,9 @@ async fn allowed(tx: &Tx, h: &Host, t: &Task) -> Result<()> {
         ensure(a.scope.is_empty(), DENY)?;
         if matches!(cap, "write" | "control") {
             tx.instance(&h.id, &t.service, true).await?;
+            if t.verifies.is_none() {
+                tx.no_uncertain_job(&h.id, &t.service).await?;
+            }
             ensure(!tx.locked(&h.id, &t.service).await?, CONFLICT)?;
         }
     }

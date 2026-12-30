@@ -16,6 +16,8 @@ impl From<tasks::Model> for Task {
             release: t.release,
             state: t.state,
             result: t.result,
+            evidence: t.evidence,
+            verifies: t.verifies,
         }
     }
 }
@@ -58,6 +60,26 @@ impl Tx {
             ..Default::default()
         };
         Ok(Jobs::insert(row).exec(&self.0).await?.last_insert_id)
+    }
+    pub async fn evidence(&self, id: i64, value: V) -> Result<()> {
+        saved(
+            Jobs::update_many()
+                .filter(T::Id.eq(id))
+                .col_expr(T::Evidence, Expr::value(value))
+                .exec(&self.0)
+                .await?
+                .rows_affected,
+        )
+    }
+    pub async fn verifying(&self, id: i64, original: i64) -> Result<()> {
+        saved(
+            Jobs::update_many()
+                .filter(T::Id.eq(id))
+                .col_expr(T::Verifies, Expr::value(original))
+                .exec(&self.0)
+                .await?
+                .rows_affected,
+        )
     }
     pub async fn next_task(&self, host: &str) -> Result<Option<Task>> {
         Ok(Jobs::find()

@@ -93,6 +93,7 @@ pub(super) fn target(op: &str, v: &V) -> String {
         "release_id",
         "sub_id",
         "node_id",
+        "machine_id",
         "path",
     ]
     .iter()

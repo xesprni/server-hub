@@ -126,10 +126,13 @@ pub(crate) async fn advance(tx: &Tx, rid: i64, t: &Task, out: &V) -> Result<()> 
 pub(super) async fn decide(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
     let rid = num(v, "release_id")?;
     let action = key(v, "action")?;
+    // Lock the fleet in host order before taking the release row, like revoke and receipts.
+    let observed = tx.release_plan(rid).await?;
+    let targets = target_names(&observed)?;
+    let fleet = tx.fleet(&targets).await?;
     let r = tx.release(rid, true).await?;
     let plan = &r.plan;
-    let targets = target_names(plan)?;
-    let fleet = tx.fleet(&targets).await?;
+    ensure(plan == &observed, CONFLICT)?;
     for h in &targets {
         a.group(&fleet.get(h).ok_or(MISSING)?.grp)?;
     }
@@ -187,6 +190,10 @@ pub(super) async fn decide(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
                 "retry" => {
                     back = r.state == "blocked";
                     if !back {
+                        ensure(
+                            !changed(r.history.as_array().ok_or(DOWN)?, &targets[index as usize]),
+                            conflict("rollback or inspect the changed target first"),
+                        )?;
                         let i = tx
                             .instance(
                                 &targets[index as usize],

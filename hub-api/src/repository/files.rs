@@ -35,18 +35,38 @@ impl Tx {
             .await?;
         Ok(())
     }
-    pub async fn transfer_host(&self, id: &str, owner: &str) -> Result<String> {
+    pub async fn transfer_host(&self, id: &str, owner: Option<&str>) -> Result<String> {
         Files::find_by_id(id)
             .select_only()
             .column(F::Host)
-            .filter(F::Actor.eq(owner))
+            .filter(
+                owner
+                    .map(|s| F::Actor.eq(s))
+                    .unwrap_or_else(|| Expr::value(true)),
+            )
             .into_tuple()
             .one(&self.0)
             .await?
             .ok_or(MISSING)
     }
     pub async fn cancel_host_parts(&self, host: &str) -> Result<()> {
+        self.cancel_matching(host, Expr::value(true)).await
+    }
+    pub async fn cancel_stale_parts(&self, host: &str) -> Result<()> {
+        use instances::{Column as I, Entity as Items};
+        let matching = Items::find()
+            .select_only()
+            .column(I::Id)
+            .filter(I::Host.eq(host))
+            .filter(Expr::col((Items, I::Id)).equals((Files, F::Service)))
+            .filter(Expr::col((Items, I::Rev)).equals((Files, F::InstanceRev)))
+            .filter(I::Adopted.eq(true));
+        self.cancel_matching(host, Expr::exists(matching.into_query()).not())
+            .await
+    }
+    async fn cancel_matching(&self, host: &str, filter: SimpleExpr) -> Result<()> {
         let ids = Files::find()
+            .filter(filter)
             .select_only()
             .column(F::Id)
             .filter(F::Host.eq(host))
@@ -110,9 +130,13 @@ impl Tx {
             .await?;
         Ok(())
     }
-    pub async fn transfer(&self, id: &str, owner: &str) -> Result<Transfer> {
+    pub async fn transfer(&self, id: &str, owner: Option<&str>) -> Result<Transfer> {
         let r = Files::find_by_id(id)
-            .filter(F::Actor.eq(owner))
+            .filter(
+                owner
+                    .map(|s| F::Actor.eq(s))
+                    .unwrap_or_else(|| Expr::value(true)),
+            )
             .lock_exclusive()
             .one(&self.0)
             .await?

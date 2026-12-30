@@ -110,6 +110,20 @@ pub(super) fn publish(
     result
 }
 pub fn handle(s: &V, t: &Task) -> Result<V> {
+    if t.op == "verify_write" {
+        let (dir, name) = target(s, field(&t.args, "path")?)?;
+        let actual = version(&dir, &name)?;
+        let observed = if t.args["after"] == actual {
+            "after"
+        } else if t.args["before"] == actual {
+            "before"
+        } else {
+            anyhow::bail!("different file version")
+        };
+        return Ok(
+            json!({"prior":t.args["prior"],"challenge":t.args["challenge"],"observed":observed}),
+        );
+    }
     if t.op == "list" {
         let paths = s["allowed"].as_array().context("missing allowlist")?;
         let prefix = t.args["path"]
@@ -143,6 +157,12 @@ pub fn handle(s: &V, t: &Task) -> Result<V> {
     }
     let mut f = inspect(&dir, &name)?.context("missing file")?;
     let size = f.metadata()?.len();
+    if t.op == "file_meta" {
+        ensure!(
+            size <= t.args["max_bytes"].as_u64().unwrap_or(MAX_FILE as u64),
+            "file exceeds configured size limit"
+        );
+    }
     let version = checksum(&mut f)?;
     if t.op == "file_meta" {
         return Ok(json!({"size":size,"version":version}));

@@ -8,6 +8,7 @@ mod accounts;
 mod agent;
 mod background;
 mod hosts;
+mod inspection;
 mod monitoring;
 mod nodes;
 mod release;
@@ -20,6 +21,7 @@ mod upgrades;
 #[derive(Clone)]
 pub struct Hub {
     store: Store,
+    authenticated: std::sync::Arc<rate::Budget>,
 }
 pub struct Command<'a> {
     pub operation: &'static str,
@@ -42,7 +44,19 @@ impl Hub {
                 .await
                 .map_err(|_| anyhow::anyhow!("bootstrap commit failed"))?;
         }
-        Ok(Self { store })
+        Ok(Self {
+            store,
+            authenticated: std::sync::Arc::new(rate::Budget::new(
+                setting("CREDENTIAL_RPS", 1000),
+                16384,
+            )),
+        })
+    }
+    fn authenticated(&self, key: &str) -> Result<()> {
+        ensure(
+            self.authenticated.take(key),
+            Error(Failure::Busy, "credential limit"),
+        )
     }
     pub async fn ready(&self) -> Result<()> {
         self.store.ready().await
@@ -57,6 +71,10 @@ impl Hub {
             tx.serialize(cmd.credential).await?;
         }
         let actor = tx.identify(cmd.credential, cmd.operation == "login").await;
+        let identified = actor.is_ok();
+        if identified {
+            self.authenticated(cmd.credential)?;
+        }
         let name = actor.as_ref().map_or("anonymous", |a| &a.name).to_owned();
         let r = match actor {
             Ok(a) => run_command(&tx, &a, &cmd).await,
@@ -96,7 +114,7 @@ impl Hub {
         } else {
             // Denials must survive a business rollback without partially applying the command.
             tx.rollback().await?;
-            if r.as_ref().err() != Some(&AUTH) {
+            if identified || r.as_ref().err() != Some(&AUTH) {
                 self.store.audit(audit).await?;
             }
         }
@@ -169,6 +187,7 @@ async fn dispatch(tx: &Tx, a: &Actor, op: &str, v: &V, digest: &str) -> Result<V
         | "ticket" | "metrics" | "incidents" | "rules" | "ruleList" | "capacity" => {
             monitoring::manage(tx, a, op, v).await
         }
+        "inspectTask" | "fenceTask" => inspection::request(tx, a, op, v).await,
         "transfer" | "transferStatus" | "putPart" | "getPart" | "finishTransfer"
         | "cancelTransfer" => transfers::manage(tx, a, op, v).await,
         "upgrades" | "newUpgrade" => upgrades::manage(tx, a, v, op == "newUpgrade").await,

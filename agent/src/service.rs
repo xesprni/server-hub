@@ -78,6 +78,9 @@ pub async fn operate(agent: &Agent, s: &V, t: &Task) -> Result<V> {
     if matches!(t.op.as_str(), "logs" | "start" | "stop" | "restart") {
         return Ok(json!(lifecycle(s, &t.op).await?));
     }
+    if t.op == "verify_control" {
+        return crate::lifecycle::observe(s, t).await;
+    }
     if t.op == "release_check" {
         let actual = status(s).await?;
         ensure!(

@@ -165,6 +165,7 @@ impl Hub {
     pub async fn panel(&self, identity: &NodeIdentity, kind: &str, v: &V) -> Result<V> {
         let tx = self.store.begin().await?;
         let nodes = tx.servers(identity).await?;
+        self.authenticated(&identity.secret)?;
         let ids = nodes.iter().map(|n| n.id).collect::<Vec<_>>();
         let id = ids.first().copied().unwrap_or_default();
         if kind == "nodes" {
@@ -206,6 +207,7 @@ impl Hub {
     pub async fn authorize_node(&self, identity: &NodeIdentity) -> Result<()> {
         let tx = self.store.begin().await?;
         tx.servers(identity).await?;
+        self.authenticated(&identity.secret)?;
         tx.commit().await
     }
     pub async fn node_snapshot(
@@ -214,6 +216,7 @@ impl Hub {
     ) -> Result<(Vec<V>, Vec<(i64, V, Vec<V>)>)> {
         let tx = self.store.begin().await?;
         let nodes = tx.servers(identity).await?;
+        self.authenticated(&identity.secret)?;
         let ids = nodes.iter().map(|n| n.id).collect::<Vec<_>>();
         let mut users = tx.allowed_users(&ids).await?;
         tx.touch_nodes(&ids, true, false).await?;

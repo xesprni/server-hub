@@ -74,6 +74,12 @@ pub fn read(path: &Path) -> Result<(V, PathBuf, Vec<String>)> {
 }
 pub fn authorize<'a>(agent: &'a Agent, t: &Task, policy: &[String]) -> Result<&'a V> {
     for caps in [agent.caps.as_slice(), policy] {
+        if t.op == "verify_write" {
+            ensure!(
+                caps.iter().any(|p| p == "read"),
+                "inspection needs read permission"
+            );
+        }
         t.check(caps).map_err(anyhow::Error::msg)?
     }
     let s = &agent.config["services"][&t.service];
