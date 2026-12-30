@@ -16,7 +16,7 @@ impl Tx {
             q = q.filter(C::Node.eq(node))
         }
         let rows = q.order_by_desc(C::Id).limit(200).all(&self.0).await?;
-        Ok(V::Array(rows.into_iter().map(|r|json!({"id":r.id,"node":r.node,"at":r.at,"received":r.received,"billed_at":r.billed_at.unwrap_or(r.at),"unkeyed":r.event.is_none()})).collect()))
+        Ok(V::Array(rows.into_iter().map(|r|json!({"id":r.id,"node":r.node,"at":r.at,"received":r.received,"billed_at":r.billed_at.unwrap_or(r.at),"unkeyed":r.event.is_none(),"clock_skew":r.at.abs_diff(r.received)>30})).collect()))
     }
     pub async fn billing_time(&self) -> Result<i64> {
         let row = self
@@ -56,7 +56,20 @@ impl Tx {
             return Ok((id, false, vec![], row.clock));
         }
         ensure(row.permitted == Some(true), DENY)?;
-        Ok((row.fresh.ok_or(BAD)?, true, row.metered, row.clock))
+        if let Some(id) = row.fresh {
+            return Ok((id, true, row.metered, row.clock));
+        }
+        // A same-key writer can commit between our statement snapshot and ON CONFLICT.
+        // Re-read in a new READ COMMITTED statement and compare content before acknowledging.
+        let Some(event) = event else { return Err(BAD) };
+        let prior = reports::Entity::find()
+            .filter(reports::Column::Node.eq(node.id))
+            .filter(reports::Column::Event.eq(event))
+            .one(&self.0)
+            .await?
+            .ok_or(BAD)?;
+        ensure(prior.digest == digest, CONFLICT)?;
+        Ok((prior.id, false, vec![], row.clock))
     }
     pub async fn charge(
         &self,

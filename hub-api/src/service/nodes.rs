@@ -36,7 +36,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             let secret = token();
             let id = if op.ends_with("Machine") {
                 let id = num(v, "machine_id")?;
-                tx.owns_machine(a, id, None).await?;
+                tx.owns_machine(a, id, None, true).await?;
                 tx.machine_key(id, hash(&secret), revoked).await?;
                 id
             } else {
@@ -116,7 +116,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     };
     a.group(&node.group)?;
     if let Some(m) = node.machine {
-        tx.owns_machine(a, m, Some(&node.group)).await?;
+        tx.owns_machine(a, m, Some(&node.group), false).await?;
     }
     let reset = prior.as_ref().is_none_or(|(_, p)| {
         p.machine != node.machine
@@ -142,7 +142,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
 async fn authorize_node(tx: &Tx, a: &Actor, n: &Node) -> Result<()> {
     a.group(&n.group)?;
     if let Some(m) = n.machine {
-        tx.owns_machine(a, m, None).await?;
+        tx.owns_machine(a, m, None, false).await?;
     }
     if let Some(h) = &n.host {
         hosts::check(tx, a, h, "hosts").await?;
@@ -164,7 +164,8 @@ fn config(n: &Server) -> V {
 impl Hub {
     pub async fn panel(&self, identity: &NodeIdentity, kind: &str, v: &V) -> Result<V> {
         let tx = self.store.begin().await?;
-        let nodes = tx.servers(identity).await?;
+        let apply = kind == "report" && v["metrics"].get("hub_users").is_some();
+        let nodes = tx.servers(identity, apply).await?;
         self.authenticated(&identity.secret)?;
         let ids = nodes.iter().map(|n| n.id).collect::<Vec<_>>();
         let id = ids.first().copied().unwrap_or_default();
@@ -199,14 +200,25 @@ impl Hub {
             }
             _ => return Err(MISSING),
         };
-        tx.touch_nodes(&ids, kind == "user", kind == "report")
-            .await?;
+        if apply {
+            tx.activate(&ids).await?;
+        }
         tx.commit().await?;
+        if !apply {
+            self.note_contact(&nodes, kind == "user").await;
+        }
         Ok(result)
+    }
+    async fn note_contact(&self, rows: &[Server], synced: bool) {
+        let age = setting("NODE_CONTACT_SECONDS", 15)
+            .min((setting("NODE_OFFLINE_SECONDS", 180) / 3).max(1));
+        if self.store.contact(rows, synced, age).await.is_err() {
+            eprintln!("node heartbeat deferred")
+        }
     }
     pub async fn authorize_node(&self, identity: &NodeIdentity) -> Result<()> {
         let tx = self.store.begin().await?;
-        tx.servers(identity).await?;
+        tx.servers(identity, false).await?;
         self.authenticated(&identity.secret)?;
         tx.commit().await
     }
@@ -215,12 +227,12 @@ impl Hub {
         identity: &NodeIdentity,
     ) -> Result<(Vec<V>, Vec<(i64, V, Vec<V>)>)> {
         let tx = self.store.begin().await?;
-        let nodes = tx.servers(identity).await?;
+        let nodes = tx.servers(identity, false).await?;
         self.authenticated(&identity.secret)?;
         let ids = nodes.iter().map(|n| n.id).collect::<Vec<_>>();
         let mut users = tx.allowed_users(&ids).await?;
-        tx.touch_nodes(&ids, true, false).await?;
         tx.commit().await?;
+        self.note_contact(&nodes, true).await;
         let data = nodes
             .iter()
             .map(|n| (n.id, config(n), users.remove(&n.id).unwrap_or_default()))

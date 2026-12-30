@@ -22,12 +22,22 @@ impl Tx {
         }
         Ok(V::Array(q.order_by_asc(M::Id).limit(500).all(&self.0).await?.into_iter().map(|m|json!({"id":m.id,"owner":m.owner,"grp":m.grp,"revoked":m.revoked,"generation":m.generation})).collect()))
     }
-    pub async fn owns_machine(&self, a: &Actor, id: i64, bind: Option<&str>) -> Result<()> {
-        let m = Machines::find_by_id(id)
-            .lock_shared()
-            .one(&self.0)
-            .await?
-            .ok_or(MISSING)?;
+    pub async fn owns_machine(
+        &self,
+        a: &Actor,
+        id: i64,
+        bind: Option<&str>,
+        rotate: bool,
+    ) -> Result<()> {
+        let q = Machines::find_by_id(id);
+        let m = if rotate {
+            q.lock_exclusive()
+        } else {
+            q.lock_shared()
+        }
+        .one(&self.0)
+        .await?
+        .ok_or(MISSING)?;
         if !a.unrestricted() {
             ensure(m.owner.as_ref() == Some(&a.name), DENY)?;
             a.group(m.grp.as_deref().ok_or(DENY)?)?;

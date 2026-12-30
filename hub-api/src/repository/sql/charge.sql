@@ -1,4 +1,4 @@
--- Caller holds the enabled node row lock. Read existing idempotency keys first.
+-- Caller holds a shared identity lock. An existing event never waits for a billing row.
 -- Acquire all subscriptions in order *before* allocating the report sequence.
 WITH prior AS MATERIALIZED (
   SELECT id,digest FROM reports WHERE node=$1 AND event=$2
@@ -14,8 +14,9 @@ WITH prior AS MATERIALIZED (
 ), inserted AS (
   INSERT INTO reports(node,event,at,received,billed_at,digest)
   SELECT $1,$2,coalesce($5,clock),clock,
-         CASE WHEN $5<clock-30 THEN $5 ELSE clock END,$6
+         clock,$6
   FROM checks WHERE permitted AND ($5 IS NULL OR $5 BETWEEN 0 AND clock+30)
+  ON CONFLICT(node,event) DO NOTHING
   RETURNING id
 )
 SELECT (SELECT id FROM prior) AS prior,(SELECT digest FROM prior) AS digest,

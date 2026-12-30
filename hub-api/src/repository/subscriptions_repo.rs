@@ -63,7 +63,9 @@ impl Tx {
             let (digest, credential) = credentials.ok_or(BAD)?;
             row.token = Set(digest);
             row.credential = Set(credential);
-            row.since = Set(now());
+            let at = self.billing_time().await?;
+            row.since = Set(at);
+            row.changed = Set(at);
             Ok(Subs::insert(row).exec(&self.0).await?.last_insert_id)
         }
     }

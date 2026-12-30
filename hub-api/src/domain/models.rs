@@ -125,6 +125,9 @@ pub struct NodeIdentity {
     pub node: Option<i64>,
 }
 pub struct Server {
+    pub seen: Option<i64>,
+    pub synced: i64,
+    pub generation: i64,
     pub ready: bool,
     pub group: String,
     pub id: i64,

@@ -32,22 +32,10 @@ def adapt(name, src):
         src, count = re.subn(r'"/api/v[12]/server/', '"/api/server/', src)
         if count != 11:
             raise ValueError(f"Unexpected endpoint count {count}")
-        src = once(src, "import (", 'import (\n "crypto/rand"')
         src = once(
             src,
             'return c.postJSON("/api/server/report", payload)',
-            """
-        if len(traffic)==0 { return c.postJSON("/api/server/report", payload) }
-        // All retries for this flush carry the same event id and accounting time.
-        payload["event"]=rand.Text()
-        payload["at"]=time.Now().Unix()
-        var err error
-        for attempt:=0;attempt<3;attempt++ {
-            if attempt>0 {time.Sleep(time.Duration(attempt)*250*time.Millisecond)}
-            err=c.postJSON("/api/server/report",payload)
-            if err==nil{return nil}
-        }
-        return err""",
+            "return c.reportQueue(payload)",
         )
         src = once(
             src,
@@ -78,6 +66,11 @@ def adapt(name, src):
             "current = append([]model.UserSpec(nil), filtered...)",
             "current = append([]model.UserSpec{}, filtered...)",
         )
+    src = once(
+        src,
+        "s.tracker.RestoreTraffic(traffic)",
+        "if persisted,ok:=err.(interface{HubPersisted() bool}); !ok || !persisted.HubPersisted() { s.tracker.RestoreTraffic(traffic) }",
+    )
     # Reconcile empty snapshots and fail closed when disconnected beyond the local lease.
     src = once(
         src,
@@ -156,8 +149,32 @@ def main():
         target = out / path.name
         target.write_text(adapt(name, path.read_text()))
         files[str(path)] = str(target)
+    extension = Path(__file__).resolve().with_name("node-report.go")
+    files[str(root / "internal/panel/hub_outbox.go")] = str(extension)
+    if "--with-test" in sys.argv[3:]:
+        files[str(root / "internal/panel/hub_outbox_test.go")] = str(
+            extension.parent.parent / "tests/usage_queue_test.go"
+        )
     manifest = out / "overlay.json"
     manifest.write_text(json.dumps({"Replace": files}))
+    if "--with-test" in sys.argv[3:]:
+        subprocess.run(
+            [
+                "go",
+                "test",
+                "-c",
+                "-mod=readonly",
+                "-overlay",
+                str(manifest),
+                "-o",
+                str(out / "panel-test"),
+                "./internal/panel",
+            ],
+            cwd=root,
+            check=True,
+            env={**os.environ, "CGO_ENABLED": "0"},
+        )
+        return
     subprocess.run(
         [
             "go",

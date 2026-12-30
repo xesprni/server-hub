@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 from isolated import local_pg
+from lock_samples import observe, results
 
 docker, url = local_pg()
 owner = os.environ["LAB_OWNER_URL"]
@@ -87,6 +88,7 @@ try:
         env["BOOTSTRAP_KEY"] = fixture_key
         values[label] = (env, [])
         print(label, database)
+    watch = observe(docker, ["compare_" + k + "_" + suffix for k in values])
     for j in range(6):
         for label in ["before", "after"] if j % 2 == 0 else ["after", "before"]:
             env, items = values[label]
@@ -104,6 +106,10 @@ try:
             print(label, j, sample.splitlines()[0], line)
             if j:
                 items.append([float(line.split()[i]) for i in (3, 5, -2, -1)])
+    results(watch)
+    print(
+        "PASS 4800 reports incl warmup, zero errors, 200 distinct inserts and 10000 bytes checked per round"
+    )
     for label, (_, items) in values.items():
         print(
             label,

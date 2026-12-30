@@ -144,7 +144,7 @@ impl Tx {
             Ok(Nodes::insert(row).exec(&self.0).await?.last_insert_id)
         }
     }
-    pub async fn servers(&self, identity: &NodeIdentity) -> Result<Vec<Server>> {
+    pub async fn servers(&self, identity: &NodeIdentity, apply: bool) -> Result<Vec<Server>> {
         let mut q = Nodes::find().select_only().columns([
             N::Id,
             N::Name,
@@ -153,6 +153,9 @@ impl Tx {
             N::Enabled,
             N::Ready,
             N::Grp,
+            N::Seen,
+            N::Synced,
+            N::Generation,
         ]);
         if let Some(machine) = identity.machine {
             let m = machines::Entity::find_by_id(machine)
@@ -173,13 +176,28 @@ impl Tx {
         if let Some(id) = identity.node {
             q = q.filter(N::Id.eq(id))
         }
+        let q = if apply {
+            q.lock_exclusive()
+        } else {
+            q.lock_shared()
+        };
         let rows = q
             .filter(N::Enabled.eq(true))
             .filter(N::Revoked.eq(false))
             .order_by_asc(N::Id)
-            .lock_exclusive()
             .limit(101)
-            .into_tuple::<(i64, String, i32, V, bool, bool, String)>()
+            .into_tuple::<(
+                i64,
+                String,
+                i32,
+                V,
+                bool,
+                bool,
+                String,
+                Option<i64>,
+                i64,
+                i64,
+            )>()
             .all(&self.0)
             .await?;
         ensure(rows.len() <= 100, DOWN)?;
@@ -189,15 +207,22 @@ impl Tx {
         )?;
         Ok(rows
             .into_iter()
-            .map(|(id, name, port, routes, enabled, ready, group)| Server {
-                ready,
-                id,
-                name,
-                port,
-                routes,
-                enabled,
-                group,
-            })
+            .map(
+                |(id, name, port, routes, enabled, ready, group, seen, synced, generation)| {
+                    Server {
+                        seen,
+                        synced,
+                        generation,
+                        ready,
+                        id,
+                        name,
+                        port,
+                        routes,
+                        enabled,
+                        group,
+                    }
+                },
+            )
             .collect())
     }
     pub async fn allowed_users(&self, ids: &[i64]) -> Result<HashMap<i64, Vec<V>>> {
@@ -236,31 +261,55 @@ impl Tx {
                 .rows_affected,
         )
     }
-    pub async fn touch_nodes(&self, ids: &[i64], synced: bool, report: bool) -> Result<()> {
-        if ids.is_empty() {
+    pub async fn activate(&self, ids: &[i64]) -> Result<()> {
+        self.0
+            .execute(statement(
+                include_str!("sql/activate.sql"),
+                [now().into(), ids.to_vec().into()],
+            ))
+            .await?;
+        Ok(())
+    }
+}
+impl Store {
+    // Read-only snapshots never upgrade a shared node lock. Coalesce contact times
+    // and skip busy rows after the authorization transaction is closed.
+    pub async fn contact(&self, servers: &[Server], synced: bool, age: i64) -> Result<()> {
+        use sea_orm::sea_query::{LockBehavior, LockType};
+        let at = now();
+        let mut filter = Condition::any();
+        for n in servers {
+            if n.seen.is_none_or(|t| t <= at - age) || synced && n.synced <= at - age {
+                filter = filter.add(
+                    Condition::all()
+                        .add(N::Id.eq(n.id))
+                        .add(N::Generation.eq(n.generation)),
+                );
+            }
+        }
+        if filter.is_empty() {
             return Ok(());
         }
-        if report {
-            self.0
-                .execute(statement(
-                    include_str!("sql/activate.sql"),
-                    [now().into(), ids.to_vec().into()],
-                ))
-                .await?;
-        } else {
-            let mut change = nodes::ActiveModel {
-                seen: Set(Some(now())),
-                ..Default::default()
-            };
-            if synced {
-                change.synced = Set(now())
-            }
-            Nodes::update_many()
-                .set(change)
-                .filter(N::Id.is_in(ids.iter().copied()))
-                .exec(&self.0)
-                .await?;
+        let available = Nodes::find()
+            .select_only()
+            .column(N::Id)
+            .filter(filter)
+            .filter(N::Enabled.eq(true))
+            .filter(N::Revoked.eq(false))
+            .order_by_asc(N::Id)
+            .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked);
+        let mut change = nodes::ActiveModel {
+            seen: Set(Some(at)),
+            ..Default::default()
+        };
+        if synced {
+            change.synced = Set(at)
         }
+        Nodes::update_many()
+            .set(change)
+            .filter(N::Id.in_subquery(available.into_query()))
+            .exec(&self.0)
+            .await?;
         Ok(())
     }
 }

@@ -147,6 +147,8 @@ def exercise(mode, binary, kernel):
     ]
     client = work / (mode + ".json")
     client.write_text(json.dumps(profile))
+    pending = work / ("pending-" + mode)
+    pending.mkdir(mode=0o700)
     name = "hub-xb-" + prefix + mode
     docker = ["docker", "--context", "desktop-linux"]
     command = docker + [
@@ -165,6 +167,10 @@ def exercise(mode, binary, kernel):
         "--pids-limit=100",
         "--tmpfs",
         "/tmp",
+        "-v",
+        f"{pending}:/pending:rw",
+        "-e",
+        "HUB_REPORT_DIR=/pending",
         "-v",
         f"{binary}:/xb:ro",
         "-v",
