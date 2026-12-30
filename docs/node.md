@@ -1,6 +1,6 @@
 # 外部节点客户端构建与复核
 
-Hub 的入口由 hub-api/src/node.rs 定义。示例为 GET /api/server/config、GET /api/server/user、POST /api/server/report、GET /api/server/ws。没有版本前缀、别名、重定向或兼容代理。现成的 Xboard-Node 二进制面向其自己的上游端点，不能直接把地址改成 Hub。下面的构建仅适用于连接 Hub 的节点，继续连接上游的节点保留原版。
+Hub 的入口由 hub-api/src/controller/node.rs 定义。示例为 GET /api/server/config、GET /api/server/user、POST /api/server/report、GET /api/server/ws。没有版本前缀、别名、重定向或兼容代理。现成的 Xboard-Node 二进制面向其自己的上游端点，不能直接把地址改成 Hub。下面的构建仅适用于连接 Hub 的节点，继续连接上游的节点保留原版。
 
 ## 固定输入与产物
 

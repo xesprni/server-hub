@@ -1,0 +1,78 @@
+use super::*;
+pub(crate) fn field<'a>(v: &'a V, k: &str) -> Result<&'a str> {
+    v[k].as_str().context("required field")
+}
+pub(crate) fn seconds(v: &V, k: &str, default: u64) -> Duration {
+    Duration::from_secs(v[k].as_u64().unwrap_or(default).clamp(1, 3600))
+}
+
+pub(crate) fn endpoint(s: &str) -> Result<()> {
+    let url = reqwest::Url::parse(s)?;
+    ensure!(
+        url.scheme() == "https"
+            || (url.scheme() == "http"
+                && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))),
+        "TLS required"
+    );
+    Ok(())
+}
+
+pub fn read(path: &Path) -> Result<(V, PathBuf, Vec<String>)> {
+    let config: V = serde_json::from_slice(&fs::read(path)?)?;
+    let state = PathBuf::from(field(&config, "state")?);
+    ensure!(state.is_absolute(), "use absolute state directory");
+    fs::create_dir_all(&state)?;
+    ensure!(
+        state.metadata()?.permissions().mode() & 0o077 == 0,
+        "private state directory required"
+    );
+    let state = state.canonicalize()?;
+    let caps: Vec<String> = serde_json::from_value(config["caps"].clone())?;
+    let hub = field(&config, "hub")?;
+    endpoint(hub)?;
+    if let Some(m) = config["monitor"].as_str() {
+        endpoint(m)?
+    }
+    let mut roots = vec![];
+    if let Some(services) = config["services"].as_object() {
+        for (name, s) in services {
+            ensure!(id(name));
+            if let Some(root) = s["files"].as_str() {
+                let p = PathBuf::from(root);
+                ensure!(
+                    p.is_absolute()
+                        && p.canonicalize()? == p
+                        && p.is_dir()
+                        && !state.starts_with(&p)
+                        && !p.starts_with(&state)
+                        && !path.canonicalize()?.starts_with(&p)
+                        && !roots
+                            .iter()
+                            .any(|r: &PathBuf| p.starts_with(r) || r.starts_with(&p))
+                        && !services
+                            .values()
+                            .filter_map(|x| x["driver"].as_str())
+                            .any(|d| Path::new(d).starts_with(&p)),
+                    "unsafe file root"
+                );
+                roots.push(p);
+            }
+        }
+    }
+
+    Ok((config, state, caps))
+}
+pub fn authorize<'a>(agent: &'a Agent, t: &Task, policy: &[String]) -> Result<&'a V> {
+    for caps in [agent.caps.as_slice(), policy] {
+        t.check(caps).map_err(anyhow::Error::msg)?
+    }
+    let s = &agent.config["services"][&t.service];
+    if t.adopted {
+        ensure!(
+            s.is_object() && t.args["binding"] == artifacts::binding(s)?,
+            "local binding changed"
+        )
+    }
+
+    Ok(s)
+}

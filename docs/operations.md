@@ -1,5 +1,9 @@
 # 安装、发布与恢复
 
+## 分层版本升级
+
+主控通过 SeaORM 1.1.20 访问 PostgreSQL，底层 SQLx 0.8.6 沿用原连接池与迁移账本。升级前备份，按原步骤执行 migrate，确认九个历史迁移的校验值一致。运行角色仍使用 deploy/runtime.sql。不要导出 ORM 自动生成的建表语句覆盖旧库。Worker 在 monitor-worker 目录执行 npm ci --ignore-scripts 后再构建，Drizzle 0.45.4 映射已有三张 D1 表，schema.sql 仍是初始化入口。监控侧先升级以同时接收单机和批量请求，再升级 Hub；整组回退时反向操作。
+
 ## 配置边界
 
 - 数据库采用 PostgreSQL 18 的单个 hub 库。Compose 中 postgres、migrate、grant、hub 依次就绪。DB_OWNER_KEY、DB_APP_KEY、BOOTSTRAP_KEY 使用不同的本地随机十六进制值。服务身份没有建库和迁移授权，不得修改或删除审计。开发时可显式设置 DATABASE_URL 和 BIND。

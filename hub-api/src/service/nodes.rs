@@ -1,0 +1,173 @@
+use super::*;
+fn address(v: &V) -> Result<&str> {
+    let s = string(v, "address")?;
+    ensure(
+        s.len() <= 253
+            && s.split('.').all(|p| {
+                !p.is_empty()
+                    && p.len() <= 63
+                    && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            }),
+        BAD,
+    )?;
+    Ok(s)
+}
+
+pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
+    a.require("nodes")?;
+    match op {
+        "machine" => {
+            let secret = token();
+            let id = tx.machine(hash(&secret)).await?;
+            return Ok(json!({"id":id,"key":secret}));
+        }
+        "nodes" => {
+            return tx
+                .nodes(a, now() - setting("NODE_OFFLINE_SECONDS", 180))
+                .await;
+        }
+        "nodeGroups" => return Ok(json!(tx.groups_of_nodes(a).await?)),
+        _ => (),
+    }
+    let mut prior = None;
+    let mut values = if op == "editNode" {
+        let id = num(v, "node_id")?;
+        let n = tx.node(id).await?;
+        if let Some(host) = &n.host {
+            hosts::check(tx, a, host, "hosts").await?;
+        }
+        let values = json!({"name":n.name,"address":n.address,"port":n.port,"grp":n.group,"enabled":n.enabled,"machine":n.machine,"host":n.host,"service":n.service,"routes":n.routes});
+        prior = Some((id, n));
+        values
+    } else {
+        json!({"enabled":true,"routes":[]})
+    };
+    values
+        .as_object_mut()
+        .ok_or(BAD)?
+        .extend(v.as_object().ok_or(BAD)?.clone());
+    let n = &values;
+    let port = num(n, "port")?;
+    ensure(
+        (1..=65535).contains(&port) && n["routes"].as_array().is_some_and(|l| l.len() <= 64),
+        BAD,
+    )?;
+    ensure(
+        n["machine"].is_null() || n["machine"].as_i64().is_some_and(|id| id > 0),
+        BAD,
+    )?;
+    for k in ["host", "service"] {
+        ensure(n[k].is_null() || n[k].as_str().is_some_and(id), BAD)?;
+    }
+    let host = n["host"].as_str();
+    let service = n["service"].as_str();
+    if let Some(host) = host {
+        hosts::check(tx, a, host, "hosts").await?;
+        hosts::managed(tx, host, service.ok_or(BAD)?).await?;
+    } else {
+        ensure(service.is_none(), BAD)?;
+    }
+    let node = Node {
+        name: key(n, "name")?.into(),
+        address: address(n)?.into(),
+        port: port as i32,
+        group: key(n, "grp")?.into(),
+        enabled: n["enabled"].as_bool().ok_or(BAD)?,
+        machine: n["machine"].as_i64(),
+        host: host.map(str::to_owned),
+        service: service.map(str::to_owned),
+        routes: n["routes"].clone(),
+    };
+    let reset = prior.as_ref().is_none_or(|(_, p)| {
+        p.host != node.host
+            || p.service != node.service
+            || p.port != node.port
+            || p.address != node.address
+    });
+    let secret = prior.is_none().then(token);
+    let id = tx
+        .save_node(
+            prior.map(|(id, _)| id),
+            node,
+            secret.as_ref().map(hash),
+            reset,
+        )
+        .await?;
+    Ok(match secret {
+        Some(s) => json!({"id":id,"key":s}),
+        None => json!({"id":id}),
+    })
+}
+fn configs(ns: &[Server]) -> Vec<V> {
+    ns.iter()
+        .filter(|n| n.enabled)
+        .map(|n| json!({"id":n.id,"name":n.name,"type":"shadowsocks"}))
+        .collect()
+}
+fn settings() -> V {
+    json!({"push_interval":setting("NODE_PUSH",60),"pull_interval":setting("NODE_PULL",60)})
+}
+fn config(n: &Server) -> V {
+    json!({"node_id":n.id,"protocol":"shadowsocks","cipher":"aes-128-gcm","server_port":n.port,"listen_ip":"0.0.0.0","network":"tcp","base_config":settings(),"routes":n.routes})
+}
+impl Hub {
+    pub async fn panel(&self, identity: &NodeIdentity, kind: &str, v: &V) -> Result<V> {
+        let tx = self.store.begin().await?;
+        let nodes = tx.servers(identity).await?;
+        let ids = nodes.iter().map(|n| n.id).collect::<Vec<_>>();
+        let id = ids[0];
+        if matches!(kind, "user" | "config" | "report" | "push") {
+            ensure(identity.node == Some(id) && nodes.len() == 1, BAD)?;
+        }
+        let result = match kind {
+            "handshake" => {
+                let url = std::env::var("NODE_WS").ok();
+                json!({"settings":settings(),"websocket":{"enabled":url.is_some(),"ws_url":url}})
+            }
+            "nodes" => json!({"nodes":configs(&nodes),"base_config":settings()}),
+            "alive" | "status" => json!({"ok":true}),
+            "config" => config(&nodes[0]),
+            "user" => {
+                json!({"users":tx.allowed_users(&ids).await?.remove(&id).unwrap_or_default()})
+            }
+            "report" | "push" => {
+                if kind == "report"
+                    && let Some(raw) = v["metrics"].get("hub_users")
+                {
+                    let applied: Vec<i64> = serde_json::from_value(raw.clone()).map_err(|_| BAD)?;
+                    ensure(applied.len() <= 5000 && applied.iter().all(|i| *i > 0), BAD)?;
+                    let running = v["metrics"]["kernel_status"].as_bool().ok_or(BAD)?;
+                    ensure(running || applied.is_empty(), BAD)?;
+                    tx.applied(id, applied, running).await?;
+                }
+                traffic::report(&tx, &nodes[0], v, kind == "push").await?
+            }
+            _ => return Err(MISSING),
+        };
+        tx.touch_nodes(&ids, kind == "user", kind == "report")
+            .await?;
+        tx.commit().await?;
+        Ok(result)
+    }
+    pub async fn authorize_node(&self, identity: &NodeIdentity) -> Result<()> {
+        let tx = self.store.begin().await?;
+        tx.servers(identity).await?;
+        tx.commit().await
+    }
+    pub async fn node_snapshot(
+        &self,
+        identity: &NodeIdentity,
+    ) -> Result<(Vec<V>, Vec<(i64, V, Vec<V>)>)> {
+        let tx = self.store.begin().await?;
+        let nodes = tx.servers(identity).await?;
+        let ids = nodes.iter().map(|n| n.id).collect::<Vec<_>>();
+        let mut users = tx.allowed_users(&ids).await?;
+        tx.touch_nodes(&ids, true, false).await?;
+        tx.commit().await?;
+        let data = nodes
+            .iter()
+            .map(|n| (n.id, config(n), users.remove(&n.id).unwrap_or_default()))
+            .collect();
+        Ok((configs(&nodes), data))
+    }
+}

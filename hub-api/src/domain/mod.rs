@@ -1,0 +1,71 @@
+mod identity;
+pub mod metrics;
+mod models;
+pub mod rollout;
+mod subscription;
+pub use identity::*;
+pub use models::*;
+pub use serde_json::{Value as V, json};
+pub use shared::{hash, id, now};
+pub type Result<T> = std::result::Result<T, Error>;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    Invalid,
+    Unauthorized,
+    Forbidden,
+    Missing,
+    Conflict,
+    Busy,
+    Unavailable,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Error(pub Failure, pub &'static str);
+pub const BAD: Error = Error(Failure::Invalid, "invalid request");
+pub const AUTH: Error = Error(Failure::Unauthorized, "invalid credential");
+pub const DENY: Error = Error(Failure::Forbidden, "permission denied");
+pub const MISSING: Error = Error(Failure::Missing, "not found");
+pub const CONFLICT: Error = Error(Failure::Conflict, "state changed, refresh and retry");
+pub const DOWN: Error = Error(Failure::Unavailable, "service unavailable");
+pub fn conflict(message: &'static str) -> Error {
+    Error(Failure::Conflict, message)
+}
+pub fn ensure(condition: bool, error: Error) -> Result<()> {
+    if condition { Ok(()) } else { Err(error) }
+}
+pub fn string<'a>(v: &'a V, k: &str) -> Result<&'a str> {
+    v[k].as_str()
+        .filter(|s| !s.trim().is_empty() && s.len() <= 512 && !s.contains(char::is_control))
+        .ok_or(BAD)
+}
+pub fn key<'a>(v: &'a V, k: &str) -> Result<&'a str> {
+    string(v, k).and_then(|s| if id(s) { Ok(s) } else { Err(BAD) })
+}
+pub fn num(v: &V, k: &str) -> Result<i64> {
+    v[k].as_i64().filter(|i| *i >= 0).ok_or(BAD)
+}
+pub fn names(v: &V, k: &str) -> Result<Vec<String>> {
+    let l: Vec<String> = serde_json::from_value(v[k].clone()).map_err(|_| BAD)?;
+    if l.len() > 100 || !l.iter().all(|s| id(s)) {
+        return Err(BAD);
+    }
+    Ok(l)
+}
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(self.1)
+    }
+}
+impl std::error::Error for Error {}
+impl Failure {
+    pub fn code(self) -> i32 {
+        match self {
+            Self::Invalid => 400,
+            Self::Unauthorized => 401,
+            Self::Forbidden => 403,
+            Self::Missing => 404,
+            Self::Conflict => 409,
+            Self::Busy => 429,
+            Self::Unavailable => 503,
+        }
+    }
+}

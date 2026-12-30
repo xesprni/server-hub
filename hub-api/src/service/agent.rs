@@ -1,0 +1,166 @@
+use super::*;
+use std::collections::HashSet;
+impl Hub {
+    pub async fn register(&self, credential: String, v: &V) -> Result<V> {
+        let control = token();
+        let monitor = token();
+        let registration = RegisteredAgent {
+            enrollment: credential,
+            control: hash(&control),
+            monitor: hash(&monitor),
+            caps: names(v, "caps")?,
+            os: key(v, "os")?,
+            arch: key(v, "arch")?,
+            version: key(v, "version")?,
+        };
+        let tx = self.store.begin().await?;
+        let host = tx.register(registration).await?;
+        tx.commit().await?;
+        Ok(json!({"host":host,"secret":control,"monitor":monitor}))
+    }
+    pub async fn poll(&self, credential: &str, v: &V) -> Result<V> {
+        let tx = self.store.begin().await?;
+        let h = tx
+            .heartbeat(credential, v["version"].as_str().filter(|s| id(s)))
+            .await?;
+        if v.get("caps").is_some() {
+            let caps = names(v, "caps")?;
+            if caps != h.caps {
+                let permits = h
+                    .policy
+                    .into_iter()
+                    .filter(|p| caps.contains(p))
+                    .collect::<Vec<_>>();
+                tx.set_policy(&h.id, permits.clone(), Some(caps)).await?;
+                tx.commit().await?;
+                return Ok(json!({"policy":permits}));
+            }
+        }
+        let mut out = json!({"policy":h.policy});
+        if v["upgrade"].is_object() {
+            upgrades::ack(&tx, &h.id, v).await?
+        }
+        if v["trial"] != true
+            && let Some(t) = tx.next_task(&h.id).await?
+        {
+            match allowed(&tx, &h, &t).await {
+                Ok(()) => {
+                    tx.task_state(t.id, "sent", None).await?;
+                    out["task"] = json!(shared::Task {
+                        id: t.id,
+                        protocol: shared::PROTOCOL,
+                        deadline: t.deadline,
+                        op: t.op,
+                        service: t.service,
+                        args: t.args,
+                        adopted: t.instance_rev > 0
+                    });
+                }
+                Err(e) if e != DOWN => {
+                    let message = if t.deadline <= now() { "expired" } else { e.1 };
+                    let unknown = t.state == "sent";
+                    let state = if unknown { "unknown" } else { "denied" };
+                    tx.task_state(t.id, state, Some(json!({"ok":false,"error":message})))
+                        .await?;
+                    if let Some(rid) = t.release {
+                        tx.halt(rid, if unknown { "unknown" } else { "paused" })
+                            .await?;
+                    }
+                    if !unknown && t.op == "upgrade" {
+                        tx.upgrade_state(t.id, "denied").await?;
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        tx.commit().await?;
+        Ok(out)
+    }
+    pub async fn receipt(&self, credential: &str, v: &V) -> Result<()> {
+        let id = num(v, "id")?;
+        let result = &v["result"];
+        let ok = result["ok"].as_bool().ok_or(BAD)?;
+        let tx = self.store.begin().await?;
+        let h = tx.heartbeat(credential, None).await?;
+        let t = tx.lock_task(&h.id, id).await?;
+        if matches!(t.state.as_str(), "sent" | "unknown") {
+            let state = if result["unknown"] == true {
+                "unknown"
+            } else if ok {
+                "success"
+            } else {
+                "failed"
+            };
+            tx.task_state(id, state, Some(result.clone())).await?;
+            tx.audit(Audit {
+                actor: &t.actor,
+                action: &t.op,
+                target: &format!("{}/{id}", h.id),
+                result: if ok { 200 } else { 422 },
+                request_id: None,
+            })
+            .await?;
+            if !ok && t.op == "upgrade" {
+                tx.upgrade_state(id, "failed").await?;
+            }
+            if t.op.starts_with("file_") {
+                transfers::receipt(&tx, &t, result).await?
+            }
+            if ok && t.op == "discover" {
+                let data = &result["data"];
+                let items = inventory(&data["instances"])?;
+                tx.inventory(&h.id, data["engines"].clone(), items).await?;
+            }
+            if let Some(rid) = t.release {
+                if state == "unknown" {
+                    tx.halt(rid, "unknown").await?
+                } else {
+                    release::advance(&tx, rid, &t, result).await?
+                }
+            }
+        }
+        tx.commit().await
+    }
+}
+fn inventory(v: &V) -> Result<&[V]> {
+    let items = v.as_array().ok_or(BAD)?;
+    ensure(items.len() <= 500, BAD)?;
+    let mut seen = HashSet::new();
+    for item in items {
+        ensure(seen.insert(key(item, "id")?), BAD)?;
+    }
+    Ok(items)
+}
+async fn allowed(tx: &Tx, h: &Host, t: &Task) -> Result<()> {
+    let a = tx.actor(&t.actor).await?;
+    let cap = shared::capability(&t.op).ok_or(BAD)?;
+    a.authorize_host(h, cap)?;
+    ensure(t.deadline > now() && t.rev == h.rev, CONFLICT)?;
+    if t.instance_rev != 0 {
+        ensure(
+            hosts::managed(tx, &h.id, &t.service).await?.rev == t.instance_rev,
+            CONFLICT,
+        )?;
+    }
+    if t.op.starts_with("file_") {
+        ensure(tx.transfer_open(t.id).await?, CONFLICT)?;
+    }
+    if let Some(rid) = t.release {
+        release::valid(tx, rid, &a).await?
+    } else {
+        ensure(a.scope.is_empty(), DENY)?;
+        if matches!(cap, "write" | "control") {
+            ensure(!tx.locked(&h.id, &t.service).await?, CONFLICT)?;
+        }
+    }
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn duplicate_instances_are_ambiguous() {
+        assert!(inventory(&json!([{"id":"api"},{"id":"api"}])).is_err());
+        assert!(inventory(&json!([{"id":"api"},{"id":"db"}])).is_ok())
+    }
+}

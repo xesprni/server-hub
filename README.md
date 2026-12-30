@@ -2,7 +2,7 @@
 
 一个供小型主机群使用的运维台。Rust 主控和 PostgreSQL 存储授权、任务、服务发布、节点、订阅、流量和长期指标。Agent 通过出站连接领取任务，另向独立监控端上报数据。管理人员从同一个 React 站点操作。没有业务用户门户、付费功能、任意远程终端或生产部署自动化。
 
-当前版本供隔离环境评审。生产使用前请阅读[逐项验收与限制](docs/verification.md)、[接口与权限](docs/api.md)和[安装与恢复手册](docs/operations.md)。外部节点使用[定版客户端构建](docs/node.md)，Hub 只接受无版本路径。当前互通协议限定为 Shadowsocks AES-128-GCM。
+当前版本供隔离环境评审。分层目录、真实请求链、实体映射和批量查询证据见[分层与持久化](docs/layers.md)。生产使用前请阅读[逐项验收与限制](docs/verification.md)、[接口与权限](docs/api.md)和[安装与恢复手册](docs/operations.md)。外部节点使用[定版客户端构建](docs/node.md)，Hub 只接受无版本路径。当前互通协议限定为 Shadowsocks AES-128-GCM。
 
 ## 本机快速启动
 
@@ -31,6 +31,7 @@ npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```sh
 rustup target add wasm32-unknown-unknown
 cd monitor-worker
+npm ci --ignore-scripts
 umask 077
 test -e .dev.vars || printf 'CONTROL_KEY=%s\n' "$(openssl rand -hex 32)" >.dev.vars
 npx --yes wrangler@4.177.0 d1 execute hub-history --local --file schema.sql
@@ -57,9 +58,9 @@ target/debug/hub-api
 | 目录 | 边界 |
 | --- | --- |
 | shared | 无数据库或 HTTP 依赖的任务协议、能力映射、摘要与时钟 |
-| hub-api | Axum 路由、身份与主机、发布、监控归档、节点、订阅格式及流量模块。SQLx 迁移统一管理一个库 |
+| hub-api | Axum 路由、身份与主机、发布、监控归档、节点、订阅格式及流量模块。SeaORM 管理业务实体与读写，沿用 SQLx 的九个迁移及现有 PostgreSQL 库 |
 | agent | 本地策略、文件、服务适配、采集与探测。只依赖共享协议与系统工具 |
-| monitor-worker | Rust 编译的 WASM 核心负责分桶和告警判断。JavaScript 对接 Workers、Durable Objects、D1、WebSocket 与外发通知 |
+| monitor-worker | Rust 编译的 WASM 核心负责分桶和告警判断。JavaScript 服务对接 Workers 与 Durable Objects，D1 通过 Drizzle 仓储持久化 |
 | console | React、TypeScript、Tailwind 和 shadcn 风格的本地 Button 组件（Radix Slot、CVA）。仅依赖公开 HTTP 和 WebSocket 契约 |
 | deploy | Compose、本地策略样本、按平台安装、升级守护和逐服务驱动 |
 | tests | 仅供隔离数据和回环服务的跨组件测试 |
@@ -73,6 +74,8 @@ cargo test --workspace --locked
 cargo build --workspace --locked
 cargo build -p monitor-worker --release --target wasm32-unknown-unknown --locked
 (cd console && npm ci && npm run build)
+(cd monitor-worker && npm ci --ignore-scripts && node --check index.js)
+python3 tests/layers.py
 python3 tests/capacity.py
 sh tests/upgrade.sh
 ```

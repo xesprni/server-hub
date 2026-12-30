@@ -1,0 +1,13 @@
+SELECT jsonb_build_object(
+ 'id',b.id, 'name',b.name, 'enabled',b.enabled, 'expires',b.expires,
+ 'quota',b.quota, 'period',b.period, 'since',b.since, 'nodes',b.nodes, 'groups',b.groups,
+ 'changed',b.changed, 'active',b.active, 'over_quota',b.quota>0 AND b.up+b.down>=b.quota,
+ 'pending',ARRAY(
+   SELECT n.id FROM nodes n
+   WHERE (n.id=ANY(b.nodes) OR n.grp=ANY(b.groups) OR b.id=ANY(n.applied_ids))
+     AND (n.ack_at IS NULL OR n.ack_at<$2 OR n.ack_at<b.changed OR
+       (b.id=ANY(n.applied_ids)) IS DISTINCT FROM
+       (b.active AND n.enabled AND n.ready AND (n.id=ANY(b.nodes) OR n.grp=ANY(b.groups))))
+   ORDER BY n.id))
+ || CASE WHEN $3 THEN jsonb_build_object('up',b.up,'down',b.down) ELSE '{}'::jsonb END
+FROM balances b WHERE ($1::bigint IS NULL OR b.id=$1) ORDER BY id DESC LIMIT 500

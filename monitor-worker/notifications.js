@@ -43,22 +43,10 @@ export async function notify(db, env, event) {
       continue;
     }
     const at = now();
-    const acquired = await db
-      .prepare(
-        `INSERT INTO notification_deliveries(id,channel,attempts,retry_at) VALUES(?,?,1,?)
-   ON CONFLICT(id,channel) DO UPDATE SET attempts=attempts+1,retry_at=excluded.retry_at
-   WHERE sent IS NULL AND retry_at<=? RETURNING attempts`,
-      )
-      .bind(event.id, channel, at + 15, at)
-      .first();
+
+    const acquired = await db.claim(event.id, channel, at);
     if (!acquired) {
-      const prior = await db
-        .prepare(
-          "SELECT sent FROM notification_deliveries WHERE id=? AND channel=?",
-        )
-        .bind(event.id, channel)
-        .first();
-      if (!prior?.sent) all = false;
+      if (!(await db.sent(event.id, channel))) all = false;
       continue;
     }
     let status = 0;
@@ -80,35 +68,19 @@ export async function notify(db, env, event) {
       status = 0;
     }
     const ok = status >= 200 && status < 300;
-    await db
-      .prepare(
-        "UPDATE notification_deliveries SET status=?,sent=?,retry_at=? WHERE id=? AND channel=?",
-      )
-      .bind(
-        status,
-        ok ? now() : null,
-        now() + Math.min(900, 2 ** Math.min(acquired.attempts, 10)),
-        event.id,
-        channel,
-      )
-      .run();
+
+    await db.settle(
+      event.id,
+      channel,
+      acquired.attempts,
+      status,
+      ok ? now() : null,
+      now() + Math.min(900, 2 ** Math.min(acquired.attempts, 10)),
+    );
     if (!ok) all = false;
   }
-  if (all)
-    await db
-      .prepare("UPDATE incidents SET delivered=1 WHERE id=?")
-      .bind(event.id)
-      .run();
+  if (all) await db.complete(event.id);
 }
 export async function retry(db, env) {
-  const due = await db
-    .prepare(
-      `SELECT data FROM incidents i WHERE delivered=0 AND
- (NOT EXISTS(SELECT 1 FROM notification_deliveries d WHERE d.id=i.id) OR EXISTS(
- SELECT 1 FROM notification_deliveries d WHERE d.id=i.id AND sent IS NULL AND retry_at<=?))
- ORDER BY at LIMIT 8`,
-    )
-    .bind(now())
-    .all();
-  for (const r of due.results) await notify(db, env, JSON.parse(r.data));
+  for (const event of await db.due(now())) await notify(db, env, event);
 }

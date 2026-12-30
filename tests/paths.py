@@ -9,8 +9,8 @@ from urllib.request import Request
 from e2e import req, urlopen
 
 root = Path(__file__).resolve().parents[1]
-main = (root / "hub-api/src/main.rs").read_text()
-node = (root / "hub-api/src/node.rs").read_text()
+main = (root / "hub-api/src/controller/mod.rs").read_text()
+node = (root / "hub-api/src/controller/node.rs").read_text()
 methods = re.findall(r'\(\s*"(get|post|put|patch)",\s*"(/[^"]+)"', main)
 methods.extend(
     (method, path)
@@ -27,7 +27,7 @@ all_routes = {
     s
     for s in re.findall(
         r'"(/[^"\s]+)"',
-        main.split("async fn ready")[0] + node.split("async fn authenticate")[0],
+        main.split("async fn ready")[0] + node.split("fn add_query")[0],
     )
 }
 assert all_routes == {p for _, p in methods}, all_routes.symmetric_difference(
@@ -59,11 +59,12 @@ for directory in [
     "monitor-worker",
     "shared/src",
 ]:
-    for file in (root / directory).glob(
-        "**/*" if directory != "monitor-worker" else "*"
-    ):
+    for file in (root / directory).glob("**/*"):
+        if {"node_modules", ".wrangler", "target", "dist"}.intersection(file.parts):
+            continue
         if file.is_file() and file.suffix in {
             ".rs",
+            ".sql",
             ".tsx",
             ".ts",
             ".js",

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Button } from "./ui/button";
-import { request, base, type Row } from "./api";
+import { base, type Row } from "./api";
+import { submit, type Form } from "./client/forms";
+import { releases } from "./client/actions";
 import { Copy, X } from "lucide-react";
 const fields: Record<string, string> = {
   host: "主机标识",
@@ -63,96 +65,6 @@ const selects: Row = {
   os: ["linux", "macos"],
   arch: ["aarch64", "x86_64"],
 };
-export type Form = {
-  title: string;
-  path: string;
-  values: Row;
-  method?: string;
-  send?: (v: Row) => Promise<any>;
-};
-export const forms: Record<string, Form> = {
-  upgrades: {
-    title: "逐台升级探针",
-    path: "/upgrades",
-    values: { hosts: [], version: "", digest: "" },
-  },
-  hosts: {
-    title: "接入主机",
-    path: "/enrollments",
-    values: { host: "", group: "" },
-  },
-  nodes: {
-    title: "添加节点",
-    path: "/nodes",
-    values: {
-      name: "",
-      address: "",
-      port: 8388,
-      grp: "",
-      host: "",
-      service: "",
-      machine: "",
-      routes: [],
-    },
-  },
-  subscriptions: {
-    title: "创建订阅",
-    path: "/subscriptions",
-    values: {
-      name: "",
-      nodes: [],
-      groups: [],
-      expires: 0,
-      quota: 0,
-      period: 0,
-    },
-  },
-  roles: {
-    title: "保存角色",
-    path: "/roles",
-    values: { name: "", permissions: [], groups: [], menus: [] },
-  },
-  grants: {
-    title: "签发或替换账号密钥",
-    path: "/grants",
-    values: { name: "", role: "", enabled: true, scope: "" },
-  },
-  artifacts: {
-    title: "登记制品",
-    path: "/artifacts",
-    values: {
-      service: "",
-      environment: "",
-      version: "",
-      digest: "",
-      kind: "package",
-      os: "linux",
-      arch: "aarch64",
-      config: "",
-      event: "",
-      compatible: false,
-    },
-  },
-  "release-policies": {
-    title: "配置发布策略",
-    path: "/release-policies",
-    method: "PUT",
-    values: {
-      service: "",
-      environment: "",
-      hosts: [],
-      mode: "manual",
-      strategy: "pause",
-      grace: 1,
-      timeout: 15,
-    },
-  },
-  releases: {
-    title: "预览发布",
-    path: "/releases/preview",
-    values: { artifact: 1 },
-  },
-};
 export function Editor({
   form,
   done,
@@ -171,43 +83,9 @@ export function Editor({
         onSubmit={async (e) => {
           e.preventDefault();
           const fd = new FormData(e.currentTarget);
-          const data: Row = {};
-          for (const [k, v] of Object.entries(form.values)) {
-            const val = String(fd.get(k) ?? "").trim();
-            if (k === "targets" || k === "routes") {
-              try {
-                data[k] = JSON.parse(val);
-              } catch {
-                setError("请填写有效的 JSON");
-                return;
-              }
-              continue;
-            }
-            if (
-              form.path.startsWith("/nodes") &&
-              ["machine", "host", "service"].includes(k)
-            ) {
-              data[k] = val ? (k === "machine" ? Number(val) : val) : null;
-              continue;
-            }
-            data[k] = Array.isArray(v)
-              ? val
-                  .split(/[,， ]+/)
-                  .filter(Boolean)
-                  .map((x) => (k === "nodes" ? Number(x) : x))
-              : typeof v === "number"
-                ? Number(val)
-                : typeof v === "boolean"
-                  ? fd.has(k)
-                  : val;
-          }
           setBusy(true);
           try {
-            done(
-              await (form.send
-                ? form.send(data)
-                : request(form.path, data, form.method)),
-            );
+            done(await submit(form, fd));
           } catch (e) {
             setError(String(e));
           } finally {
@@ -305,16 +183,7 @@ export function Output({
                   ? { owner: "", steps: "", verify: "" }
                   : {},
                 path: "/releases",
-                send: async (v) =>
-                  request(
-                    data.node_id
-                      ? "/nodes/" + data.node_id + "/deploy"
-                      : "/releases",
-                    {
-                      artifact: data.artifact,
-                      recovery: data.exception ? v : undefined,
-                    },
-                  ),
+                send: (v) => releases.submit(data, v),
               })
             }
           >

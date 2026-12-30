@@ -1,0 +1,214 @@
+use super::*;
+use hosts::Column as H;
+use incidents::Column as I;
+use metric_1h::{Column as M, Entity as Hours};
+use sea_orm::sea_query::extension::postgres::PgExpr;
+use std::collections::HashMap;
+fn latest() -> sea_orm::Select<incidents::Entity> {
+    incidents::Entity::find().order_by(
+        Expr::col(I::Data)
+            .cast_json_field("at")
+            .cast_as(Alias::new("bigint")),
+        Order::Desc,
+    )
+}
+impl Tx {
+    pub async fn save_settings(&self, data: &V) -> Result<()> {
+        use monitor_settings::{ActiveModel, Column, Entity};
+        Entity::insert(ActiveModel {
+            id: Set(true),
+            settings: Set(data.clone()),
+        })
+        .on_conflict(
+            OnConflict::column(Column::Id)
+                .update_column(Column::Settings)
+                .to_owned(),
+        )
+        .exec_without_returning(&self.0)
+        .await?;
+        Ok(())
+    }
+    pub async fn notifications(&self, a: &Actor) -> Result<V> {
+        let mut query = latest();
+        if !a.unrestricted() {
+            query = query.filter(
+                I::Host.in_subquery(
+                    hosts::Entity::find()
+                        .select_only()
+                        .column(H::Id)
+                        .filter(H::Grp.is_in(&a.groups))
+                        .into_query(),
+                ),
+            );
+        }
+        let list = query.limit(500).all(&self.0).await?;
+        let mut out = vec![];
+        for mut event in list {
+            let data = event.data.as_object_mut().ok_or(DOWN)?;
+            data.insert("delivered".into(), json!(event.delivered));
+            data.insert("attempts".into(), json!(event.mail_attempts));
+            out.push(event.data)
+        }
+        Ok(V::Array(out))
+    }
+    pub async fn incidents(&self, host: &str) -> Result<V> {
+        Ok(V::Array(
+            latest()
+                .filter(I::Host.eq(host))
+                .limit(200)
+                .all(&self.0)
+                .await?
+                .into_iter()
+                .map(|r| r.data)
+                .collect(),
+        ))
+    }
+    pub async fn hourly(&self, host: &str, source: &str, from: i64, until: i64) -> Result<V> {
+        Ok(json!(
+            Hours::find()
+                .filter(M::Host.eq(host))
+                .filter(M::Source.eq(source))
+                .filter(M::Hour.gte(from))
+                .filter(M::Hour.lt(until))
+                .order_by_asc(M::Hour)
+                .limit(8800)
+                .all(&self.0)
+                .await?
+        ))
+    }
+    pub async fn timeline(&self, host: &str, source: &str, from: i64, until: i64) -> Result<V> {
+        Ok(V::Array(
+            projection(
+                &self.0,
+                include_str!("sql/timeline.sql"),
+                [host.into(), from.into(), until.into(), source.into()],
+            )
+            .await?,
+        ))
+    }
+    pub async fn ingest(&self, events: Vec<V>) -> Result<()> {
+        for chunk in events.chunks(1000) {
+            let mut rows = Vec::with_capacity(chunk.len());
+            for e in chunk {
+                rows.push(incidents::ActiveModel {
+                    id: Set(key(e, "id")?.into()),
+                    host: Set(key(e, "host")?.into()),
+                    data: Set(e.clone()),
+                    ..Default::default()
+                });
+            }
+            incidents::Entity::insert_many(rows)
+                .on_conflict(OnConflict::column(I::Id).do_nothing().to_owned())
+                .exec_without_returning(&self.0)
+                .await?;
+        }
+        Ok(())
+    }
+    pub async fn archive(
+        &self,
+        hosts: &[String],
+        until: i64,
+        values: Vec<(String, String, i64, V)>,
+    ) -> Result<()> {
+        for chunk in values.chunks(1000) {
+            let rows = chunk
+                .iter()
+                .map(|(host, source, hour, data)| metric_1h::ActiveModel {
+                    host: Set(host.clone()),
+                    source: Set(source.clone()),
+                    hour: Set(*hour),
+                    data: Set(data.clone()),
+                });
+            Hours::insert_many(rows)
+                .on_conflict(
+                    OnConflict::columns([M::Host, M::Source, M::Hour])
+                        .update_column(M::Data)
+                        .to_owned(),
+                )
+                .exec_without_returning(&self.0)
+                .await?;
+        }
+        use archive_cursors::{ActiveModel, Column, Entity};
+        Entity::insert_many(hosts.iter().map(|id| ActiveModel {
+            host: Set(id.clone()),
+            until_hour: Set(until),
+        }))
+        .on_conflict(
+            OnConflict::column(Column::Host)
+                .update_column(Column::UntilHour)
+                .action_and_where(Expr::col((Entity, Column::UntilHour)).lte(until))
+                .to_owned(),
+        )
+        .exec_without_returning(&self.0)
+        .await?;
+        Ok(())
+    }
+}
+impl Store {
+    pub async fn monitor_hosts(&self) -> Result<Vec<MonitorHost>> {
+        let mut cursors = archive_cursors::Entity::find()
+            .all(&self.0)
+            .await?
+            .into_iter()
+            .map(|c| (c.host, c.until_hour))
+            .collect::<HashMap<_, _>>();
+        let list = hosts::Entity::find()
+            .filter(
+                Condition::any()
+                    .add(H::Secret.is_not_null())
+                    .add(H::Revoked.eq(true)),
+            )
+            .order_by_asc(H::Id)
+            .all(&self.0)
+            .await?;
+        Ok(list
+            .into_iter()
+            .map(|mut h| MonitorHost {
+                cursor: cursors.remove(&h.id),
+                digest: h.monitor.take(),
+                host: h.into(),
+            })
+            .collect())
+    }
+    pub async fn synced(&self, pairs: &[(String, i64)]) -> Result<()> {
+        if pairs.is_empty() {
+            return Ok(());
+        }
+        let mut condition = Condition::any();
+        for (id, rev) in pairs {
+            condition = condition.add(Condition::all().add(H::Id.eq(id)).add(H::Rev.eq(*rev)))
+        }
+        hosts::Entity::update_many()
+            .filter(condition)
+            .col_expr(H::Synced, Expr::col(H::Rev).into())
+            .exec(&self.0)
+            .await?;
+        Ok(())
+    }
+    pub async fn claim_mail(&self, at: i64) -> Result<Vec<Mail>> {
+        let rows = self
+            .0
+            .query_all(statement(include_str!("sql/claim_mail.sql"), [at.into()]))
+            .await?;
+        rows.into_iter()
+            .map(|r| {
+                Ok(Mail {
+                    id: r.try_get("", "id")?,
+                    event: r.try_get("", "data")?,
+                    attempt: r.try_get("", "mail_attempts")?,
+                })
+            })
+            .collect()
+    }
+    pub async fn mail_results(&self, items: Vec<V>) -> Result<()> {
+        if !items.is_empty() {
+            self.0
+                .execute(statement(
+                    include_str!("sql/mail_results.sql"),
+                    [json!(items).into()],
+                ))
+                .await?;
+        }
+        Ok(())
+    }
+}

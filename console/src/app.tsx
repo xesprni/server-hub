@@ -1,89 +1,19 @@
-import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Activity,
-  Archive,
-  Boxes,
-  RadioTower,
-  RefreshCw,
-  ShieldCheck,
-  KeyRound,
-  Server,
   LogOut,
-  Waypoints,
-  ArrowLeftRight,
-  Workflow,
-  ScrollText,
+  RefreshCw,
   Layers,
   Plus,
   ChevronRight,
   PanelLeft,
 } from "lucide-react";
-import { type Row, request } from "./api";
-import { Editor, forms, Output, type Form } from "./forms";
+import { useConsole } from "./hooks/useConsole";
+import { Editor, Output } from "./forms";
+import { forms } from "./client/forms";
 import { Detail } from "./detail";
 import { Records } from "./records";
-import { type Run } from "./host";
 import { Button } from "./ui/button";
 import "./style.css";
-const nav = [
-  ["hosts", "主机", "hosts", Server, "id grp os arch version seen policy"],
-  ["upgrades", "探针升级", "upgrade", Archive, "id version hosts state step"],
-  [
-    "notifications",
-    "通知中心",
-    "monitor",
-    Activity,
-    "host source at status priority attempts delivered",
-  ],
-  [
-    "quota-events",
-    "配额提醒",
-    "traffic",
-    ArrowLeftRight,
-    "subscription period_start used at",
-  ],
-  ["monitor", "监控与告警", "monitor", Activity, "id grp os seen"],
-  [
-    "releases",
-    "发布与审批",
-    "deploy approve exception",
-    Workflow,
-    "id scope actor artifact state cursor",
-  ],
-  ["artifacts", "制品", "register", Archive, "id scope actor event"],
-  ["release-policies", "发布策略", "policy", Boxes, "scope rev settings"],
-  [
-    "nodes",
-    "节点",
-    "nodes",
-    Waypoints,
-    "id name grp address port enabled seen",
-  ],
-  [
-    "subscriptions",
-    "订阅",
-    "subscriptions",
-    RadioTower,
-    "id name active expires up down quota",
-  ],
-  [
-    "traffic",
-    "流量",
-    "traffic",
-    ArrowLeftRight,
-    "subscription node up down total reports unkeyed",
-  ],
-  ["roles", "角色", "admin", ShieldCheck, "name permissions groups"],
-  ["grants", "运维账号", "admin", KeyRound, "name role enabled scope"],
-  [
-    "audit-events",
-    "审计",
-    "audit",
-    ScrollText,
-    "at actor action target result",
-  ],
-] as const;
 const logo = (
   <div className="brand">
     <Layers size={24} />
@@ -91,91 +21,41 @@ const logo = (
   </div>
 );
 function App() {
-  const [me, setMe] = useState<Row>(),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
-    [rows, setRows] = useState<Row[]>([]),
-    [q, filter] = useState(""),
-    [form, edit] = useState<Form>(),
-    [output, show] = useState<Row>(),
-    [mobile, menu] = useState(false),
-    [last, setLast] = useState(0);
-  const [, route = "", detail = ""] = location.pathname.split("/");
-  const can = (p: string) =>
-    me?.permissions.includes("admin") ||
-    p.split(" ").some((k) => me?.permissions.includes(k));
-  const pages = nav.filter(
-    ([k, , p]) => can(p) && (!me?.menus?.length || me.menus.includes(k)),
-  );
-  const [page, title, , , columns] =
-    pages.find(([k]) => k === route) ?? pages[0] ?? nav[0];
-  const path = "/" + (page === "monitor" ? "hosts" : page);
-  const selected =
-    detail &&
-    /^[\w.-]+$/.test(detail) &&
-    ["releases", "subscriptions", "hosts", "monitor"].includes(page);
-  const current = rows[0];
-  const refresh = async () => {
-    setError("");
-    if (!pages.length) return;
-    try {
-      const data = await request(
-        path +
-          (selected ? "/" + detail : page === "traffic" ? location.search : ""),
-      );
-      setRows(selected ? [data] : data);
-      setLast(Date.now());
-    } catch (e) {
-      setError(String(e));
-      if (!sessionStorage.getItem("session")) setMe(undefined);
-    }
-  };
-  const run: Run = async (fn) => {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const r = await fn();
-      if (r) show(r);
-      await refresh();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  useEffect(() => {
-    if (sessionStorage.getItem("session"))
-      request("/me")
-        .then(setMe)
-        .catch((e) => setError(String(e)));
-  }, []);
-  useEffect(() => {
-    if (me) {
-      if (route && !nav.some(([k]) => k === route)) {
-        setError("页面不存在");
-        return;
-      }
-      refresh();
-    }
-  }, [me]);
+  const {
+    me,
+    error,
+    busy,
+    rows,
+    q,
+    filter,
+    form,
+    edit,
+    output,
+    show,
+    mobile,
+    menu,
+    last,
+    detail,
+    can,
+    pages,
+    page,
+    title,
+    columns,
+    path,
+    selected,
+    current,
+    refresh,
+    run,
+    login,
+    logout,
+  } = useConsole();
   if (!me)
     return (
       <main className="gate">
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            setBusy(true);
-            try {
-              const key = String(new FormData(e.currentTarget).get("key"));
-              const data = await request("/sessions", {}, "POST", key);
-              sessionStorage.setItem("session", data.session);
-              setMe(await request("/me"));
-            } catch (e) {
-              setError(String(e));
-            } finally {
-              setBusy(false);
-            }
+            await login(String(new FormData(e.currentTarget).get("key")));
           }}
         >
           {logo}
@@ -217,17 +97,7 @@ function App() {
             </a>
           ))}
         </nav>
-        <Button
-          variant="ghost"
-          onClick={async () => {
-            try {
-              await request("/logout", {});
-            } finally {
-              sessionStorage.clear();
-              location.assign("/");
-            }
-          }}
-        >
+        <Button variant="ghost" onClick={logout}>
           <LogOut />
           {me.name}　退出
         </Button>

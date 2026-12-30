@@ -1,7 +1,9 @@
-import { type Row, request } from "./api";
+import { type Row } from "./api";
+import { monitoring, subscription, releases } from "./client/actions";
 import { Button } from "./ui/button";
-import { forms, type Form } from "./forms";
-import { Host, type Run } from "./host";
+import { forms, type Form } from "./client/forms";
+import { type Run } from "./client/forms";
+import { Host } from "./host";
 import { Monitor } from "./monitor";
 export function Detail({
   page,
@@ -32,13 +34,13 @@ export function Detail({
           <div className="actions">
             <Button
               variant="outline"
-              onClick={() => run(() => request("/incidents?host=" + detail))}
+              onClick={() => run(() => monitoring.events(detail))}
             >
               告警事件
             </Button>
             <Button
               variant="outline"
-              onClick={() => run(() => request("/usage?host=" + detail))}
+              onClick={() => run(() => monitoring.capacity(detail))}
             >
               监控用量
             </Button>
@@ -62,12 +64,7 @@ export function Detail({
                       muteUntil: 0,
                       ...current.rules,
                     },
-                    send: (v) =>
-                      request(
-                        "/alert-rules",
-                        { host: detail, rules: v },
-                        "PUT",
-                      ),
+                    send: (v) => monitoring.save(detail, v),
                   })
                 }
               >
@@ -95,11 +92,7 @@ export function Detail({
                   disabled={busy}
                   onClick={() =>
                     confirm("确认执行 " + action + "？") &&
-                    run(() =>
-                      request("/releases/" + detail + "/decisions", {
-                        action,
-                      }),
-                    )
+                    run(() => releases.decide(detail, action))
                   }
                 >
                   {
@@ -141,9 +134,7 @@ export function Detail({
                     variant="outline"
                     onClick={() =>
                       confirm("旧链接会立即失效，确认换发？") &&
-                      run(() =>
-                        request(path + "/" + detail + "/rotate-link", {}),
-                      )
+                      run(() => subscription(detail, "rotate-link"))
                     }
                   >
                     换发链接
@@ -154,9 +145,7 @@ export function Detail({
                     variant="outline"
                     onClick={() =>
                       confirm("换发节点凭据后需要所有设备刷新，确认继续？") &&
-                      run(() =>
-                        request(path + "/" + detail + "/rotate-credential", {}),
-                      )
+                      run(() => subscription(detail, "rotate-credential"))
                     }
                   >
                     换发节点凭据
@@ -167,7 +156,7 @@ export function Detail({
                     variant="outline"
                     onClick={() =>
                       confirm("开始新计费周期？") &&
-                      run(() => request(path + "/" + detail + "/reset", {}))
+                      run(() => subscription(detail, "reset"))
                     }
                   >
                     重置用量

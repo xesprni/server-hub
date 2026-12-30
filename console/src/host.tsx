@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
-import { request, task, type Row } from "./api";
+import { task, type Row } from "./api";
+import { type Run, type Form } from "./client/forms";
+import { hosts } from "./client/actions";
+import { useHost } from "./hooks/useHost";
 import { Button } from "./ui/button";
-import { upload, download } from "./transfer";
-import type { Form } from "./forms";
-export type Run = (fn: () => Promise<any>) => void;
 export function Host({
   h,
   can,
@@ -15,68 +14,22 @@ export function Host({
   run: Run;
   edit: (f: Form) => void;
 }) {
-  const [items, setItems] = useState<Row[]>([]),
-    [service, setService] = useState(""),
-    [path, setPath] = useState(""),
-    [body, setBody] = useState(""),
-    [version, setVersion] = useState(""),
-    [binary, setBinary] = useState<File>(),
-    [progress, setProgress] = useState("");
-  const host = h.id;
-  useEffect(() => {
-    request("/hosts/" + host + "/instances")
-      .then(setItems)
-      .catch(() => setItems([]));
-  }, [h]);
-  const file = async (op: string) => {
-    if (op === "write" && binary) {
-      const result = await upload(
-        binary,
-        host,
-        service,
-        path,
-        version,
-        setProgress,
-      );
-      setVersion(result.version);
-      setProgress("上传已核验");
-      return result;
-    }
-    if (op === "download") {
-      setVersion(await download(host, service, path, setProgress));
-      setProgress("下载已核验");
-      return;
-    }
-    const bytes = new TextEncoder().encode(body);
-    if (bytes.length > 262144)
-      throw Error("在线编辑上限为 256 KiB，请用分片上传");
-    const data = await task(
-      host,
-      op,
-      service,
-      op === "write"
-        ? {
-            path,
-            version,
-            body: btoa(
-              Array.from(bytes, (x) => String.fromCharCode(x)).join(""),
-            ),
-          }
-        : { path },
-    );
-    if (op === "read" && data.body != null) {
-      setBody(
-        new TextDecoder().decode(
-          Uint8Array.from(atob(data.body), (c) => c.charCodeAt(0)),
-        ),
-      );
-      setVersion(data.version);
-      setBinary(undefined);
-      return;
-    }
-    if (op === "write") setVersion(data.version);
-    return data;
-  };
+  const {
+    host,
+    items,
+    service,
+    setService,
+    path,
+    setPath,
+    body,
+    setBody,
+    setVersion,
+    binary,
+    setBinary,
+    progress,
+    setProgress,
+    file,
+  } = useHost(h);
   return (
     <>
       <div className="actions">
@@ -129,7 +82,7 @@ export function Host({
               variant="destructive"
               onClick={() =>
                 confirm("撤销主机凭据并断开连接？") &&
-                run(() => request("/hosts/" + host + "/revoke", {}))
+                run(() => hosts.revoke(host))
               }
             >
               撤销凭据
@@ -159,10 +112,7 @@ export function Host({
               variant="outline"
               onClick={() =>
                 run(async () => {
-                  const p = "/instances/" + i.id;
-                  const preview = await request(p + "/adoption-preview", {
-                    host,
-                  });
+                  const preview = await hosts.preview(host, i.id);
                   if (
                     confirm(
                       JSON.stringify(preview.instance, null, 2) +
@@ -171,11 +121,12 @@ export function Host({
                         "此服务？",
                     )
                   )
-                    return request(p + "/adoptions", {
+                    return hosts.adopt(
                       host,
-                      fingerprint: preview.fingerprint,
-                      adopted: !i.adopted,
-                    });
+                      i.id,
+                      preview.fingerprint,
+                      !i.adopted,
+                    );
                 })
               }
             >
