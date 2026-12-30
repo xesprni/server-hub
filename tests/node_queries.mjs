@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 const {
   LAB_DB,
-  LAB_CONTEXT = "desktop-linux",
+  LAB_CONTEXT = "default",
   LAB_DATABASE = "hub",
   TEST_HUB = "http://127.0.0.1:19818",
   BOOTSTRAP_KEY,

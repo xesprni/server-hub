@@ -59,10 +59,19 @@ export function estimate(active, step, env) {
     estimatedBytes / Number(env.STORAGE_BUDGET || 500000000),
   );
   const limit = Number(env.WRITE_BUDGET || 100000);
+  const durationBudget = Number(env.DURATION_BUDGET || 13000);
+  const upper = 86400 * 0.128;
   return {
+    durationBudget,
+    durationLevel:
+      upper >= durationBudget
+        ? "critical"
+        : upper >= durationBudget * Number(env.WARN_RATIO || 0.8)
+          ? "warning"
+          : "normal",
     frames,
     streams,
-    activeDurationUpperGbSeconds: 86400 * 0.128,
+    activeDurationUpperGbSeconds: upper,
     alarmRequests: 5760,
     cleanupAttempts: 288,
     estimatedRequests: expectedSamples + 5760,

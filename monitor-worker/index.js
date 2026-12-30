@@ -151,8 +151,14 @@ export class Fleet extends DurableObject {
       return reply({ ok: true });
     }
     if (!valid(v.host)) return fail();
-    if (path === "/usage")
-      return reply(await this.monitor.usage(v.host, v.global === true));
+    if (path === "/usage") {
+      const usage = await this.monitor.usage(
+        v.host,
+        v.global === true,
+        v.generation,
+      );
+      return usage ? reply(usage) : fail(403);
+    }
     if (path === "/ticket") {
       const ticket = crypto.randomUUID();
       const digest = await sha(ticket);

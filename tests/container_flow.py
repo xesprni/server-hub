@@ -5,7 +5,7 @@ import os, subprocess, time, json, shutil
 
 env = {
     "PATH": os.environ["PATH"],
-    "DOCKER_CONTEXT": os.environ.get("LAB_CONTEXT", "desktop-linux"),
+    "DOCKER_CONTEXT": os.environ.get("LAB_CONTEXT", "default"),
 }
 
 
@@ -23,7 +23,7 @@ def docker(*args, body=None):
 assert docker(
     "context",
     "inspect",
-    os.environ.get("LAB_CONTEXT", "desktop-linux"),
+    os.environ.get("LAB_CONTEXT", "default"),
     "--format",
     "{{.Endpoints.docker.Host}}",
 ).startswith("unix://")

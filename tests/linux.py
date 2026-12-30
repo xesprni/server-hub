@@ -31,7 +31,7 @@ for arch, cpu in [("aarch64", "arm64"), ("x86_64", "amd64")]:
     command = [
         "docker",
         "--context",
-        os.environ.get("LAB_CONTEXT", "desktop-linux"),
+        os.environ.get("LAB_CONTEXT", "default"),
         "run",
         "--platform",
         "linux/" + cpu,

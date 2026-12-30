@@ -2,7 +2,7 @@
 Both binaries must be trusted local builds, with the same profile and migrations.
 """
 
-import os
+import os, json
 import secrets
 import socket
 import statistics
@@ -31,6 +31,7 @@ cases = [
     ("before", str(Path(sys.argv[1]).resolve())),
     ("after", str(Path(sys.argv[2]).resolve())),
 ]
+machine = sys.argv[3:] == ["--machine"]
 saved = []
 values = {}
 try:
@@ -75,6 +76,8 @@ try:
             check=True,
         )
         env.pop("BOOTSTRAP_KEY")
+        if machine:
+            env["NODE_CONTACT_SECONDS"] = "1"
 
         server = subprocess.Popen([exe], env=env, stdout=subprocess.DEVNULL)
         saved.append(server)
@@ -92,6 +95,40 @@ try:
     for j in range(6):
         for label in ["before", "after"] if j % 2 == 0 else ["after", "before"]:
             env, items = values[label]
+            if machine:
+                data = json.loads(
+                    subprocess.check_output(["node", "tests/machine_load.mjs"], env=env)
+                )
+                machine_id = int(data["machine"])
+                database = "compare_" + label + "_" + suffix
+                counts = subprocess.check_output(
+                    docker
+                    + [
+                        "psql",
+                        "-U",
+                        "postgres",
+                        "-d",
+                        database,
+                        "-XAtc",
+                        f"SELECT count(*),count(seen),count(*) FILTER(WHERE synced>0),(SELECT count(*) FROM reports WHERE node IN (SELECT id FROM nodes WHERE machine={machine_id})) FROM nodes WHERE machine={machine_id}",
+                    ],
+                    text=True,
+                ).strip()
+                assert counts == "30|30|30|90", counts
+                print(
+                    label,
+                    j,
+                    data["rps"],
+                    "WS",
+                    *data["ws"],
+                    "billing",
+                    *data["reports"],
+                    "contacts and unique rows",
+                    counts,
+                )
+                if j:
+                    items.append([data["rps"], *data["ws"], *data["reports"]])
+                continue
             sample = subprocess.check_output(
                 [
                     sys.executable,
@@ -108,12 +145,16 @@ try:
                 items.append([float(line.split()[i]) for i in (3, 5, -2, -1)])
     results(watch)
     print(
-        "PASS 4800 reports incl warmup, zero errors, 200 distinct inserts and 10000 bytes checked per round"
+        "PASS 576 snapshots of 30 nodes, 2160 billing requests, zero errors, 90 unique reports and 1260 bytes checked per round"
+        if machine
+        else "PASS 4800 reports incl warmup, zero errors, 200 distinct inserts and 10000 bytes checked per round"
     )
     for label, (_, items) in values.items():
         print(
             label,
-            "median sec rps p50 p95",
+            "median combined rps WS rps/p50/p95 report rps/p50/p95"
+            if machine
+            else "median sec rps p50 p95",
             *[statistics.median(x) for x in zip(*items)],
         )
 finally:

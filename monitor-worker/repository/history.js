@@ -94,15 +94,27 @@ export class History {
       .all(sql`SELECT j.seq,j.generation,j.host,i.data FROM json_each(${JSON.stringify(epochs)}) wanted
      JOIN incident_feed j ON j.host=wanted.key AND j.generation=wanted.value AND j.seq>${after}
      JOIN incidents i ON i.id=j.id ORDER BY j.seq LIMIT 200`);
+    const invalid = [],
+      events = [];
+    for (const row of rows) {
+      let e;
+      try {
+        e = JSON.parse(row.data);
+      } catch {
+        invalid.push(row.host);
+        continue;
+      }
+      if (e?.host !== row.host || (e.generation ?? 0) !== row.generation) {
+        invalid.push(row.host);
+        continue;
+      }
+      events.push({ ...e, generation: row.generation });
+    }
     return {
       cursor: rows.at(-1)?.seq ?? after,
       more: rows.length === 200,
-      events: rows.map((row) => {
-        const e = JSON.parse(row.data);
-        if (e.host !== row.host || (e.generation ?? 0) !== row.generation)
-          throw Error("invalid feed identity");
-        return { ...e, generation: row.generation };
-      }),
+      events,
+      invalid,
     };
   }
   async backfill(cursor) {

@@ -99,7 +99,7 @@ def exercise(mode, binary, kernel):
             [
                 "docker",
                 "--context",
-                os.environ.get("LAB_CONTEXT", "desktop-linux"),
+                os.environ.get("LAB_CONTEXT", "default"),
                 "network",
                 "inspect",
                 "--format",
@@ -150,7 +150,7 @@ def exercise(mode, binary, kernel):
     pending = work / ("pending-" + mode)
     pending.mkdir(mode=0o700)
     name = "hub-xb-" + prefix + mode
-    docker = ["docker", "--context", os.environ.get("LAB_CONTEXT", "desktop-linux")]
+    docker = ["docker", "--context", os.environ.get("LAB_CONTEXT", "default")]
     command = docker + [
         "run",
         "--platform",

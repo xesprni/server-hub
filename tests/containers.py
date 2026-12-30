@@ -6,12 +6,15 @@ import secrets
 import shutil
 import subprocess
 
+from isolated import local_engine
+
+local_engine()
 root = pathlib.Path(__file__).resolve().parents[1]
 name = "hubiso" + secrets.token_hex(5)
 work = root / ".local" / "lab" / name
 work.mkdir(parents=True, mode=0o700)
 print(work)
-env = {**os.environ, "DOCKER_CONTEXT": os.environ.get("LAB_CONTEXT", "desktop-linux")}
+env = {**os.environ, "DOCKER_CONTEXT": os.environ.get("LAB_CONTEXT", "default")}
 
 
 def docker(*args, body=None):
@@ -57,12 +60,14 @@ def driver(*args, success=True):
 shutil.copy2(root / "deploy" / "driver.sh", work)
 a = image("old")
 b = image("new")
+platform = docker("image", "inspect", "-f", "{{.Os}}/{{.Architecture}}", "sha256:" + a)
+assert platform in ("linux/arm64", "linux/amd64")
 for runtime in ["docker", "compose"]:
     base = work / runtime
     base.mkdir()
     service = name + runtime
     config = work / "service.conf"
-    conf = f'BASE="{base}"\nNAME={service}\nPROJECT={name}\nPLATFORM=linux/arm64\nRUNTIME={runtime}\nIMAGE=""\nEXTRA=(--network none)\nCOMMAND=(sleep 240)\n'
+    conf = f'BASE="{base}"\nNAME={service}\nPROJECT={name}\nPLATFORM={platform}\nRUNTIME={runtime}\nIMAGE=""\nEXTRA=(--network none)\nCOMMAND=(sleep 240)\n'
     config.write_text(conf)
     yaml = base / "compose.yaml"
     definition = (
@@ -78,7 +83,11 @@ for runtime in ["docker", "compose"]:
         driver("check", a, "absent", "first", success=False)
         yaml.write_text(definition)
     assert driver("status") == "absent"
-    config.write_text(conf.replace("linux/arm64", "linux/amd64"))
+    config.write_text(
+        conf.replace(
+            platform, "linux/amd64" if platform == "linux/arm64" else "linux/arm64"
+        )
+    )
     driver("check", a, "absent", "first", success=False)
     config.write_text(conf)
     driver("check", a, "absent", "first")
@@ -131,7 +140,7 @@ for runtime in ["docker", "compose"]:
 base = work / "new"
 base.mkdir()
 config.write_text(
-    f'BASE="{base}"\nNAME={name}fresh\nPLATFORM=linux/arm64\nRUNTIME=docker\nIMAGE=""\nEXTRA=(--network none)\nCOMMAND=()\n'
+    f'BASE="{base}"\nNAME={name}fresh\nPLATFORM={platform}\nRUNTIME=docker\nIMAGE=""\nEXTRA=(--network none)\nCOMMAND=()\n'
 )
 driver("apply", b, "absent", "fresh")
 driver("restore", b, "absent")

@@ -5,9 +5,38 @@ from urllib.parse import urlsplit
 from pathlib import Path
 
 
+def local_engine():
+    context = os.getenv("LAB_CONTEXT", "default")
+    if context not in ("desktop-linux", "default"):
+        raise RuntimeError("explicit local test context required")
+    docker = ["docker", "--context", context]
+    address = subprocess.check_output(
+        docker
+        + ["context", "inspect", context, "--format", "{{.Endpoints.docker.Host}}"],
+        text=True,
+    )
+    if not address.startswith("unix://"):
+        raise RuntimeError("local engine required")
+    return docker
+
+
+def linux_agent():
+    arch = os.getenv("LAB_LINUX_ARCH", "aarch64")
+    assert arch in ("aarch64", "x86_64") and __debug__
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "target"
+        / (arch + "-unknown-linux-gnu")
+        / "debug/agent"
+    )
+    if not path.is_file() or path.resolve() != path:
+        raise RuntimeError("build the selected local Linux Agent")
+    return path, arch
+
+
 def local_pg():
     db = os.environ["LAB_DB"]
-    context = os.getenv("LAB_CONTEXT", "desktop-linux")
+    context = os.getenv("LAB_CONTEXT", "default")
     url = os.environ["DATABASE_URL"]
     p = urlsplit(url)
     if not (
@@ -23,14 +52,7 @@ def local_pg():
         and p.port
     ):
         raise RuntimeError("a dedicated loopback hub_app lab is required")
-    docker = ["docker", "--context", context]
-    connection = subprocess.check_output(
-        docker
-        + ["context", "inspect", context, "--format", "{{.Endpoints.docker.Host}}"],
-        text=True,
-    ).strip()
-    if not connection.startswith("unix://"):
-        raise RuntimeError("local engine required")
+    docker = local_engine()
     if (
         subprocess.check_output(docker + ["port", db, "5432/tcp"], text=True).strip()
         != f"127.0.0.1:{p.port}"

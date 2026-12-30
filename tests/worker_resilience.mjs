@@ -148,6 +148,8 @@ const cases = {
     await config(h, null, 2);
     await config(h, b, 3, []);
     await config(h, a, 1, []);
+    await post("ticket", { host: h, generation: 1 }, key, 403);
+    await post("usage", { host: h, generation: 1 }, key, 403);
     await sample(h, a, 2, true, 401);
     await sample(h, b, 1, true);
     await delay(500);

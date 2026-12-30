@@ -32,7 +32,7 @@ export class Monitor {
   }
   async issue(
     hash,
-    { host, actor = "control", role, session, stamp = 0, expires },
+    { host, actor = "control", role, session, stamp = 0, expires, generation },
   ) {
     const at = time(),
       t = {
@@ -44,12 +44,14 @@ export class Monitor {
         until: at + 60,
         expires: Math.min(at + 900, expires ?? at + 900),
       };
-    t.generation = (await this.state.host(host))?.generation;
+    const cfg = await this.state.host(host);
+    if (!cfg || (generation != null && (cfg.generation ?? 0) !== generation))
+      return false;
+    t.generation = cfg.generation ?? 0;
     if (
       !Number.isSafeInteger(t.expires) ||
       t.expires <= at ||
       !Number.isSafeInteger(stamp) ||
-      !(await this.state.host(host)) ||
       !(await this.state.authorized(t))
     )
       return false;
@@ -82,12 +84,17 @@ export class Monitor {
     return settings;
   }
 
-  async usage(host, global) {
+  async usage(host, global, generation) {
     const settings = await this.state.settings(),
       step = windowFor(time(), settings, this.step);
     const active = global
       ? Array.from((await this.state.hosts()).values())
       : [await this.state.host(host)].filter(Boolean);
+    if (
+      generation != null &&
+      !active.some((c) => c.host === host && (c.generation ?? 0) === generation)
+    )
+      return null;
     const status = estimate(active, step, {
       ...this.env,
       RETENTION_DAYS: settings?.retention || this.env.RETENTION_DAYS,
@@ -150,6 +157,9 @@ export class Monitor {
     if (after == null)
       return this.history.incidents(Object.keys(epochs), epochs);
     const page = await this.history.incremental(epochs, after);
+    if (page.invalid?.length && !expected) throw Error("invalid feed identity");
+    for (const host of page.invalid ?? []) delete epochs[host];
+    delete page.invalid;
     return expected ? { ...page, epochs } : page;
   }
   async sample(v, digest) {

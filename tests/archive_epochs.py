@@ -187,6 +187,13 @@ INSERT INTO incidents VALUES ('{prefix}incother','{b}',{hour},json_object('id','
 INSERT INTO incident_feed(id,host,generation) SELECT id,host,coalesce(json_extract(data,'$.generation'),0) FROM incidents WHERE id LIKE '{prefix}inc%' ORDER BY rowid ON CONFLICT DO NOTHING;""")
     time.sleep(3.5)
     assert feed(a) == initial and events(a) == 0
+    call("usage", {"lab": "set", "paused": {"host": a, "after": initial}})
+    wait(lambda: events(a) > 0)
+    partial = feed(a)
+    assert initial < partial and 0 < events(a) <= 200
+    time.sleep(3.5)
+    assert feed(a) == partial and events(a) < 205
+    print("PASS delayed second page, first transaction retained", events(a))
 finally:
     call("usage", {"lab": "set", "faults": []})
 wait(lambda: events(a) == 205 and events(b) == 1)
@@ -199,4 +206,30 @@ wait(lambda: feed(a) >= after)
 assert events(a) == 205 and events(b) == 1
 print(
     "PASS failed feed cursor frozen, 205+1 backfill, stale neighbor isolated, independent cursors, replay no duplicates"
+)
+
+# First contact after a six-hour Hub gap. All slots are synthetic, not a six-hour wall clock test.
+third = prefix + "continuous"
+seed(f"""WITH RECURSIVE slots(x) AS (VALUES(0) UNION ALL SELECT x+1 FROM slots WHERE x<71)
+INSERT INTO metric_5m SELECT '{third}','host',{hour - 5 * 3600}+300*x,1,1,1,17,0,'{{}}' FROM slots""")
+agent(third, prefix, ["monitor"])
+
+
+def continuous():
+    return sql(
+        f"SELECT count(*),min((data->>'windows')::int),sum((data->>'bytes')::int) FROM metric_1h WHERE host='{third}'"
+    )
+
+
+wait(lambda: continuous() == "6|12|1224")
+sql(f"UPDATE archive_cursors SET until_hour={hour - 5 * 3600} WHERE host='{third}'")
+wait(
+    lambda: (
+        sql(f"SELECT until_hour FROM archive_cursors WHERE host='{third}'")
+        == str(hour + 3600)
+    )
+)
+assert continuous() == "6|12|1224"
+print(
+    "PASS synthetic six-hour gap, 72 windows to six hours, rewind and replay still 1224 bytes"
 )

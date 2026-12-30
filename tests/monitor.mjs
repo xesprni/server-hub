@@ -14,8 +14,12 @@ const estimate30 = estimate(
   {},
 );
 assert.equal(estimate30.records, 17280);
-assert.equal(estimate30.estimatedRollingWrites,34560);assert.equal(estimate30.checkpointWrites,57600);
-assert.equal(estimate30.level,"normal");
+assert.equal(estimate30.estimatedRollingWrites, 34560);
+assert.equal(estimate30.checkpointWrites, 57888);
+assert.equal(estimate30.cleanupAttempts, 288);
+assert.equal(estimate30.alarmRequests, 5760);
+assert.equal(estimate30.level, "normal");
+assert.equal(estimate30.durationLevel, "warning");
 const server = createServer((req, res) => {
   let text = "";
   req.on("data", (b) => (text += b));

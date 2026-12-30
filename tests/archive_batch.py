@@ -69,7 +69,7 @@ def counts():
         [
             "docker",
             "--context",
-            os.environ.get("LAB_CONTEXT", "desktop-linux"),
+            os.environ.get("LAB_CONTEXT", "default"),
             "exec",
             db,
             "psql",

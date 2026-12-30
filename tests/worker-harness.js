@@ -28,6 +28,13 @@ export function faultHarness(base) {
         const original = history[fn].bind(history);
         history[fn] = async (...args) => {
           this.calls[fn] = (this.calls[fn] || 0) + 1;
+          if (
+            fn === "incremental" &&
+            this.paused &&
+            Object.hasOwn(args[0], this.paused.host) &&
+            args[1] > this.paused.after
+          )
+            throw Error("local page interrupted");
           if (this.faults.has(fn) || this.faults.has("all"))
             throw Error("local D1 quota or storage full");
           const out = await original(...args);
@@ -90,6 +97,7 @@ export function faultHarness(base) {
           if (v.lab === "set") {
             this.calls = {};
             this.faults = new Set(v.faults || []);
+            this.paused = v.paused;
           }
           if (v.lab === "testLease") {
             let denied = false;

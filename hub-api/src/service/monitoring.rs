@@ -164,11 +164,12 @@ impl Hub {
         }
         let host = key(v, "host")?;
         let generation = hosts::check(&tx, a, host, "monitor").await?.generation;
-        let payload = if c.operation == "ticket" {
+        let mut payload = if c.operation == "ticket" {
             tx.ticket_context(a, host, c.credential).await?
         } else {
             json!({"host":host,"global":a.unrestricted()})
         };
+        payload["generation"] = json!(generation);
         tx.commit().await?;
         let data = match c.operation {
             "ticket" => worker("ticket", &payload).await?,

@@ -9,15 +9,10 @@ from pathlib import Path
 
 binary = Path(sys.argv[1]).resolve()
 assert binary.is_file() and str(binary).startswith(str(root / ".local") + "/")
-docker = ["docker", "--context", os.environ.get("LAB_CONTEXT", "desktop-linux")]
-assert (
-    subprocess.check_output(
-        docker + ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
-        text=True,
-    )
-    .strip()
-    .startswith("unix://")
-)
+from isolated import linux_agent, local_engine
+
+docker = local_engine()
+linux, arch = linux_agent()
 print(work)
 art = work / "artifacts"
 art.mkdir()
@@ -91,7 +86,7 @@ command = docker + [
     "-v",
     f"{work}:/lab",
     "-v",
-    f"{root / 'target/aarch64-unknown-linux-gnu/debug/agent'}:/agent:ro",
+    f"{linux}:/agent:ro",
     "-v",
     f"{root / 'tests/xboard.py'}:/relay.py:ro",
     "-e",
@@ -172,7 +167,7 @@ try:
                 "config": "trusted",
                 "kind": "package",
                 "os": "linux",
-                "arch": "aarch64",
+                "arch": arch,
                 "compatible": True,
             },
         )

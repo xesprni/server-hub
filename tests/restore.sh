@@ -5,7 +5,7 @@ umask 077
 : "${LAB_DB:?local test container name required}"
 python3 tests/isolated.py
 case "$LAB_DB" in hub-lab-layer-*) ;; *) exit 2;; esac
-inside() { docker --context "${LAB_CONTEXT:-desktop-linux}" exec -i "$LAB_DB" "$@"; }
+inside() { docker --context "${LAB_CONTEXT:-default}" exec -i "$LAB_DB" "$@"; }
 saved=restore_$$
 python3 tests/restore_event.py hub ".local/lab/$saved.event"
 mkdir -p .local/lab
