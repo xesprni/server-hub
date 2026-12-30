@@ -8,7 +8,7 @@ from e2e import prefix, root, work
 from xboard import relay
 
 print(work)
-docker = ["docker", "--context", "desktop-linux"]
+docker = ["docker", "--context", os.environ.get("LAB_CONTEXT", "desktop-linux")]
 binary = root / "target/aarch64-unknown-linux-gnu/debug/agent"
 name = "hub-native-" + prefix
 image = os.environ["LAB_COMPILER"]

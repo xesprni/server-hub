@@ -135,17 +135,7 @@ pub async fn probe(client: &Client, p: &V) -> Result<f64> {
     Ok(start.elapsed().as_secs_f64() * 1000.)
 }
 async fn optional_metrics() -> V {
-    let gpu = service::run(
-        "nvidia-smi",
-        &[
-            "--query-gpu=utilization.gpu",
-            "--format=csv,noheader,nounits",
-        ],
-        3,
-    )
-    .await
-    .ok()
-    .and_then(|s| s.lines().next()?.parse::<u32>().ok());
+    let mut gpu = gpu::collect().await;
     let connections = if cfg!(target_os = "linux") {
         tokio::fs::read_to_string("/proc/net/tcp")
             .await
@@ -168,7 +158,9 @@ async fn optional_metrics() -> V {
     })
     .await
     .ok();
-    json!({"gpu":gpu,"gpu_status":if gpu.is_none(){"no readable NVIDIA sensor"}else{"ok"},"connections":connections,"processes":processes})
+    gpu["connections"] = json!(connections);
+    gpu["processes"] = json!(processes);
+    gpu
 }
 pub async fn run(agent: Arc<Agent>) {
     let mut nets = Networks::new_with_refreshed_list();

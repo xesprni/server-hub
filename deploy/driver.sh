@@ -188,6 +188,12 @@ restore_version() {
   mv "$BASE/journal" "$BASE/last-rollback"
 }
 case "$1" in
+ describe)
+   [[ "$RUNTIME" = compose ]] || exit 2
+   compose "absent" config --no-interpolate --format json "$NAME" | python3 -c '
+import json,sys
+s=json.load(sys.stdin)["services"][sys.argv[1]]
+print("build" if "build" in s else ("image" if s.get("image") else "unknown"))' "$NAME" ;;
  status) status ;;
  check) precheck "$2" "$3" "$4" ;;
  apply) apply_version "$2" "$3" "$4" ;;

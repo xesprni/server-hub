@@ -25,28 +25,20 @@ async fn scan(runtime: &str) -> Result<String> {
 pub async fn discover(config: &V) -> Result<V> {
     let mut engines = json!({"local":"ready"});
     let mut instances = vec![];
-    let mut runtimes = config["engines"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(V::as_str)
-        .collect::<Vec<_>>();
-    runtimes.sort_by_key(|r| *r == "systemd");
-    runtimes.dedup();
-    for rt in runtimes {
+    for rt in definitions::engines(config) {
         match scan(rt).await {
             Ok(output) => {
-                engines[rt] = json!("ready");
                 if rt == "compose" {
-                    if let Ok(list) = serde_json::from_str::<Vec<V>>(&output) {
-                        for item in list {
-                            if let Some(name) = item["Name"].as_str().filter(|s| id(s)) {
-                                instances.push(json!({"id":name,"source":rt,"status":item["Status"],"ready":false}))
-                            }
+                    match definitions::projects(&output) {
+                        Ok(projects) => {
+                            instances.extend(projects);
+                            engines[rt] = json!("ready")
                         }
+                        Err(_) => engines[rt] = json!("partial: invalid Compose list"),
                     }
                     continue;
                 }
+                engines[rt] = json!("ready");
                 for line in output.lines() {
                     if instances.len() >= 500 {
                         engines[rt] = json!("partial: 500 instance limit");
@@ -78,10 +70,34 @@ pub async fn discover(config: &V) -> Result<V> {
     if let Some(services) = config["services"].as_object() {
         for (name, s) in services {
             let rt = field(s, "runtime")?;
-            let engine_ready = rt == "local" || engines[rt] == "ready";
+            let mut block = None;
+            let mut details = V::Null;
+            let engine_ready = match rt {
+                "compose" => {
+                    block = definitions::compose_block(s).await;
+                    engines[rt] == "ready"
+                }
+                "quadlet" => {
+                    match definitions::quadlet(s) {
+                        Ok(q) => {
+                            instances.retain(|i| {
+                                i["unit"] != q["unit"]
+                                    && i["id"] != q["unit"]
+                                    && i["container"] != q["container"]
+                            });
+                            details = q;
+                        }
+                        Err(_) => block = Some("invalid local Quadlet binding"),
+                    }
+                    let ok = engines["systemd"] == "ready" && engines["podman"] == "ready";
+                    engines["quadlet"] = json!(if ok { "ready" } else { "unavailable" });
+                    ok
+                }
+                _ => rt == "local" || engines[rt] == "ready",
+            };
             let status = status(s).await.unwrap_or_default();
             let version = status.split_whitespace().next().unwrap_or("unknown");
-            let ready = engine_ready && !status.is_empty() && id(version);
+            let ready = block.is_none() && engine_ready && !status.is_empty() && id(version);
             let mut approved = json!({});
             if let Some(entries) = s["artifacts"].as_object() {
                 for (sha, entry) in entries.iter().take(80) {
@@ -91,7 +107,7 @@ pub async fn discover(config: &V) -> Result<V> {
                 }
             }
             instances.retain(|i| i["id"] != *name);
-            instances.push(json!({"id":name,"source":artifacts::binding(s)?,"approved":approved,"runtime":rt,"kind":s["kind"],"ready":ready,"version":version,"user":s["user"],"status":if status.is_empty(){"unknown"}else if version=="absent"{"absent"}else{"running"},"recoverable":s["recoverable"]==true&&s["driver"].is_string()&&!status.is_empty()}))
+            instances.push(json!({"id":name,"source":artifacts::binding(s)?,"blocked":block,"definition":details,"approved":approved,"runtime":rt,"kind":s["kind"],"ready":ready,"version":version,"user":s["user"],"status":if status.is_empty(){"unknown"}else if version=="absent"{"absent"}else{"running"},"recoverable":s["recoverable"]==true&&s["driver"].is_string()&&!status.is_empty()}))
         }
     }
     let mut seen = std::collections::HashSet::new();

@@ -5,22 +5,14 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use rustix::fs::{AtFlags, Mode, OFlags, open, openat, renameat, unlinkat};
 use rustix::io::Errno;
 use sha2::{Digest, Sha256};
-use shared::{MAX_FILE, PART, hash, relative_file};
+use shared::{MAX_FILE, PART, hash};
 use std::{
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
     os::unix::fs::MetadataExt,
 };
 const SMALL: u64 = 256 * 1024;
-pub(super) fn target(s: &V, path: &str) -> Result<(File, String)> {
-    ensure!(
-        relative_file(path)
-            && s["allowed"]
-                .as_array()
-                .context("allowlist")?
-                .contains(&json!(path)),
-        "path denied"
-    );
+pub(super) fn root(s: &V) -> Result<File> {
     let root = Path::new(field(s, "files")?);
     ensure!(
         root.is_absolute() && root.canonicalize()? == root,
@@ -31,14 +23,20 @@ pub(super) fn target(s: &V, path: &str) -> Result<(File, String)> {
     for name in root.iter().skip(1) {
         dir = openat(&dir, name, flags, Mode::empty())?;
     }
+    Ok(dir.into())
+}
+pub(super) fn target(s: &V, path: &str) -> Result<(File, String)> {
+    ensure!(directory::permits(s, path), "path denied");
+    let flags = OFlags::NOFOLLOW | OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC;
+    let mut dir = root(s)?;
     let mut components = path.split('/');
     let file = components.next_back().context("name")?;
     for p in components {
-        dir = openat(&dir, p, flags, Mode::empty())?;
+        dir = File::from(openat(&dir, p, flags, Mode::empty())?);
     }
-    Ok((dir.into(), file.to_string()))
+    Ok((dir, file.to_string()))
 }
-fn inspect(dir: &File, name: &str) -> Result<Option<File>> {
+pub(super) fn inspect(dir: &File, name: &str) -> Result<Option<File>> {
     let fd = match openat(
         dir,
         name,
@@ -125,22 +123,7 @@ pub fn handle(s: &V, t: &Task) -> Result<V> {
         );
     }
     if t.op == "list" {
-        let paths = s["allowed"].as_array().context("missing allowlist")?;
-        let prefix = t.args["path"]
-            .as_str()
-            .map(|s| format!("{s}/"))
-            .unwrap_or_default();
-        return Ok(json!(
-            paths
-                .iter()
-                .filter_map(V::as_str)
-                .filter(|p| p.starts_with(&prefix))
-                .filter(|p| target(s, p)
-                    .and_then(|(dir, name)| inspect(&dir, &name))
-                    .is_ok_and(|v| v.is_some()))
-                .take(512)
-                .collect::<Vec<_>>()
-        ));
+        return directory::list(s, t);
     }
     let (dir, name) = target(s, field(&t.args, "path")?)?;
     if t.op == "write" {

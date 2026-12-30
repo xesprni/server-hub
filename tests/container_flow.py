@@ -3,7 +3,10 @@
 from lab import root, hub, work, req, adopt, prefix, task
 import os, subprocess, time, json, shutil
 
-env = {"PATH": os.environ["PATH"], "DOCKER_CONTEXT": "desktop-linux"}
+env = {
+    "PATH": os.environ["PATH"],
+    "DOCKER_CONTEXT": os.environ.get("LAB_CONTEXT", "desktop-linux"),
+}
 
 
 def docker(*args, body=None):
@@ -18,7 +21,11 @@ def docker(*args, body=None):
 
 
 assert docker(
-    "context", "inspect", "desktop-linux", "--format", "{{.Endpoints.docker.Host}}"
+    "context",
+    "inspect",
+    os.environ.get("LAB_CONTEXT", "desktop-linux"),
+    "--format",
+    "{{.Endpoints.docker.Host}}",
 ).startswith("unix://")
 
 
@@ -38,6 +45,14 @@ def image(tag):
     return docker("image", "inspect", "-f", "{{.Id}}", prefix + "-" + tag).split(":")[1]
 
 
+platform = docker(
+    "image",
+    "inspect",
+    "-f",
+    "{{.Os}}/{{.Architecture}}",
+    "python:3.12.11-slim-bookworm",
+)
+assert platform in ("linux/arm64", "linux/amd64")
 a, b = image("old"), image("new")
 print("lab", work)
 for rt in ["docker", "compose"]:
@@ -57,7 +72,7 @@ esac
 """)
     script.chmod(0o700)
     (d / "service.conf").write_text(
-        f'BASE="{d}"\nNAME={name}\nPROJECT={host}\nPLATFORM=linux/arm64\nRUNTIME={rt}\nEXTRA=(--network none)\nIMAGE=""\n'
+        f'BASE="{d}"\nNAME={name}\nPROJECT={host}\nPLATFORM={platform}\nRUNTIME={rt}\nEXTRA=(--network none)\nIMAGE=""\n'
     )
     (d / "compose.yaml").write_text(
         "services:\n  "

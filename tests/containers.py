@@ -11,7 +11,7 @@ name = "hubiso" + secrets.token_hex(5)
 work = root / ".local" / "lab" / name
 work.mkdir(parents=True, mode=0o700)
 print(work)
-env = {**os.environ, "DOCKER_CONTEXT": "desktop-linux"}
+env = {**os.environ, "DOCKER_CONTEXT": os.environ.get("LAB_CONTEXT", "desktop-linux")}
 
 
 def docker(*args, body=None):

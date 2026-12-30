@@ -60,6 +60,9 @@ pub(super) async fn prepare(tx: &Tx, a: &Actor, id: i64, registration: bool) -> 
         let i = instances.get(host).ok_or(MISSING)?;
         ensure(i.adopted, DENY)?;
         let current = &i.info;
+        if current["blocked"] == "source build requires an approved external image" {
+            return Err(conflict("Compose source builds need an external image"));
+        }
         ensure(
             current["ready"] == true && current["kind"] == info["kind"],
             conflict("runtime unavailable or wrong artifact type"),

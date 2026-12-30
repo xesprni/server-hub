@@ -65,7 +65,7 @@ pub async fn metrics(name: &str, s: &V) -> Option<V> {
                 json!({"state":state,"usage":usage}),
             )
         }
-        "systemd" => {
+        "systemd" | "quadlet" => {
             let detail = run(
                 "systemctl",
                 &[

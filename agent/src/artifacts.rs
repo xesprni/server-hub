@@ -35,16 +35,14 @@ pub async fn prepare(agent: &Agent, artifact: &V, digest: &str) -> Result<()> {
         endpoint(url)?;
         let tmp = path.with_file_name(uuid::Uuid::new_v4().to_string());
         let result = async {
-            let mut response = Client::builder()
+            let client = Client::builder()
                 .connect_timeout(Duration::from_secs(10))
                 .read_timeout(Duration::from_secs(30))
                 .timeout(seconds(&agent.config, "downloadTimeout", 300))
                 .redirect(reqwest::redirect::Policy::none())
-                .build()?
-                .get(url)
-                .send()
-                .await
-                .context("asset unavailable")?;
+                .build()?;
+            let mut response =
+                release_asset::download(&client, &agent.state, artifact, url).await?;
             ensure!(
                 response.status().is_success() && response.content_length().unwrap_or(0) <= LIMIT,
                 "asset unavailable or too large"
@@ -91,6 +89,19 @@ pub fn binding(s: &V) -> Result<String> {
                 );
                 inputs.push(shared::hash(fs::read(file)?));
             }
+        }
+    }
+    if s["runtime"] == "quadlet" {
+        let file = Path::new(field(s, "quadletFile")?);
+        if file.is_absolute()
+            && file.canonicalize().is_ok_and(|v| v == file)
+            && file
+                .metadata()
+                .is_ok_and(|m| m.is_file() && m.len() < 1024 * 1024)
+        {
+            inputs.push(shared::hash(fs::read(file)?));
+        } else {
+            inputs.push("invalid-quadlet".into())
         }
     }
     if let Some(files) = s["bindingFiles"].as_array() {

@@ -1,6 +1,7 @@
 services:
   postgres:
-    image: postgres:18
+    restart: unless-stopped
+    image: postgres:18@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
     environment:
       POSTGRES_DB: hub
       POSTGRES_PASSWORD: ${DB_OWNER_KEY:?required}
@@ -24,7 +25,7 @@ services:
       DATABASE_URL: postgres://postgres:${DB_OWNER_KEY:?required}@postgres/hub
       BOOTSTRAP_KEY: ${BOOTSTRAP_KEY:?required}
   grant:
-    image: postgres:18
+    image: postgres:18@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -12,17 +12,20 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         return tx.notifications(a, before(v), after(v)).await;
     }
     let host = key(v, "host")?;
-    let h = hosts::check(
-        tx,
-        a,
-        host,
-        if matches!(op, "rules" | "setProbes") {
-            "rules"
-        } else {
-            "monitor"
-        },
-    )
-    .await?;
+    let h = if matches!(op, "rules" | "setProbes") {
+        a.require("rules")?;
+        let h = tx.host_for_update(host).await?;
+        a.authorize_host(&h, "rules")?;
+        if v.get("revision").is_some() {
+            ensure(
+                num(v, "revision")? == h.monitor_rev,
+                conflict("rules changed, reload before saving"),
+            )?;
+        }
+        h
+    } else {
+        hosts::check(tx, a, host, "monitor").await?
+    };
     let until = v["until"].as_i64().unwrap_or_else(now);
     let from = v["from"].as_i64().unwrap_or(until.saturating_sub(86400));
     ensure(
@@ -94,7 +97,9 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             tx.set_rules(host, rules).await?;
             Ok(json!({"state":"pending"}))
         }
-        "ruleList" => Ok(json!({"rules":h.rules,"synced":h.synced==h.monitor_rev})),
+        "ruleList" => {
+            Ok(json!({"rules":h.rules,"revision":h.monitor_rev,"synced":h.synced==h.monitor_rev}))
+        }
         "summary" => {
             ensure(
                 from % 3600 == 0 && until % 3600 == 0 && until <= now() / 3600 * 3600,

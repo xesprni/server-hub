@@ -159,7 +159,7 @@ fn settings() -> V {
     json!({"push_interval":setting("NODE_PUSH",60),"pull_interval":setting("NODE_PULL",60)})
 }
 fn config(n: &Server) -> V {
-    json!({"node_id":n.id,"protocol":"shadowsocks","cipher":"aes-128-gcm","server_port":n.port,"listen_ip":"0.0.0.0","network":"tcp","base_config":settings(),"routes":n.routes})
+    json!({"node_id":n.id,"protocol":"shadowsocks","cipher":"aes-128-gcm","server_port":n.port,"listen_ip":if n.ready{"0.0.0.0"}else{"127.0.0.1"},"network":"tcp","base_config":settings(),"routes":n.routes})
 }
 impl Hub {
     pub async fn panel(&self, identity: &NodeIdentity, kind: &str, v: &V) -> Result<V> {

@@ -45,6 +45,23 @@ pub fn read(path: &Path) -> Result<(V, PathBuf, Vec<String>)> {
     if let Some(services) = config["services"].as_object() {
         for (name, s) in services {
             ensure!(id(name));
+            if let Some(trees) = s.get("fileTrees") {
+                let trees = trees.as_array().context("invalid directory permissions")?;
+                ensure!(trees.len() <= 16, "too many directory grants");
+                for tree in trees {
+                    let extensions = tree["extensions"]
+                        .as_array()
+                        .context("file extensions required")?;
+                    ensure!(
+                        shared::relative_file(field(tree, "root")?)
+                            && tree["depth"].as_u64().is_some_and(|n| (1..=8).contains(&n))
+                            && !extensions.is_empty()
+                            && extensions.len() <= 16
+                            && extensions.iter().all(|e| e.as_str().is_some_and(id)),
+                        "invalid directory grant"
+                    );
+                }
+            }
             if let Some(root) = s["files"].as_str() {
                 let p = PathBuf::from(root);
                 ensure!(
@@ -65,6 +82,22 @@ pub fn read(path: &Path) -> Result<(V, PathBuf, Vec<String>)> {
                                 .map_or(true, |driver| driver.starts_with(&p))),
                     "unsafe file root"
                 );
+                for service in services.values() {
+                    for file in service["quadletFile"].as_str().into_iter().chain(
+                        service["bindingFiles"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(V::as_str),
+                    ) {
+                        let path = Path::new(file);
+                        ensure!(
+                            path.is_absolute()
+                                && path.canonicalize().is_ok_and(|f| !f.starts_with(&p)),
+                            "overlapping binding"
+                        )
+                    }
+                }
                 roots.push(p);
             }
         }

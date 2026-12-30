@@ -27,6 +27,14 @@ impl From<hosts::Model> for Host {
     }
 }
 impl Tx {
+    pub async fn host_for_update(&self, key: &str) -> Result<Host> {
+        Ok(Hosts::find_by_id(key)
+            .lock_exclusive()
+            .one(&self.0)
+            .await?
+            .ok_or(MISSING)?
+            .into())
+    }
     pub async fn host(&self, key: &str) -> Result<Host> {
         Ok(Hosts::find_by_id(key)
             .lock_shared()

@@ -128,7 +128,11 @@ impl Hub {
                 && (t.state == "unknown"
                     || t.deadline <= now()
                     || h.rev != t.rev
-                    || allowed(&tx, &h, &t).await.is_err())
+                    || match allowed(&tx, &h, &t).await {
+                        Err(DOWN) => return Err(DOWN),
+                        Err(_) => true,
+                        Ok(()) => false,
+                    })
             {
                 tx.task_state(
                     id,

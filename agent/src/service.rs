@@ -23,7 +23,7 @@ pub async fn run(program: &str, args: &[&str], limit: u64) -> Result<String> {
         let cap = if matches!(
             args.first().copied(),
             Some("list" | "list-units" | "ps" | "compose")
-        ) || program == "netstat"
+        ) || matches!(program, "netstat" | "ss" | "ioreg")
         {
             1_048_576
         } else {

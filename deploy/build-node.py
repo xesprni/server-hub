@@ -13,6 +13,7 @@ from pathlib import Path
 
 REVISION = "0a29338e1f102a462363ce3527417029f89bab28"
 PIN = {
+    "kernel/singbox/config": "716a53096c7ef2ec214a0e2a90fc7d17bdf7f9cf26280d09ae4eecd0a8b549b9",
     "controlplane/mailbox": "7cec1bab7cb128f8658d59fb867c908df4e79756fa99c03bbe721bb4bf7590b5",
     "panel/client": "f9e5211fed901b44690c24ebec92962c5c60ca5b7e0d0f857f83ae3cdb8ac9eb",
     "panel/ws": "dda733ec1976ce415ce7d7a6e5222d16e10cf22df53871a40eafe8ed5456c0a5",
@@ -27,6 +28,22 @@ def once(source, old, new):
 
 
 def adapt(name, src):
+    if name == "kernel/singbox/config":
+        # This branch is explicitly opt-in, contains no users and never loads any
+        # of the configured outbounds, DNS providers or routes.
+        return once(
+            src,
+            "var outbounds []M",
+            """
+    if nc.ListenIP=="127.0.0.1" && nc.Protocol=="shadowsocks" {
+        return M{
+         "inbounds":[]M{{"type":"direct","network":"tcp","tag":"hub-check","listen":"127.0.0.1","listen_port":nc.ServerPort}},
+         "outbounds":[]M{{"type":"block","tag":"hub-denied"}},
+         "route":M{"final":"hub-denied"},
+        }
+    }
+    var outbounds []M""",
+        )
     if name == "panel/client":
         # Only the panel client in this build changes its outbound request target.
         src, count = re.subn(r'"/api/v[12]/server/', '"/api/server/', src)
@@ -71,6 +88,35 @@ def adapt(name, src):
         "s.tracker.RestoreTraffic(traffic)",
         "if persisted,ok:=err.(interface{HubPersisted() bool}); !ok || !persisted.HubPersisted() { s.tracker.RestoreTraffic(traffic) }",
     )
+    src = once(
+        src,
+        "if len(bootstrap.Users) == 0 {",
+        """if len(bootstrap.Users)==0 && s.hubCheckOnly(){
+        if !s.startKernel(bootstrap.Config,nil){return fmt.Errorf("isolated preflight failed")}
+        s.markMailboxReadyAndDrain(ctx)
+        return nil
+    }
+    if len(bootstrap.Users) == 0 {""",
+    )
+    src = once(
+        src,
+        "func (s *Service) applyChanges(ctx context.Context, configChanged, usersChanged bool) {",
+        """func (s *Service) hubCheckOnly() bool {
+     return s.lastConfig!=nil && s.lastConfig.ListenIP=="127.0.0.1" && s.lastConfig.Protocol=="shadowsocks" && s.kernel.Name()=="sing-box"
+    }
+
+    func (s *Service) applyChanges(ctx context.Context, configChanged, usersChanged bool) {
+      if s.hubCheckOnly(){
+        s.kernel.Stop()
+        s.updateUserState([]model.UserSpec{})
+        s.startKernel(s.lastConfig,nil)
+        return
+      }
+      if s.appliedState.Config!=nil && s.appliedState.Config.ListenIP=="127.0.0.1"{
+        s.kernel.Stop()
+      }
+    """,
+    )
     # Reconcile empty snapshots and fail closed when disconnected beyond the local lease.
     src = once(
         src,
@@ -113,7 +159,8 @@ def adapt(name, src):
     )
     src = src.replace(
         "if !s.ensureRunning() {",
-        """if len(users)==0 {
+        """if s.hubCheckOnly(){s.updateUserState([]model.UserSpec{});if !s.kernel.IsRunning(){s.startKernel(s.lastConfig,nil)};return}
+    if len(users)==0 {
         s.kernel.Stop()
         s.updateUserState([]model.UserSpec{})
         nlog.Core().Info("Hub authorization empty, listener stopped")

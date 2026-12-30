@@ -6,7 +6,9 @@ umask 077
 export HUB_SUPERVISED=1
 current=$PREFIX/agent
 if test -s "$STATE/current"; then current=$(cat "$STATE/current"); fi
+pid=
 stop_child(){
+  test -n "$pid" || return 0
   kill -TERM "$pid" 2>/dev/null || true
   left=${STOP_WAIT:-5}
   while kill -0 "$pid" 2>/dev/null && test "$left" -gt 0; do
@@ -15,6 +17,7 @@ stop_child(){
   done
   if kill -0 "$pid" 2>/dev/null; then kill -KILL "$pid" 2>/dev/null || true; fi
   wait "$pid" 2>/dev/null || true
+  pid=
 }
 trap 'stop_child; exit 0' TERM INT
 ack() {
@@ -26,6 +29,7 @@ while :; do
   "$current" "$PREFIX/policy.json" &
   pid=$!
   wait "$pid" || rc=$?
+  pid=
   test "$rc" = 42 || exit "$rc"
   candidate=$(cat "$STATE/next")
   task=$(cat "$STATE/next-task")
