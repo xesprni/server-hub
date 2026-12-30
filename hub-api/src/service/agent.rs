@@ -84,6 +84,12 @@ impl Hub {
         let h = tx.heartbeat(credential, None).await?;
         let t = tx.lock_task(&h.id, id).await?;
         if matches!(t.state.as_str(), "sent" | "unknown") {
+            if let Some(rid) = t.release
+                && !release::recovery::current(&tx, &t, rid).await?
+            {
+                tx.commit().await?;
+                return Ok(());
+            }
             let state = if result["unknown"] == true {
                 "unknown"
             } else if ok {
@@ -112,8 +118,21 @@ impl Hub {
                 tx.inventory(&h.id, data["engines"].clone(), items).await?;
             }
             if let Some(rid) = t.release {
-                if state == "unknown" {
-                    tx.halt(rid, "unknown").await?
+                if t.op == "release_check"
+                    || t.state == "unknown"
+                    || t.deadline <= now()
+                    || h.rev != t.rev
+                {
+                    release::recovery::observed(&tx, &t, rid, result).await?;
+                } else if state == "unknown" {
+                    let r = tx.release(rid, true).await?;
+                    tx.transition(
+                        rid,
+                        "unknown",
+                        r.cursor,
+                        json!({"task":id,"host":h.id,"at":now(),"unknown":true}),
+                    )
+                    .await?
                 } else {
                     release::advance(&tx, rid, &t, result).await?
                 }
@@ -146,10 +165,14 @@ async fn allowed(tx: &Tx, h: &Host, t: &Task) -> Result<()> {
         ensure(tx.transfer_open(t.id).await?, CONFLICT)?;
     }
     if let Some(rid) = t.release {
-        release::valid(tx, rid, &a).await?
+        release::recovery::allowed(tx, t, rid).await?;
+        if t.op != "release_check" {
+            release::valid(tx, rid, &a).await?
+        }
     } else {
         ensure(a.scope.is_empty(), DENY)?;
         if matches!(cap, "write" | "control") {
+            tx.instance(&h.id, &t.service, true).await?;
             ensure(!tx.locked(&h.id, &t.service).await?, CONFLICT)?;
         }
     }

@@ -21,6 +21,9 @@ pub(super) async fn configure(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
     Ok(json!({"ok":true}))
 }
 pub(super) async fn snapshot(tx: &Tx, a: &Actor, id: i64) -> Result<V> {
+    prepare(tx, a, id, false).await
+}
+pub(super) async fn prepare(tx: &Tx, a: &Actor, id: i64, registration: bool) -> Result<V> {
     let asset = tx.artifact(id).await?;
     a.scoped(&asset.scope)?;
     let policy = tx.policy(&asset.scope, false).await?.ok_or(MISSING)?;
@@ -30,7 +33,19 @@ pub(super) async fn snapshot(tx: &Tx, a: &Actor, id: i64) -> Result<V> {
     let ids = names(&settings, "hosts")?;
     let fleet = tx.fleet(&ids).await?;
     for host in &ids {
-        a.authorize_host(fleet.get(host).ok_or(MISSING)?, "deploy")?;
+        let h = fleet.get(host).ok_or(MISSING)?;
+        if registration && settings["mode"] == "approval" && !a.can("deploy") {
+            a.require("register")?;
+            a.group(&h.grp)?;
+            ensure(
+                !h.revoked
+                    && h.caps.iter().any(|c| c == "deploy")
+                    && h.policy.iter().any(|c| c == "deploy"),
+                DENY,
+            )?;
+        } else {
+            a.authorize_host(h, "deploy")?;
+        }
     }
     let instances = tx.targets(&ids, service).await?;
     let mut links = tx.linked_nodes(&ids, service).await?;

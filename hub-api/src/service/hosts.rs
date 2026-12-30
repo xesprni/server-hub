@@ -61,6 +61,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         "revoke" => {
             a.require("admin")?;
             tx.revoke(host).await?;
+            tx.expire_deployments(Some(host), now()).await?;
         }
         "instances" => {
             check(tx, a, host, "hosts").await?;
@@ -107,7 +108,10 @@ async fn result(tx: &Tx, a: &Actor, id: i64) -> Result<V> {
 async fn enqueue(tx: &Tx, a: &Actor, host: &str, op: &str, v: &V) -> Result<V> {
     let action = key(v, "op")?;
     let cap = shared::capability(action).ok_or(BAD)?;
-    ensure(cap != "deploy" && !action.starts_with("file_"), DENY)?;
+    ensure(
+        !matches!(cap, "deploy" | "upgrade") && !action.starts_with("file_"),
+        DENY,
+    )?;
     if op == "file" {
         ensure(matches!(cap, "read" | "write"), BAD)?;
     }

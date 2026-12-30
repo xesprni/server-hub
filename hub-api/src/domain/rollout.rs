@@ -64,6 +64,38 @@ pub fn next(
     }
 }
 
+/// Derive the effective outcome per target, not the existence of an earlier failed attempt.
+fn last<'a>(history: &'a [V], host: &str) -> Option<&'a V> {
+    history
+        .iter()
+        .rev()
+        .find(|r| r["host"] == host && (r["ok"].is_boolean() || r["verified"] == true))
+}
+pub fn changed_target(plan: &V, history: &[V], index: i32) -> Result<Option<i32>> {
+    for i in (0..=index).rev() {
+        let host = key(&plan["targets"][i as usize], "host")?;
+        if last(history, host).is_some_and(|r| {
+            r["changed"]
+                .as_bool()
+                .unwrap_or(!(r["rollback"] == true && r["ok"] == true))
+        }) {
+            return Ok(Some(i));
+        }
+    }
+    Ok(None)
+}
+pub fn all_prior_succeeded(plan: &V, history: &[V], index: i32) -> Result<bool> {
+    for i in 0..index {
+        let host = key(&plan["targets"][i as usize], "host")?;
+        if !last(history, host).is_some_and(|r| {
+            r["ok"] == true && r["rollback"] != true
+                || r["verified"] == true && r["changed"] == true
+        }) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
 #[cfg(test)]
 mod tests {
     use super::*;

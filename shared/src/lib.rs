@@ -34,7 +34,7 @@ pub fn capability(op: &str) -> Option<&'static str> {
         "list" | "read" | "file_meta" | "file_chunk" => "read",
         "write" | "file_stage" | "file_finish" => "write",
         "start" | "stop" | "restart" => "control",
-        "deploy" | "rollback" => "deploy",
+        "deploy" | "rollback" | "release_check" => "deploy",
         "upgrade" => "upgrade",
         _ => return None,
     })

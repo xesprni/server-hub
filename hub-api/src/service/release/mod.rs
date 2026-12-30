@@ -1,4 +1,5 @@
 mod planning;
+pub(super) mod recovery;
 mod workflow;
 use super::*;
 use crate::domain::rollout::*;
@@ -48,7 +49,12 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         }
         "decide" => workflow::decide(tx, a, v).await,
         "artifacts" => {
-            a.require("register")?;
+            ensure(
+                ["register", "deploy", "approve", "exception"]
+                    .iter()
+                    .any(|p| a.can(p)),
+                DENY,
+            )?;
             tx.artifacts(a).await
         }
         "policies" => {
@@ -96,13 +102,10 @@ async fn register(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
         if let Some((rid, state)) = tx.prior_release(id).await? {
             return Ok(json!({"artifact":id,"id":rid,"state":state}));
         }
-    } else if a.can("deploy")
-        && tx
-            .policy(&scope, false)
-            .await?
-            .is_some_and(|p| p.settings["mode"] != "manual")
-    {
-        let plan = snapshot(tx, a, id).await?;
+    } else if tx.policy(&scope, false).await?.is_some_and(|p| {
+        p.settings["mode"] == "approval" || a.can("deploy") && p.settings["mode"] == "auto"
+    }) {
+        let plan = planning::prepare(tx, a, id, true).await?;
         if plan["exception"] == true {
             return Ok(json!({"artifact":id,"state":"recovery_required"}));
         }

@@ -113,7 +113,16 @@ impl Tx {
     pub async fn artifacts(&self, a: &Actor) -> Result<V> {
         let mut q = Assets::find();
         if !a.unrestricted() {
-            q = q.filter(A::Actor.eq(&a.name));
+            let ids = Expr::col((Policies, P::Settings)).get_json_field("hosts");
+            let scopes = Policies::find()
+                .select_only()
+                .column(P::Scope)
+                .filter(permitted_targets(a, json_membership(ids)))
+                .into_query();
+            q = q.filter(A::Scope.in_subquery(scopes));
+        }
+        if !a.scope.is_empty() {
+            q = q.filter(A::Scope.eq(&a.scope));
         }
         Ok(json!(q.order_by_desc(A::Id).limit(100).all(&self.0).await?))
     }

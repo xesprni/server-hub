@@ -8,6 +8,7 @@ mod jobs;
 mod maintenance;
 mod meter;
 mod monitor;
+mod recovery;
 mod rollouts;
 mod servers;
 mod subscriptions_repo;

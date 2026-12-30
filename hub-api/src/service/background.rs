@@ -10,6 +10,15 @@ use crate::{
 use std::{collections::BTreeMap, env, time::Duration};
 impl Hub {
     pub async fn run_background(self) {
+        let watchdog = self.clone();
+        tokio::spawn(async move {
+            loop {
+                if let Err(e) = watchdog.watch().await {
+                    eprintln!("release watchdog: {}", e.1)
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
         loop {
             let at = now();
             if self
@@ -33,6 +42,11 @@ impl Hub {
             }
             tokio::time::sleep(Duration::from_secs(setting("SYNC_SECONDS", 120) as u64)).await
         }
+    }
+    async fn watch(&self) -> Result<()> {
+        let tx = self.store.begin().await?;
+        tx.expire_deployments(None, now()).await?;
+        tx.commit().await
     }
     async fn mail(&self) -> anyhow::Result<()> {
         let mailer = Sender::new()?;

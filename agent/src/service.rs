@@ -155,6 +155,14 @@ pub async fn operate(agent: &Agent, s: &V, t: &Task) -> Result<V> {
     if matches!(t.op.as_str(), "logs" | "start" | "stop" | "restart") {
         return Ok(json!(lifecycle(s, &t.op).await?));
     }
+    if t.op == "release_check" {
+        let actual = status(s).await?;
+        ensure!(
+            t.args["previous"] == actual || t.args["desired"] == actual,
+            "unrecognized version"
+        );
+        return verify_health(agent, s, t, &actual).await;
+    }
     let driver = field(s, "driver")?;
     let digest = field(&t.args["info"], "digest")?;
     let artifact = &s["artifacts"][digest];
