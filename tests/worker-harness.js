@@ -63,6 +63,19 @@ export function faultHarness(base) {
             cfg.last -= 63;
             await this.context.storage.put("host:" + v.host, cfg);
           }
+          if (v.lab === "forceOffline") {
+            const current = await this.monitor.state.host(v.host);
+            current.last -= 2000;
+            await this.context.storage.put("host:" + v.host, current);
+            await this.alarm();
+          }
+          if (v.lab === "status")
+            return Response.json({
+              calls: this.calls,
+              depth: await this.monitor.state.queueSize(),
+              retry: await this.monitor.state.archiveRetry(),
+              cleanup: await this.monitor.state.lastCleanup(),
+            });
           if (v.lab === "age") {
             const rows = await this.monitor.state.hosts();
             for (const [k, cfg] of rows) {

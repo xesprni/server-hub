@@ -247,7 +247,7 @@ pub async fn run(agent: Arc<Agent>) {
         seq = (seq + 1).max(shared::now() * 1000);
         let payload =
             json!({"host":agent.identity["host"],"seq":seq,"at":shared::now(),"samples":samples});
-        let delay = match post(
+        let delay = match client::sample(
             &agent.client,
             &url,
             agent.identity["monitor"].as_str().unwrap_or(""),
@@ -255,7 +255,11 @@ pub async fn run(agent: Arc<Agent>) {
         )
         .await
         {
-            Ok(v) => {
+            Ok(client::Sampling::Limited(delay)) => {
+                unavailable = 0;
+                delay
+            }
+            Ok(client::Sampling::Data(v)) => {
                 unavailable = 0;
                 agent
                     .transport
@@ -280,7 +284,7 @@ pub async fn run(agent: Arc<Agent>) {
                         .transport
                         .store(2, std::sync::atomic::Ordering::Relaxed)
                 }
-                Duration::from_secs(5)
+                Duration::from_secs((1u64 << unavailable.min(6)).min(60))
             }
         };
         sleep(delay).await

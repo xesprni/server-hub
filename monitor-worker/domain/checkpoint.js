@@ -3,7 +3,7 @@ const snapshot = (c) => ({
   host: c.host,
   region: c.region,
   last: c.last,
-  rules: { offline: c.rules?.offline },
+  rules: c.rules,
   failures: c.failures || {},
   probes: c.probes,
   sources: c.sources,
@@ -18,15 +18,26 @@ export function decide(host, cfg, peers, points, at) {
   };
   const out = core.evaluate(JSON.stringify(input));
   if (!out) throw Error("invalid observation");
-  const { failures, events, quality } = JSON.parse(out);
+  const { failures, events, quality, cleared } = JSON.parse(out);
+  const related = new Map();
+  for (const { host: id, marker } of cleared) {
+    const owner = peers.find((c) => c.host === id);
+    if (!owner?.failures?.[marker]) throw Error("stale observation");
+    delete owner.failures[marker];
+    related.set(id, owner);
+  }
   cfg.failures = failures;
   return {
-    events: events.map((e) => ({
-      ...e,
-      host,
-      id: crypto.randomUUID(),
-      generation: cfg.generation,
-    })),
+    events: events.map(({ owner, ...e }) => {
+      const target = owner ? related.get(owner) : cfg;
+      return {
+        ...e,
+        host: target.host,
+        id: crypto.randomUUID(),
+        generation: target.generation,
+      };
+    }),
+    related,
     quality,
   };
 }

@@ -21,8 +21,8 @@ export async function maintenance(m, { at, batch = [], frames = [] }) {
       await history.prune(
         at - 86400 * Number(settings?.retention || m.env.RETENTION_DAYS || 30),
       );
-      await state.deferCleanup(at + 300);
     });
+    await state.deferCleanup(at + 300);
   }
   if (batch.length)
     await attempt("legacy", async () => {
@@ -35,12 +35,10 @@ export async function maintenance(m, { at, batch = [], frames = [] }) {
       await state.ackFrames(frames);
     });
   // Pre-upgrade work uses D1 leases. New events never depend on these leases.
-  await attempt("feed", () => state.migrate(history));
-  await attempt("old-events", () => drain(state, history, () => {}));
-  m.live.defer(retry(history, m.env, m.transport));
-  if (m.archiveFailed) {
-    errors.push("incident-archive");
-    m.archiveFailed = false;
+  if (!before.retry || before.retry <= at) {
+    await attempt("feed", () => state.migrate(history));
+    await attempt("old-events", () => drain(state, history, () => {}));
+    m.live.defer(retry(history, m.env, m.transport));
   }
   if (errors.length) {
     const failures = Math.min(8, (before.failures || 0) + 1);

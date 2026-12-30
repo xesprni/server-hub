@@ -51,6 +51,91 @@ const sample = (host, token, seq, ok, code) =>
   );
 const events = (host) => post("incidents", { host });
 const cases = {
+  async peers() {
+    const a = id + "a",
+      b = id + "b",
+      token = randomUUID(),
+      source = id + "site";
+    for (const host of [a, b]) {
+      await post("configure", {
+        host,
+        probes: [source],
+        rules: { channels: [], offline: 900 },
+        generation: 0,
+        digest: createHash("sha256").update(token).digest("hex"),
+      });
+    }
+    for (const host of [a, b]) await control("forceOffline", [], host);
+    await control("drain");
+    const check = async () =>
+      (await events(b))
+        .filter((e) => e.source === source)
+        .map((e) => e.status)
+        .sort();
+    assert.deepEqual(await check(), ["interrupted"]);
+    for (const host of [a, b]) {
+      await post(
+        "sample",
+        { host, seq: 1, at: now(), samples: [{ source, value: 4, ok: true }] },
+        token,
+      );
+      await control("drain");
+      assert.deepEqual(await check(), ["interrupted", "recovered"]);
+    }
+    assert(!(await events(a)).some((e) => e.source === source));
+    console.log(
+      "PASS A then B offline, A returns first, one recovery for B incident, no duplicate after B returns",
+    );
+  },
+  async storm() {
+    const hosts = [0, 1, 2].map((i) => id + i),
+      token = randomUUID();
+    await control("set", ["all"]);
+    await control("reset");
+    await control("tick");
+    for (let i = 0; i < 5; i++) await control("offline");
+    let progress = await control("status");
+    assert.equal(progress.calls.prune, 1);
+    const points = Array.from({ length: 40 }, (_, i) => ({
+      source: "site" + i,
+      ok: false,
+      value: 1,
+    }));
+    for (const host of hosts) {
+      await config(host, token, 1, ["webhook"]);
+      await post("sample", { host, seq: 1, at: now(), samples: points }, token);
+    }
+    for (let i = 0; i < 25 && hits.length < 120; i++) await control("drain");
+    progress = await control("status");
+    const ids = new Set(hits.map((h) => h[2]));
+    assert.equal(ids.size, 120);
+    assert.equal(hits.length, 120);
+    assert.equal(progress.depth, 120);
+    assert(progress.calls.record < 30);
+    console.log(
+      "D1 outage, 120 unique receipts, queue",
+      progress.depth,
+      "record calls",
+      progress.calls.record,
+      "prunes",
+      progress.calls.prune,
+      "DO counters",
+      await control("stats"),
+    );
+    await control("set", []);
+    for (let i = 0; i < 90 && (await control("status")).depth; i++) {
+      await delay(200);
+      await control("drain");
+    }
+    assert.equal((await control("status")).depth, 0);
+    assert.equal(hits.length, 120);
+    const recovered = (await Promise.all(hosts.map(events))).flat();
+    assert.deepEqual(new Set(recovered.map((e) => e.id)), ids);
+    console.log(
+      "PASS archive catch-up 120, no webhook repeat, zero backlog, DO totals",
+      await control("stats"),
+    );
+  },
   async rotate() {
     assert((await control("expireSession")).expired);
     const h = id + "rotate",

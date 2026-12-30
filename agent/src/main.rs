@@ -2,7 +2,6 @@ mod client;
 mod journal;
 mod policy;
 mod tasks;
-use client::post;
 use journal::atomic;
 use policy::{endpoint, field, seconds};
 mod artifacts;

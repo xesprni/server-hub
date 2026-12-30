@@ -8,7 +8,14 @@ const sha = async (t) =>
     ),
     (b) => b.toString(16).padStart(2, "0"),
   ).join("");
-const fail = (status = 400) => new Response("Request refused", { status });
+const fail = (status = 400) =>
+  new Response("Request refused", {
+    status,
+    headers:
+      status === 429
+        ? { "Retry-After": "60", "Cache-Control": "no-store" }
+        : { "Cache-Control": "no-store" },
+  });
 const reply = (data) =>
   Response.json(data, { headers: { "Cache-Control": "no-store" } });
 

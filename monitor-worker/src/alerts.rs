@@ -12,6 +12,11 @@ fn observing(host: &V, source: &str) -> bool {
             .is_some_and(|items| items.iter().any(|n| n == source))
     })
 }
+fn assigned(cfg: &V, source: &str) -> bool {
+    cfg["probes"]
+        .as_array()
+        .is_some_and(|items| items.iter().any(|s| s == source))
+}
 fn online(host: &V, now: i64) -> bool {
     now - host["last"].as_i64().unwrap_or(0) <= host["rules"]["offline"].as_i64().unwrap_or(180)
 }
@@ -47,6 +52,7 @@ fn reduce(input: &V) -> Option<V> {
     let mut state = cfg["failures"].as_object().cloned().unwrap_or_default();
     let mut events = vec![];
     let mut quality = vec![];
+    let mut cleared = vec![];
     for point in input["points"].as_array()? {
         let source = point["source"].as_str()?;
         let r = rule(cfg, source);
@@ -81,8 +87,22 @@ fn reduce(input: &V) -> Option<V> {
             state.insert(source.into(), json!({"count":next&65535,"active":raised}));
         }
         let pending = format!("interrupted:{source}");
-        if signal == 1 && state.remove(&pending).is_some() && !active {
-            events.push(event(source, &r, 4, true, 0, 1, at))
+        if signal == 1 {
+            let local = state.remove(&pending).is_some();
+            if local && !active {
+                events.push(event(source, &r, 4, true, 0, 1, at))
+            }
+            // An unconfigured source must not resolve another observer's incident.
+            if kind(source) == 0 && assigned(cfg, source) {
+                for owner in peers.iter().filter(|p| {
+                    p["host"] != host && assigned(p, source) && p["failures"][&pending] == true
+                }) {
+                    cleared.push(json!({"host":owner["host"],"marker":pending}));
+                    let mut recovery = event(source, &rule(owner, source), 4, true, 0, 1, at);
+                    recovery["owner"] = owner["host"].clone();
+                    events.push(recovery);
+                }
+            }
         }
         if raised == active {
             continue;
@@ -139,7 +159,7 @@ fn reduce(input: &V) -> Option<V> {
         }
         events.push(event(source, &r, kind(source), !raised, level, points, at));
     }
-    Some(json!({"events":events,"failures":state,"quality":quality}))
+    Some(json!({"events":events,"failures":state,"quality":quality,"cleared":cleared}))
 }
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub fn evaluate(snapshot: &str) -> Option<String> {
@@ -158,6 +178,16 @@ pub fn delivery_status(http: i32, attempts: u32, max: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn first_peer_returns() {
+        let mut input = json!({"host":"A","at":500,"cfg":{"probes":["dns"]},"peers":[{"host":"B","probes":["dns"],"failures":{"interrupted:dns":true},"rules":{"recipient":"ops"}}],"points":[{"source":"dns","value":1}]});
+        let result = reduce(&input).unwrap();
+        assert_eq!(result["events"][0]["owner"], "B");
+        assert_eq!(result["events"][0]["recipient"], "ops");
+        assert_eq!(result["cleared"][0]["marker"], "interrupted:dns");
+        input["cfg"]["probes"] = json!([]);
+        assert_eq!(reduce(&input).unwrap()["events"], json!([]));
+    }
     #[test]
     fn fleet() {
         let mut v = json!({"host":"lab","at":300,"points":[{"source":"site","ok":false}],"cfg":{"region":"a","rules":{"failures":1}},"peers":[{"host":"b","region":"b","last":300,"sources":["site"],"failures":{"site":{"active":true}}}]});

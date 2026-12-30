@@ -169,8 +169,9 @@ export class State {
     }
     await chunk(this.store, expired);
   }
-  async saveSample(host, cfg, stats, events) {
+  async saveSample(host, cfg, stats, events, related = []) {
     const writes = { ["host:" + host]: { ...cfg, stats } };
+    for (const [peer, value] of related) writes["host:" + peer] = value;
     for (const event of events)
       writes[queueKey(event.at, event.id)] = {
         event,
@@ -182,7 +183,17 @@ export class State {
       if (size + events.length > 2048) return false;
       writes.queued = size + events.length;
     }
-    await this.store.put(writes);
+    const keys = Object.keys(writes);
+    if (keys.length <= 100) await this.store.put(writes);
+    else
+      await this.store.transaction(async (tx) => {
+        for (let i = 0; i < keys.length; i += 100)
+          await tx.put(
+            Object.fromEntries(
+              keys.slice(i, i + 100).map((k) => [k, writes[k]]),
+            ),
+          );
+      });
     return true;
   }
   async ready(at) {
@@ -202,6 +213,24 @@ export class State {
   }
   persist(key, job) {
     return this.store.put(key, job);
+  }
+  archiveRetry() {
+    return this.store.get("archiveRetry");
+  }
+  deferArchive(status) {
+    return this.store.put("archiveRetry", status);
+  }
+  async archives() {
+    return Array.from(await this.store.list({ prefix: "archive:", limit: 8 }));
+  }
+  async hold(key, job) {
+    return this.gate(() =>
+      this.store.transaction(async (tx) => {
+        if (!(await tx.get(key))) return;
+        await tx.put("archive:" + job.event.id, job);
+        await tx.delete(key);
+      }),
+    );
   }
   async finish(key, job, when) {
     // Queue depth is shared with the synchronous ingress and updated under the same gate.

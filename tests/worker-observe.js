@@ -5,6 +5,13 @@ export function instrument(state, count) {
     get(target, op) {
       const f = target[op];
       if (typeof f !== "function") return f;
+      if (op === "transaction")
+        return async (fn) =>
+          f.call(target, async (tx) => {
+            const wrapped = { store: tx };
+            instrument(wrapped, count);
+            return fn(wrapped.store);
+          });
       return async (...args) => {
         const v = await f.apply(target, args);
         if (op === "get" || op === "list") {

@@ -49,7 +49,7 @@ export function estimate(active, step, env) {
     (n, h) => n + 86400 / (h.rules?.idle || 60),
     0,
   );
-  const checkpointWrites = expectedSamples + frames + 5760;
+  const checkpointWrites = expectedSamples + frames + 5760 + 288;
   const doLimit = Number(env.DO_WRITE_BUDGET || 100000);
   const estimatedBytes =
     (frames * 100 + records * 300) * Number(env.RETENTION_DAYS || 30);
@@ -62,6 +62,10 @@ export function estimate(active, step, env) {
   return {
     frames,
     streams,
+    activeDurationUpperGbSeconds: 86400 * 0.128,
+    alarmRequests: 5760,
+    cleanupAttempts: 288,
+    estimatedRequests: expectedSamples + 5760,
     expectedSamples,
     checkpointWrites,
     doLimit,
@@ -76,6 +80,6 @@ export function estimate(active, step, env) {
           ? "warning"
           : "normal",
     basis:
-      "Per host frames plus compound index, expiry and optional reserve. DO checkpoints include alarms but exclude alerts and live traffic. Estimates only.",
+      "Per host frames plus compound index, expiry and optional reserve. DO checkpoints include alarms and cleanup. Add alert, session and live traffic separately. Estimates only.",
   };
 }

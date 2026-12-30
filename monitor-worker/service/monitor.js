@@ -98,12 +98,18 @@ export class Monitor {
         extra[k] = active.reduce((sum, c) => sum + (c.stats?.[k] || 0), 0);
       extra.backlog = await this.state.queueSize();
       extra.health = await this.state.health();
+      extra.archive = await this.state.archiveRetry();
       extra.effectiveWindow = core.metric_step(
         step,
         active.length,
         Number(this.env.WRITE_BUDGET || 100000),
       );
-      if (extra.backlog >= 1600 || extra.dropped || extra.health?.degraded)
+      if (
+        extra.backlog >= 1600 ||
+        extra.dropped ||
+        extra.health?.degraded ||
+        extra.archive?.retry
+      )
         status.level = "critical";
     }
     return {
@@ -185,7 +191,7 @@ export class Monitor {
     )
       ? Array.from((await this.state.hosts()).values())
       : [];
-    const { events, quality } = decide(
+    const { events, quality, related } = decide(
       host,
       cfg,
       fleet,
@@ -200,7 +206,9 @@ export class Monitor {
     stats.samples = (stats.samples || 0) + 1;
     stats.messages = (stats.messages || 0) + viewers.count;
     stats.eventCount = (stats.eventCount || 0) + events.length;
-    if ((await this.state.saveSample(host, cfg, stats, events)) === false)
+    if (
+      (await this.state.saveSample(host, cfg, stats, events, related)) === false
+    )
       return { error: 503 };
     viewers.send({ ...v, samples });
     const goal = viewers.count ? rules.fast || 2 : rules.idle || 60;
