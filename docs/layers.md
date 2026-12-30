@@ -8,13 +8,13 @@ Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接�
 | --- | --- |
 | 组合入口 | hub-api/src/main.rs 装配监听、CORS、超时、并发上限和后台服务。入口看不到 SQL 和 ORM 实体 |
 | HTTP 和 WS | hub-api/src/controller/mod.rs 装配路由。input.rs 解析路径、查询、请求体和凭据。agent.rs 处理消息协议，node.rs 处理握手和帧，download.rs 与 formats.rs 转换客户端配置。output.rs 保护管理端响应 |
-| 应用服务 | hub-api/src/service/mod.rs 的 Hub::execute 负责鉴权、命令幂等、审计和提交或回滚。accounts、hosts、agent、nodes、subscriptions、traffic、transfers、upgrades、monitoring 和 release 目录按业务执行。background.rs 处理归档、重试与保留期 |
-| 领域 | hub-api/src/domain 下的 identity、subscription、rollout、metrics、models 定义权限求交、部分更新、审批状态、逐机失败策略、加权归档与领域记录。没有 Axum、ORM 和网络依赖 |
+| 应用服务 | hub-api/src/service/mod.rs 的 Hub::execute 负责鉴权、命令幂等、审计和提交或回滚。accounts、hosts、agent、nodes、subscriptions、traffic、transfers、upgrades、monitoring 和 release 目录按业务执行。inspection.rs 核验未知任务，sync.rs 组织按主机代次分批归档。background.rs 编排调度、重试与保留期 |
+| 领域 | hub-api/src/domain 下的 identity、subscription、rollout、metrics、rate、models 定义权限求交、部分更新、审批状态、逐机失败策略、加权归档、限流状态与领域记录。没有 Axum、ORM 和网络依赖 |
 | 仓储 | hub-api/src/repository 的 Store 和 Tx 封装连接与事务句柄。entity 内 27 张表和两个只读视图由 DeriveEntityModel 映射。仓储按模块实现查询、持久化和到领域记录的映射。只有该目录导入 SeaORM 或 SQLx |
 | 外部适配 | hub-api/src/integration/worker.rs 与 mail.rs 分别处理监控 HTTP 和 SMTP。后台任务在调用外部接口时不持有批量写入事务，时间与接收人来自配置 |
 | 管理界面 | console/src 的 TSX 只渲染和处理交互。hooks 管理页面、文件与监控状态，client/actions.ts 和 client/forms.ts 组织请求，api.ts 和 transfer.ts 执行通信与分片。菜单不作为安全边界 |
 | Agent | agent/src/main.rs 负责进程生命周期。client.rs 处理出站消息，policy.rs 校验本地配置与上限，tasks.rs 调度操作，journal.rs 维护身份、回执和崩溃标记。原有文件、监控、制品和驱动适配器继续独立 |
-| 监控 | monitor-worker/src/ingress.rs 通过 workers-rs 处理外部协议、来源、认证和流式限长。index.js 只派发内部对象请求。service/monitor.js 调用 domain/metrics.js 和 Rust WASM 核心，integration/live.js 负责连接投递，notifications.js 负责独立通知。repository/state.js 封装 DO 存储，repository/schema.js 和 history.js 通过 Drizzle 0.45.4 访问 D1 |
+| 监控 | monitor-worker/src/ingress.rs 通过 workers-rs 处理外部协议、来源、认证和流式限长。index.js 只派发内部对象请求。src/alerts.rs、src/budget.rs 归约故障与恢复并约束采样。service/monitor.js 组织 domain/metrics.js、checkpoint.js、resources.js 与 Rust WASM 调用。service/delivery.js 管理即时告警和待补录队列，maintenance.js 和 events.js 处理清理和历史兼容。integration/live.js 负责连接投递，notifications.js 负责独立通知。repository/state.js 封装 DO 存储，repository/schema.js 和 history.js 通过 Drizzle 0.45.4 访问 D1 |
 
 ## 请求追踪
 
@@ -37,12 +37,12 @@ Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接�
 
 ## 手写数据库语句清单
 
-除迁移、建库权限脚本和隔离测试的观测或造数语句外，PostgreSQL 应用层保留以下十个静态 SQL 文件、一条锁语句、一次时钟读取和一个复合游标表达式，均限制在 hub-api/src/repository。值参数由 Statement::from_sql_and_values 绑定。没有拼接用户输入的 SQL、表名或排序表达式。
+除迁移、建库权限脚本和隔离测试的观测或造数语句外，PostgreSQL 应用层保留以下十个静态 SQL 文件、一条锁语句、一次时钟读取、一个复合游标表达式及两条固定关联谓词，均限制在 hub-api/src/repository。值参数由 Statement::from_sql_and_values 绑定。没有拼接用户输入的 SQL、表名或排序表达式。
 
 | 位置 | 保留原因 |
 | --- | --- |
 | mod.rs 的 Tx::serialize | pg_advisory_xact_lock 对尚不存在的命令键、队列配额、策略或批次做事务级互斥，避免先查后写竞态 |
-| meter.rs 的 billing_time | 重置读取数据库实际时钟，避免长事务开始时间冒充锁定后时刻。配额列表的三列元组游标绑定三个参数，防止同秒漏项 |
+| meter.rs 的 billing_time | 重置读取数据库实际时钟值，避免长事务开始时间冒充锁定后时刻。配额列表的三列元组游标绑定三个参数，防止同秒漏项 |
 | sql/charge.sql | 节点身份用共享锁，应用内核回执才用排他锁。旧事件先取原摘要，订阅按序锁定后才取数据库时钟及报告序号。相同事件并发插入冲突后在下一语句用 ORM 复核内容。入账仍由 SeaORM 批量执行 |
 | sql/inventory.sql | jsonb_array_elements 将清单展开为一次 upsert。来源漂移或已就绪引擎确认实例消失时递增修订并撤销接管 |
 | sql/activate.sql | JSONB 快照、发布基线和目标节点成员关系共同判定就绪，和通信时间原子更新 |
@@ -58,10 +58,16 @@ Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接�
 
 D1 由 Drizzle 管理五张表。monitor-worker/repository/history.js 保留按主机时间窗、身份代次及键集展开的 JSON 查询，增量事件序号连接、有限批次升级与清理，以及旧版投递队列的重试和死信表达式。新告警在 DO 保存渠道租约和确认结果，在 D1 恢复后按事件 ID 补录。未把接收地址、令牌或凭据存进投递事件。关键外部入口、采样预算、地区和离线判断、告警阈值、恢复和投递结果判定在 src/ingress.rs、alerts.rs、budget.rs 和 lib.rs。JS 保留 DO 生命周期、WebSocket、D1、通知传输和编排，不能称为纯 Rust 实现。
 
-显式占位参数还用于 repository/monitor.rs 中按当前主机代次筛选事件和归档。关联 EXISTS 的列名固定，没有用户输入插值。业务层 inspection.rs 只接受当前权限与绑定下的新鲜只读核验，repository/jobs.rs 保存必要版本摘要和关联任务，未持久化第二份文件内容。service/agent.rs 对过时发现和错误文件元数据给出终态确认。
+repository/monitor.rs 里两条 Expr::cust 仅表达按主机当前代次关联筛选的 EXISTS 固定谓词，均无参数。主机名、时间、来源等值由独立 ORM 条件绑定。业务层 inspection.rs 只接受当前权限与绑定下的新鲜只读核验，repository/jobs.rs 保存必要版本摘要和关联任务，未持久化第二份文件内容。service/agent.rs 对过时发现和错误文件元数据给出终态确认。
 
 ## 复核与计量
 
 运行 `python3 tests/layers.py` 检查导入边界、数据库语句、实体序列化与前端职责。它是静态检查，不能证明运行时行为，需配合 `python3 tests/persistence.py` 和 `python3 tests/permissions.py`。另见[测试前提与数字](verification.md)。
 
 使用已开启 pg_stat_statements 的专用本地 PostgreSQL 18，确保只有被测服务连接且使用 hub_app。关闭监控配置，设置 SYNC_SECONDS=1800，依次执行 `python3 tests/query_count.py`、`node tests/node_queries.mjs`。计数限定当前数据库与应用角色的顶层语句，排除事务控制、观测查询和每秒一次的过期发布扫描。1 与 30 个目标对照测得清单回执 8/8、策略 6/6、预览 7/7、机器 WS 6/6、无配额计量 3/3。清单回执多一轮授权复核及集合式失效传输确认，与目标数量无关。多两次机器身份读取用于正确区分无成员与无效凭据。归档和分片按分页或批次增加调用量。
+
+## 并发边界
+
+- 分片写入从 controller/mod.rs 经 Hub::execute、service/transfers.rs 的 manage、repository/files.rs 的 transfer_identity 和 transfer，最终调用 repository/jobs.rs 的 enqueue 与 repository/files.rs 的 track_part 保存任务和关联。先无锁读取不可变的归属，再按主机、实例、传输的顺序加锁。管理员作废只走主机与传输。service/agent.rs 先核实心跳和任务归属，只有当前已下发任务能应用结果。摘要、挑战和实际观测由 inspection.rs 判定。
+- 实时访问和历史查询的远端调用在数据库事务之外。service/sync.rs 的 import_events 以 200 个序号为一组，先取新组，每组每次最多 8 页。API 回来后重新按主机名序锁定并核对代次，事件和水位在同一事务内写入。分批读取结束前未完成的主机不会推进小时游标。
+- deploy/node-journal.go 仅操作本机私有队列。deploy/node-report.go 分类服务端响应，所有外呼和重试等待均在文件锁之外。Hub 的接收路径在 service/traffic.rs 处理规则，repository/meter.rs 与 sql/charge.sql 保证入账唯一性。

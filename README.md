@@ -2,7 +2,7 @@
 
 一个供小型主机群使用的运维台。Rust 主控和 PostgreSQL 存储授权、任务、服务发布、节点、订阅、流量和长期指标。Agent 通过出站连接领取任务，另向独立监控端上报数据。管理人员从同一个 React 站点操作。没有业务用户门户、付费功能、任意远程终端或生产部署自动化。
 
-当前版本供隔离环境评审。分层目录、真实请求链、实体映射和批量查询证据见[分层与持久化](docs/layers.md)。生产使用前请阅读[逐项验收与限制](docs/verification.md)、[接口与权限](docs/api.md)和[安装与恢复手册](docs/operations.md)。外部节点使用[定版客户端构建](docs/node.md)，Hub 只接受无版本路径。当前互通协议限定为 Shadowsocks AES-128-GCM。
+分层目录、真实请求链、实体映射和批量查询证据见[分层与持久化](docs/layers.md)。生产使用前请阅读[逐项验收与限制](docs/verification.md)、[接口与权限](docs/api.md)和[安装与恢复手册](docs/operations.md)。外部节点使用[定版客户端构建](docs/node.md)，Hub 只接受无版本路径。当前互通协议限定为 Shadowsocks AES-128-GCM。
 
 ## 本机快速启动
 
@@ -56,7 +56,7 @@ target/debug/hub-api
 
 构建控制台时设置 VITE_HUB 和 VITE_MONITOR。静态 Worker 的 HUB_ORIGIN 和 MONITOR_ORIGIN 须分别与其完全相同，不带路径或末尾斜杠。仓库里的 .invalid 是占位符。生产只配置 HTTPS。监控 Worker 的 CONSOLE_ORIGIN 与主控一致。生成的 monitor-worker/build 由 worker-build 产生，不纳入版本管理。
 
-升级前请看[迁移与恢复](docs/operations.md)。本轮保留原迁移，本次新增 0013 至 0015。核对主机身份代次、事件游标、通道故障状态和只读任务核验记录。监控端先应用追加式 schema.sql。先在恢复制品上验证旧数据，遇到不完整归属、空值或冲突中的发布锁应先核对事实，不要自动授予权限或删除锁。
+升级前请看[迁移与恢复](docs/operations.md)。升级时保留原迁移，确认已应用至 0015。核对主机身份代次、事件游标、通道故障状态和只读任务核验记录。监控端先应用追加式 schema.sql。先在恢复制品上验证旧数据，遇到不完整归属、空值或冲突中的发布锁应先核对事实，不要自动授予权限或删除锁。
 
 ## 组件与依赖
 

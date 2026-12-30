@@ -35,7 +35,7 @@
 | diagnose | processes、network |
 | discover | discover |
 | logs、control | logs 或 start、stop、restart，需已接管 |
-| read、write | list、read 或 write，需接管且文件在本地白名单中。args.path 为本地列明的相对文件路径，write 带 Base64 body 和当前 SHA-256 version，新文件用空串 |
+| read、write | list、read 或 write，需接管且文件在本地白名单中。list 省略 args.path 时列出授权根，指定相对子目录时列出其可见项。read 和 write 的 args.path 只接受授权的相对文件路径。write 带 Base64 body 和当前 SHA-256 version，新文件用空串 |
 | upgrade | 只能经 POST /upgrades 生成。普通任务入口拒绝，二进制须在本地清单 |
 | deploy | 仅从发布状态机生成 deploy、rollback 和只读 release_check 任务，普通任务入口拒绝 |
 | probe | Agent 本地与控制台均准许时按本机目标别名执行 |
@@ -123,4 +123,7 @@ GET /notifications 仅返回获授权组的站内事件与邮件尝试和送达�
 - 普通 write、file_finish、start、stop、restart 超时且不能判断现场结果时不再自动执行。查看原任务后请求 inspect。只有当前 Agent 确认服务绑定、核验挑战、原任务编号和文件原版或目标版本，或明确运行状态，才会标记 resolved。它表示现场已核实，不能证明原操作成功。查不到可靠证据时继续阻断相同主机服务上的变更。管理员不得用未核实的证据放行。
 - 已切换的失败目标必须先回滚。后来的 unchanged 只说明该次尝试未改变状态。排队回滚超期或鉴权失败为 blocked，retry 只能重发回滚。已发回滚失联仍为 unknown。
 - 规则表单先读取 GET /alert-rules?host=主机名，使用返回的 revision 随同 host、rules 提交。过期编辑返回 409。仅监控角色获得的简版主机信息不能用来替代规则快照。
-- 主控内部 /incidents 请求带 after 序号，按入库顺序续传。响应包含 events、cursor、more。主控与 PG 事件同事务推进逐主机水位，非增量的旧请求保留查询最近事件的能力。监控接入和降级详见[监控预算与恢复](monitoring-budget.md)。
+- 主控内部 /history 与 /incidents 携带 hosts 和 epochs（主机到预期代次的映射）。前者返回 epochs、rows、pending，旧指标只属于第零代。后者带 after 序号，按入库顺序续传，返回 epochs、events、cursor、more。缺席、错代和存在待刷帧的主机不能据此提交空小时。/ticket 和 /usage 也核对 generation。先升级监控端，再切换主控。主控与 PG 事件同事务推进逐主机水位，非增量的旧请求保留查询最近事件的能力。监控接入和降级详见[监控预算与恢复](monitoring-budget.md)。
+
+- Agent 在 POST /agent/result 携带 protocol、id、result。已超期、取消和重复的同身份旧结果获得消费确认，不能反复应用。激活升级候选还需返回 activate=true。跨主机任务返回 404，已撤销凭据返回 401。控制核验需带原任务号、挑战、两次一致的运行状态和 samples=2。resolved 的 applied 记录 start、stop 或文件目标是否达到，restart 保留空值。
+- POST /api/server/report 的计量确认包含正整数 report。已提交的同一事件及内容重放返回 duplicate=true。具名错误码和 HTTP 状态必须一起判读。400 invalid_usage、403 usage_unbound、409 event_conflict 要保留凭据以外的原包待核。400 future_usage 等待时间校正。401、普通 403、429、服务故障与缺少确认不得判作已入账。详见[节点恢复](node.md)。

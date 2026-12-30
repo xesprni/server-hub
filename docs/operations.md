@@ -48,7 +48,7 @@
 
 驱动与同目录 service.conf 仅由本地管理员维护。根据 deploy/service.conf.example 核实 NAME、BASE、RUNTIME、PROJECT、DOMAIN、IMAGE。配置文件对执行用户可信，服务、挂载、依赖和恢复条件必须在本地审查。启用 serviceMetrics 可定期检查驱动状态。禁止将密钥、Agent 策略、驱动、启动项或其他服务数据放入可编辑目录。文件根须为独占的真实目录，拒绝链接、硬链接、子路径和不在清单中的文件。在线编辑最多 256 KiB，分片传输默认最多 32 MiB。可在 allowed 列出多层相对路径，例如 site/app.conf。目录必须由本机预建。逐段打开目录描述符，读写时拒绝软链接、硬链接及非普通文件。写入用原 SHA-256 做冲突检测。任意本地特权进程并发替换目录属于剩余风险。
 
-受控驱动约定为 status 返回当前摘要或 absent，check 检查新旧制品，apply 切换，restore 恢复。参数是已登记的摘要、原版本和配置编号。不能从管理 API 设置驱动路径或命令。默认只允许预置且核实的系统服务单元和专属容器。本地临时程序演练在测试目录替换命令适配器。正式驱动仅接受已列明的服务管理器。
+受控驱动约定为 status 返回当前运行摘要、明确停机态 stopped 或未安装态 absent。无法识别则失败。停机态不能通过发布健康检查。check 检查新旧制品，apply 切换，restore 恢复。参数是已登记的摘要、原版本和配置编号。不能从管理 API 设置驱动路径或命令。默认只允许预置且核实的系统服务单元和专属容器。本地临时程序演练在测试目录替换命令适配器。正式驱动仅接受已列明的服务管理器。
 
 - Docker、Podman 使用本地专属容器。驱动先验证不可变镜像和 PLATFORM，再创建带精确 ID 的候选容器。切换时保留原实例，回滚时恢复原 ID。已有运行容器如无本地接管标记会被拒绝。EXTRA、COMMAND 是受信本地 Bash 数组，必须按业务核实网络、卷、环境、命令和端口。旧容器留作恢复使用，管理员需按自己的保留策略处理。Compose 需要 Python 3，检查目标服务的已解析配置，拒绝源码构建、共享命名空间、继承和 volumes_from，禁止构建、自动拉取与启动依赖。
 - 原生程序包或 GitHub Release 资产可预置到本地，也可配置固定 file 和 url。Agent 的普通下载拒绝重定向。仅下方显式启用的 GitHub 资产模式接受受限跳转。每个二进制须预先核准 SHA-256，最大 256 MiB。原生程序入口为 BASE/program，启动单元须预先批准。容器镜像按本地不可变摘要和目标平台选择。
@@ -79,7 +79,7 @@ pg_restore --exit-on-error --no-owner -d hub_restore_review hub.dump
 - 监控访问变更随权限事务登记，提交后推送，后台每 2 秒重试。实时票据一次性、60 秒内兑换，会话有效期与 15 分钟取短，空闲连接由 15 秒闹钟检查。Worker 不可达时须按残留时限处置。CONFIG_SECONDS 默认 5，SYNC_SECONDS 默认 120，RECHECK_SECONDS 默认 900。监控规则修订不会使发布、文件任务失效。
 - SMTP 批次独立调度。MAIL_SECONDS 默认 5，MAIL_ATTEMPTS 与 Worker MAX_ATTEMPTS 默认 8，最多 20。逐次写回，dead 标志或 D1 终态 -1 表示需人工核查。超时且对端实际接收时仍有重复风险，应按事件 ID 和 Message-ID 去重。D1 按保留期分批处理指标、事件和投递记录。OTHER_DAILY_WRITES 可预留非指标类写入。[预算模型](monitoring-budget.md)分别计入按主机合并帧、索引、清理、DO 检查点、闹钟和通知的预算，不能替代云账单。
 - Agent 的 downloadTimeout 默认 300 秒，连接 10 秒、读取空闲 30 秒。interfaces 可明确列出计费网卡。默认过滤回环、桥、隧道和常见容器接口。保留旧文件所有者与非特权模式，不复制特权位。保留前任容器的精确标识，下一次切换仅清退已核对身份且停止的更早前任。RETAIN_PREVIOUS 设为 all 可交由本地运维处理。升级试运行每秒重试，STOP_WAIT 默认 5 秒，仅对守护脚本自己的候选进程超时终止。
-- 卡住的升级批次标为 stalled，继续禁止重叠批次。核实原任务与真实程序版本，由原 Agent 补报确认。不得为重试直接改库。发布任务的 queued 超时为 paused，sent 超时为 unknown。先检查再次上线后的原回执，或由有权人员发起只读 inspect。确认前不会自动释放锁。
+- 卡住的升级批次标为 stalled，继续禁止重叠批次。核实原任务与真实程序版本，由原 Agent 补报确认。不得为重试直接改库。发布任务的 queued 超时为 paused，sent 超时为 unknown。迟到回执仅消费，由有权人员发起只读 inspect。确认前不会自动释放锁。
 - 无法恢复联络的主机必须先完成物理或运行级隔离，兼顾网络、凭据、旧进程与可写挂载，保存独立证据。主机已撤销、任务已过期且仍为 unknown 才接受 fence。两名不同的在职管理员各自向同一决策路径提交 action=fence、task、host、service、isolated=true 与相同 evidence_sha256。第二次核对原确认人、修订和锁后才可终止。平台不具备独立验证物理隔离的能力，缺证据时保持锁定。发生旧回执、版本漂移或重注册要重新评估，禁止强制解锁。
 
 ## 本地白名单与可选适配器
@@ -87,6 +87,12 @@ pg_restore --exit-on-error --no-owner -d hub_restore_review hub.dump
 - 现有 services 的 files、allowed 继续只授权列出的文件。可在本地对单个已接管服务显式增加 `"fileTrees":[{"root":"reports","extensions":["txt","log"],"depth":2}]`，允许浏览 reports 及下一层的指定后缀普通文件。沿用现有 read、write 能力及主机和接管权限。仅在允许读写整个对应范围时才配置此项。路径逐级使用目录描述符，拒绝链接、硬链接、隐藏组件、跨目录和策略重叠。目录深度 1 至 8，单次结果最多 512 项。原有未声明子树的目录不会自动获得新权限。
 - 主机无 GPU 可读值时保留缺测和原因。支持 Linux NVIDIA 数值、可读 DRM busy/显存/温度，以及 macOS IOAccelerator 已公开的利用率和共享内存字段。硬件与权限不同可能只得到部分指标。进程权限和容器命名空间限制实际可见范围。
 - Compose 的 describe 仅在本地解析目标服务，不返回展开后的环境。标为 build 时需提供经审批的外部镜像。解析异常保留旧发现记录。对于已有 Podman Quadlet 可在 services 中配置 runtime=quadlet、kind=podman、name=对应的 .service、quadletFile=本机受信 .container 文件绝对路径，engines 启用 podman 与 systemd。先比对配置、单元、容器名和摘要。只发现已声明定义，不扫描整机任意目录。
-- deploy/quadlet-driver.sh 只适用于专属且已安装的单元。把文件复制到受信目录，在同目录 service.conf 指定 RUNTIME=quadlet、BASE、NAME、CONTAINER、QUADLET_FILE、PLATFORM、DOMAIN。DOMAIN 取 system 或 user。定义须明确采用 Pull=never 和专属本地别名 localhost/server-hub/单元名去除.service:managed，禁止其它单元共用。驱动只对匹配的本地镜像重标该别名并重启该单元，不负责安装、全局重载或拉取镜像。配置、启动条件和文件路径须本地预审，发现存疑时保持只读。
+- deploy/quadlet-driver.sh 只适用于专属且已安装的单元。把文件复制到受信目录，在同目录 service.conf 指定 RUNTIME=quadlet、BASE、NAME、CONTAINER、QUADLET_FILE、PLATFORM、DOMAIN。DOMAIN 取 system 或 user。Agent 服务 JSON 的 domain 须与之相同，两处省略时都按 system。用户服务必须以对应用户的身份执行，检查其用户管理器可用。NAME 采用镜像仓库兼容的小写单元名。定义须明确采用 Pull=never 和专属本地别名 localhost/server-hub/单元名去除.service:managed，禁止其它单元共用。驱动只对匹配的本地镜像重标该别名并重启该单元，不负责安装、全局重载或拉取镜像。配置、启动条件和文件路径须本地预审，发现存疑时保持只读。
 - 对已受信的 GitHub Release asset ID 可在本地制品映射中显式声明 githubAsset=true。URL 仅允许 api.github.com 的 HTTPS 仓库发布资产路径，数字 ID、无用户信息、无查询串。另设 private=true 才从 Agent 私有状态目录 github.token 读取本地令牌，要求文件与目录属主一致、仅属主可访问、无链接。令牌限最小只读权限。仅接受一次 302 跳往 release-assets.githubusercontent.com 的 HTTPS 地址，另建无认证请求，不透传令牌。地址或凭据不能从控制 API 下发。未经授权不使用真实仓库试验。参见 [GitHub 发布资产接口](https://docs.github.com/en/rest/releases/assets)。
 - 节点默认每 15 秒以内合并心跳写入，NODE_CONTACT_SECONDS 受离线阈值的三分之一限制。读快照先完成授权事务，再跳过繁忙行更新联络时间。计量新事件按数据库首次接收时钟入账，授权和额度以同一事务提交。节点计量队列需要持久卷，详见 [node.md](node.md)。
+
+## 升级核对
+
+先在隔离副本验证表结构及事件水位，再依次更新监控端、主控、Agent 与节点客户端。历史事件的追加索引按 24 条一批重扫。旧索引代次不符时以新序号重新登记，原始事件和 ID 保持。迁移如中断，可按持久游标继续。不要手工提升水位。分区队列及状态目录需备份，勿复制到其他身份。
+
+Agent 启动会核对每个服务的文件根与全部制品文件、升级二进制及绑定文件。下载目标须预建受信父目录。受限目录最多显示 512 项，单次最多扫描 65536 个目录项。文件根不得覆盖本地授权或驱动配置。只读控制核验连续取样，切换中、未知、驱动错误或绑定变化时继续保留互斥。用户级 Quadlet 只管理显式绑定的既有单元，无自动安装或全机扫描。

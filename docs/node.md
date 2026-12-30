@@ -21,14 +21,15 @@ python3 deploy/build-node.py "$XBOARD_SOURCE" .local/node-build
 
 ## 隔离复现
 
-需要本机 Docker Desktop、Python 3.12 slim 镜像、Linux ARM64 的 sing-box 1.14.12 程序和上述专用客户端。只在专有实验环境运行。测试创建独立的无外网 Docker 网络，使用文档专用地址的 HTTP 目标，节点自身的本机和私网访问拒绝规则保持生效。控制面与宿主测试 Hub 之间只传输本机回环 TCP。不要配置真实代理或外部目标。
+需要本机 Docker Unix 套接字、Python 3.12 slim 镜像、Linux ARM64 的 sing-box 1.14.12 程序和上述专用客户端。只在专有实验环境运行。测试创建独立的无外网 Docker 网络，使用文档专用地址的 HTTP 目标，节点自身的本机和私网访问拒绝规则保持生效。控制面与宿主测试 Hub 之间只传输本机回环 TCP。不要配置真实代理或外部目标。
 
 ```sh
+export LAB_CONTEXT="${LAB_CONTEXT:-default}"
 export XB_TEST_NETWORK="hub-lab-isolated-$(openssl rand -hex 4)"
-docker --context desktop-linux network create --internal --subnet 192.0.2.0/28 "$XB_TEST_NETWORK"
-docker --context desktop-linux run -d --network "$XB_TEST_NETWORK" --ip 192.0.2.4 --name "$XB_TEST_NETWORK-target" --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp python:3.12.11-slim-bookworm sh -c 'cd /tmp && echo hub-only >ok && exec python -m http.server 19912 --bind 192.0.2.4'
+docker --context "$LAB_CONTEXT" network create --internal --subnet 192.0.2.0/28 "$XB_TEST_NETWORK"
+docker --context "$LAB_CONTEXT" run -d --network "$XB_TEST_NETWORK" --ip 192.0.2.4 --name "$XB_TEST_NETWORK-target" --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp python:3.12.11-slim-bookworm sh -c 'cd /tmp && echo hub-only >ok && exec python -m http.server 19912 --bind 192.0.2.4'
 python3 -u tests/xboard.py .local/node-build/xboard-node "$SING_BOX_ARM64"
-docker --context desktop-linux stop "$XB_TEST_NETWORK-target"
+docker --context "$LAB_CONTEXT" stop "$XB_TEST_NETWORK-target"
 ```
 
 本机测试 Hub 使用 127.0.0.1:19818。测试进程读取同库 BOOTSTRAP_KEY。主控配置 NODE_PUSH=2、NODE_PULL=2、NODE_SYNC=1。第一轮启用 NODE_WS=ws://127.0.0.1:19818/api/server/ws，第二轮取消 NODE_WS 再启动主控，重复同一测试。可通过 TEST_HUB 指向另一回环端口。观察首个 HTTP 请求成功，禁用、空列表重放、断连超期、重连空授权及移组后请求失败，重新授权后恢复。仅测试程序自行创建的账号、组和节点会被修改。
@@ -43,5 +44,21 @@ docker --context desktop-linux stop "$XB_TEST_NETWORK-target"
 
 - 仅对未就绪的受管节点下发回环监听提示。固定适配构建在 sing-box 内核中初始化只绑定 127.0.0.1 的检查入口，唯一出口为 block，不载入用户、定制出口或外部规则。Agent 核实程序摘要、服务和本地 TCP。已启用、登记后成功发布、实际内核回执三项同时满足才打开订阅。检查入口不参与已就绪节点的空授权逻辑，最后用户撤销后依然停监听。旧的未改造客户端不能直接使用此路径。
 - 为每次独立安装设置绝对路径 HUB_REPORT_DIR，权限 0700，进程独占。未设置时使用操作系统配置目录下 server-hub/reports。容器必须挂载持久私有卷。分区绑定 Hub 地址、机器和节点编号。不得把旧队列复制到重新分配编号的另一环境。工作目录不得由文件管理界面读写。
-- deploy/node-report.go 按不可变事件 ID、采集秒和计量增量写 0600 文件，落盘后才传送。只在 Hub 返回已提交报告编号后移除该条并同步目录。进程重启和丢回复后复用原始负载，新增用量另起事件。即时重试 3 次，中间等 1 秒和 2 秒，其后由周期性上报继续排空，每轮最多 16 个。单分区上限 512 个事件，目录上限 4096 个文件，空间不足时回压并要求上游保留未持久化的内存计数。未交给持久队列前断电仍可能丢失内存增量。异常包不得直接删除，先核对事件和数据库。
+- deploy/node-journal.go 与 deploy/node-report.go 按不可变事件 ID、采集秒和计量增量写 0600 文件，落盘后才传送。只在 Hub 返回已提交报告编号后移除该条并同步目录。进程重启和丢回复后复用原始负载，新增用量另起事件。网络和服务异常即时共尝试 3 次，中间等 1 秒和 2 秒，其后由周期性上报继续排空，每轮最多 16 个。单分区上限 512 个事件，目录上限 4096 个文件，空间不足时回压并要求上游保留未持久化的内存计数。未交给持久队列前断电仍可能丢失内存增量。异常包不得直接删除，先核对事件和数据库。
 - 上述命令还校验固定 sing-box 配置文件摘要。另执行 `python3 deploy/build-node.py "$XBOARD_SOURCE" .local/panel-test --with-test` 在本机架构编译测试客户端，再用 `python3 tests/node_spool.py .local/panel-test/panel-test`。本机受限 Hub 与回环接收器连续丢 6 次提交后的确认，3 个独立客户端进程留下两笔等额增量、合计 666 字节，重置后剩 333 字节。用 `python3 tests/managed_node.py .local/node-build/xboard-node` 在仅回环的 Linux ARM64 容器内验证同一节点二进制从安装到故障回滚。测试只替换进程管理器，不安装系统单元。
+
+## 计量异常处理
+
+每个节点在私有目录使用单独的租约。短文件锁只保护本机发布、领取和确认。单个网络请求最长 10 秒，失联租约在最后一次刷新 45 秒后可换代。新进程恢复完整临时包，把不完整的包标成 partial。触发容量限制时，仍可继续排空旧包，未落盘的新计数退回内存计数器。进程在首次可靠落盘之前中断仍有损失风险。
+
+| 观测结果 | 处理 |
+| --- | --- |
+| 200 且 JSON 含正 report | 删除对应待确认包，目录同步。未确认时按原 ID 和原字节重放 |
+| 403 usage_unbound、400 invalid_usage、409 event_conflict | 原位改名增加 .unbound、.invalid 或 .conflict 后缀。下一包继续处理 |
+| 损坏、非规范或截断 | .corrupt 或 .partial，日志只给出类别及文件名摘要 |
+| 401、未注明业务原因的 403、其他未识别的 400 或 409 | 保持待确认，检查凭据、节点状态、协议和授权。没有可靠的永久拒绝依据时不得擅自销账 |
+| 429、400 future_usage | 按 Retry-After 等待，或保留至时钟恢复。服务器故障、确认损坏或丢失均保留原事件 |
+
+持久目录总量包含隔离证据。接近 512 个分区文件或 4096 个目录项时要及时核查，目录另需一个领取槽。先暂停对应采集进程并备份受限目录，核对 Hub 受限报告记录、事件号、节点和源时间。只有原绑定恢复且核对一致，才可把原包移回同一分区的原名。不能重写事件号、改报其他节点或拆分后重复报送。冲突、混合授权包和损坏数据需人工对账，不会自动补造数据。需要补录时保留原始证据和审批记录。
+
+在同一隔离实验库执行 `python3 tests/node_rejection.py .local/panel-test/panel-test` 与 `.local/panel-test/panel-test -test.run TestUsageProtocol`。另用 `python3 tests/managed_node.py .local/node-build/xboard-node` 验证受管部署。LAB_LINUX_ARCH 选择 aarch64 或 x86_64，默认 aarch64，需预先准备匹配的 Agent、节点和测试镜像。
