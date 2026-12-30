@@ -1,3 +1,4 @@
+import { notify, retry } from "./notifications.js";
 import wasm from "./core.wasm";
 import { DurableObject } from "cloudflare:workers";
 const core = new WebAssembly.Instance(wasm).exports;
@@ -17,6 +18,7 @@ const valid = (s) =>
 const paths = [
   "/configure",
   "/history",
+  "/settings",
   "/incidents",
   "/ticket",
   "/usage",
@@ -62,6 +64,13 @@ export class Fleet extends DurableObject {
     )
       throw new Error("Window must divide the UTC hour");
   }
+  windowFor(at, settings) {
+    return !settings
+      ? this.step
+      : at < settings.effective
+        ? settings.previous
+        : settings.window;
+  }
   async fetch(req) {
     const url = new URL(req.url),
       path = url.pathname;
@@ -85,6 +94,26 @@ export class Fleet extends DurableObject {
       v = await req.json();
     } catch {
       return fail();
+    }
+    if (path === "/settings") {
+      if (
+        !Number.isInteger(v.window) ||
+        v.window < 60 ||
+        3600 % v.window ||
+        !Number.isInteger(v.retention) ||
+        v.retention < 1 ||
+        v.retention > 365
+      )
+        return fail();
+      const existing = await this.store.get("settings");
+      const settings = {
+        window: v.window,
+        retention: v.retention,
+        previous: this.windowFor(time(), existing),
+        effective: core.bucket(time(), 3600) + 3600,
+      };
+      await this.store.put("settings", settings);
+      return reply(settings);
     }
     if (!v || !valid(v.host)) return fail();
     const { host } = v;
@@ -116,11 +145,25 @@ export class Fleet extends DurableObject {
       return reply({ ticket });
     }
     if (path === "/history") {
+      if (
+        !Number.isSafeInteger(v.from) ||
+        !Number.isSafeInteger(v.until) ||
+        v.until <= v.from ||
+        v.until - v.from > 32 * 86400
+      )
+        return fail();
       const { results } = await this.db
         .prepare(
-          "SELECT * FROM metric_5m WHERE host=? AND at>=? AND at<? ORDER BY at,source LIMIT 4000",
+          "SELECT * FROM metric_5m WHERE host=? AND at>=? AND at<? AND (? IS NULL OR source=?) ORDER BY at,source LIMIT 1000 OFFSET ?",
         )
-        .bind(host, v.from, v.until)
+        .bind(
+          host,
+          v.from,
+          v.until,
+          v.source || null,
+          v.source || null,
+          v.offset || 0,
+        )
         .all();
       return reply(results);
     }
@@ -138,7 +181,9 @@ export class Fleet extends DurableObject {
       const active = Array.from(
         (await this.store.list({ prefix: "host:" })).values(),
       );
-      const windows = 86400 / this.step;
+      const settings = await this.store.get("settings");
+      const step = this.windowFor(time(), settings);
+      const windows = 86400 / step;
       const writes =
         windows *
         active.reduce((n, h) => n + 1 + (h.probes?.length || 0), 0) *
@@ -157,7 +202,8 @@ export class Fleet extends DurableObject {
         basis:
           "host and assigned probe rows, index, expiry; excludes services and incidents",
         time: time(),
-        window: this.step,
+        window: step,
+        settings,
         viewers: this.ctx.getWebSockets().length,
         ...stats,
       });
@@ -208,14 +254,16 @@ export class Fleet extends DurableObject {
         else ws.send(JSON.stringify(v));
       }
       const rules = latest.rules || {};
+      const step = this.windowFor(v.at, await this.store.get("settings"));
       for (const s of v.samples) {
         const rule = { ...rules, ...(rules.targets?.[s.source] || {}) };
         const ok = s.ok !== false && s.value <= (rule.max ?? Infinity);
         await this.observe(host, s.source, ok, rule);
-        const at = core.bucket(v.at, this.step),
+        const at = core.bucket(v.at, step),
           slot = "bucket:" + host + ":" + s.source + ":" + at;
         const previous = (await this.store.get(slot)) || {
           host,
+          step,
           source: s.source,
           at,
           n: 0,
@@ -297,6 +345,7 @@ export class Fleet extends DurableObject {
             ? "multi"
             : "regional",
       priority: rule.priority || "warning",
+      recipient: rule.recipient || "default",
       channels: rule.channels || ["webhook", "telegram", "smtp"],
     };
     const muted = rule.muteUntil > time() || (ok && rule.recovery === false);
@@ -305,44 +354,7 @@ export class Fleet extends DurableObject {
       .prepare("INSERT INTO incidents VALUES(?,?,?,?,?)")
       .bind(event.id, host, event.at, JSON.stringify(event), muted ? 1 : 0)
       .run();
-    if (!muted) this.ctx.waitUntil(this.notify(event));
-  }
-  async notify(event) {
-    const jobs = [];
-    if (this.env.WEBHOOK && event.channels.includes("webhook"))
-      jobs.push([this.env.WEBHOOK, event]);
-    if (this.env.TELEGRAM_KEY && event.channels.includes("telegram"))
-      jobs.push([
-        "https://api.telegram.org/bot" + this.env.TELEGRAM_KEY + "/sendMessage",
-        { chat_id: this.env.TELEGRAM_CHAT, text: JSON.stringify(event) },
-      ]);
-    for (const [url, body] of jobs) {
-      if (!url.startsWith("https://") && !url.startsWith("http://127.0.0.1:"))
-        return;
-      try {
-        if (
-          !(
-            await fetch(url, {
-              method: "POST",
-              body: JSON.stringify(body),
-              headers: { "Content-Type": "application/json" },
-              redirect: "manual",
-              signal: AbortSignal.timeout(5000),
-            })
-          ).ok
-        ) {
-          console.warn("notification rejected");
-          return;
-        }
-      } catch (e) {
-        console.warn("notification failed", e.name);
-        return;
-      }
-    }
-    await this.db
-      .prepare("UPDATE incidents SET delivered=1 WHERE id=?")
-      .bind(event.id)
-      .run();
+    if (!muted) this.ctx.waitUntil(notify(this.db, this.env, event));
   }
   async alarm() {
     await this.store.setAlarm(Date.now() + 15000);
@@ -354,7 +366,7 @@ export class Fleet extends DurableObject {
       if (time() > v.until) await this.store.delete(k);
     const batch = [];
     for (const [k, b] of await this.store.list({ prefix: "bucket:" })) {
-      if (b.at + this.step + 120 >= time()) continue;
+      if (b.at + (b.step || this.step) + 120 >= time()) continue;
       batch.push([
         k,
         this.db
@@ -368,7 +380,7 @@ export class Fleet extends DurableObject {
             b.peak,
             b.bytes,
             b.failed,
-            JSON.stringify(b.detail),
+            JSON.stringify({ ...b.detail, window: b.step || this.step }),
           ),
       ]);
       if (batch.length >= 80) break;
@@ -377,19 +389,20 @@ export class Fleet extends DurableObject {
       await this.db.batch(batch.map((x) => x[1]));
       await this.store.delete(batch.map((x) => x[0]));
     }
+    this.ctx.waitUntil(retry(this.db, this.env));
     if (((await this.store.get("cleanup")) || 0) < time()) {
+      const settings = await this.store.get("settings");
       await this.db
         .prepare(
           "DELETE FROM metric_5m WHERE rowid IN (SELECT rowid FROM metric_5m WHERE at<? LIMIT 500)",
         )
-        .bind(time() - 86400 * Number(this.env.RETENTION_DAYS || 30))
+        .bind(
+          time() -
+            86400 *
+              Number(settings?.retention || this.env.RETENTION_DAYS || 30),
+        )
         .run();
       await this.store.put("cleanup", time() + 300);
-      const { results } = await this.db
-        .prepare("SELECT data FROM incidents WHERE delivered=0 LIMIT 10")
-        .all();
-      for (const row of results)
-        this.ctx.waitUntil(this.notify(JSON.parse(row.data)));
     }
   }
   webSocketMessage(ws) {

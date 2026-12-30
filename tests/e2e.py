@@ -11,7 +11,15 @@ import statistics
 import subprocess
 import time
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+urlopen = build_opener(NoRedirect).open
 
 root = pathlib.Path(__file__).resolve().parents[1]
 hub = os.environ.get("TEST_HUB", "http://127.0.0.1:19818")

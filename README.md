@@ -2,7 +2,7 @@
 
 一个供小型主机群使用的运维台。Rust 主控和 PostgreSQL 存储授权、任务、服务发布、节点、订阅、流量和长期指标。Agent 通过出站连接领取任务，另向独立监控端上报数据。管理人员从同一个 React 站点操作。没有业务用户门户、付费功能、任意远程终端或生产部署自动化。
 
-当前版本供隔离环境评审。生产使用前请阅读[逐项验收与限制](docs/verification.md)、[接口与权限](docs/api.md)和[安装与恢复手册](docs/operations.md)。外部节点需要在客户端侧适配路径，当前协议样本限定为 Shadowsocks AES-128-GCM。
+当前版本供隔离环境评审。生产使用前请阅读[逐项验收与限制](docs/verification.md)、[接口与权限](docs/api.md)和[安装与恢复手册](docs/operations.md)。外部节点使用[定版客户端构建](docs/node.md)，Hub 只接受无版本路径。当前互通协议限定为 Shadowsocks AES-128-GCM。
 
 ## 本机快速启动
 
@@ -83,6 +83,11 @@ sh tests/upgrade.sh
 python3 tests/paths.py
 python3 tests/e2e.py
 python3 tests/release.py
+python3 tests/commands.py
+python3 tests/accounting.py
+python3 tests/clients.py
+python3 tests/files.py
+python3 tests/native.py
 ```
 
 更多命令与验证边界见[实测记录](docs/verification.md)。

@@ -65,6 +65,15 @@ async fn snapshot(db: Db<'_>, a: &Actor, artifact: i64) -> Result<V> {
                 "runtime unavailable or wrong artifact type",
             ),
         )?;
+        if let Some(entries) = current.get("approved") {
+            ensure(
+                entries[string(&info, "digest")?] == info["config"],
+                Error(
+                    axum::http::StatusCode::CONFLICT,
+                    "artifact or configuration not approved locally",
+                ),
+            )?;
+        }
         unsafe_back |= current["recoverable"] != true;
         let nodes = rows(
             sqlx::query(
@@ -260,7 +269,7 @@ pub async fn advance(db: Db<'_>, rid: i64, t: &PgRow, result: &V) -> Result<()> 
 .bind(t.get::<&str,_>("service"))
 .bind(version).execute(&mut *db).await?;
     }
-    transition(db,rid,state,n,json!({"task":t.get::<i64,_>("id"),"host":host,"rollback":back,"ok":ok,"at":now(),"error":result["error"],"version":version})).await?;
+    transition(db,rid,state,n,json!({"task":t.get::<i64,_>("id"),"host":host,"rollback":back,"ok":ok,"at":now(),"error":result["error"],"version":version,"reconciled":result["data"]["reconciled"],"actual":result["data"]["version"]})).await?;
     if state == "running" {
         enqueue(db, rid, &plan, r.get("actor"), n, undo).await?
     }
@@ -397,6 +406,26 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
         }
         "artifact" => {
             a.require("register")?;
+            ensure(
+                v.as_object().is_some_and(|o| {
+                    o.keys().all(|k| {
+                        matches!(
+                            k.as_str(),
+                            "service"
+                                | "environment"
+                                | "version"
+                                | "config"
+                                | "digest"
+                                | "event"
+                                | "os"
+                                | "arch"
+                                | "kind"
+                                | "compatible"
+                        )
+                    })
+                }),
+                BAD,
+            )?;
             let scope = scope(v)?;
             a.scoped(&scope)?;
             let digest = string(v, "digest")?;
@@ -440,6 +469,33 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
                 return Ok(json!({"artifact":id,"state":"recovery_required"}));
             }
             Ok(json!({"artifact":id}))
+        }
+        "nodePlan" | "nodeDeploy" => {
+            a.require("nodes")?;
+            a.require("deploy")?;
+            let n=sqlx::query("select name,host,service from nodes where id=$1 and enabled and host is not null for share")
+                .bind(num(v,"node_id")?).fetch_one(&mut *db).await?;
+            let mut p = snapshot(db, a, num(v, "artifact")?).await?;
+            let name = n.get::<String, _>("name");
+            let host = n.get::<&str, _>("host");
+            ensure(
+                p["settings"]["service"] == n.get::<&str, _>("service")
+                    && p["targets"].as_array().is_some_and(|ts| {
+                        ts.iter().any(|t| {
+                            t["host"] == host
+                                && t["nodes"]
+                                    .as_array()
+                                    .is_some_and(|ns| ns.contains(&json!(name)))
+                        })
+                    }),
+                DENY,
+            )?;
+            if op == "nodePlan" {
+                p["node_id"] = v["node_id"].clone();
+                Ok(p)
+            } else {
+                start(db, a, p, v).await
+            }
         }
         "plan" | "release" => {
             a.require("deploy")?;

@@ -1,2 +1,5 @@
 CREATE TABLE IF NOT EXISTS metric_5m(host TEXT,source TEXT,at INTEGER,n INTEGER,total REAL,peak REAL,bytes INTEGER,failed INTEGER,detail TEXT,PRIMARY KEY(host,source,at));
 CREATE TABLE IF NOT EXISTS incidents(id TEXT PRIMARY KEY,host TEXT,at INTEGER,data TEXT,delivered INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS notification_deliveries(id TEXT,channel TEXT,attempts INTEGER,retry_at INTEGER,sent INTEGER,status INTEGER,PRIMARY KEY(id,channel));
+CREATE INDEX IF NOT EXISTS incidents_host_time ON incidents(host,at);
+CREATE INDEX IF NOT EXISTS incidents_pending ON incidents(delivered,at);

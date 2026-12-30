@@ -1,0 +1,132 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import { request, sleep, type Row } from "./api";
+const part = 128 * 1024;
+const digest = (b: Uint8Array) => bytesToHex(sha256(b));
+const decode = (s: string) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0));
+async function receipt(task: Row) {
+  for (let i = 0; i < 240; i++) {
+    await sleep(250);
+    const r = await request(task.url);
+    if (["queued", "sent"].includes(r.state)) continue;
+    if (!r.result?.ok) throw Error(r.result?.error || r.state);
+    return r.result.data;
+  }
+  throw Error("主机未及时回执，可稍后用同一文件续传");
+}
+async function checksum(file: File) {
+  const hasher = sha256.create();
+  for (let start = 0; start < file.size; start += part)
+    hasher.update(
+      new Uint8Array(await file.slice(start, start + part).arrayBuffer()),
+    );
+  return bytesToHex(hasher.digest());
+}
+export async function upload(
+  file: File,
+  host: string,
+  service: string,
+  path: string,
+  version: string,
+  progress: (s: string) => void,
+) {
+  if (file.size > 32 * 1024 * 1024) throw Error("单个文件不能超过 32 MiB");
+  const hash = await checksum(file);
+  const key = "upload:" + JSON.stringify([host, service, path, hash, version]);
+  let info: Row | undefined;
+  const id = sessionStorage.getItem(key);
+  if (id) {
+    try {
+      info = await request("/transfers/" + id);
+    } catch {
+      sessionStorage.removeItem(key);
+    }
+    if (info?.meta.state === "complete") {
+      sessionStorage.removeItem(key);
+      return { version: hash };
+    }
+    if (info?.meta.state === "failed" || info?.meta.state === "cancelled")
+      info = undefined;
+  }
+  if (!info)
+    info = await request("/transfers", {
+      host,
+      service,
+      path,
+      version,
+      mode: "write",
+      size: file.size,
+      sha256: hash,
+    });
+  const url = "/transfers/" + info!.transfer;
+  sessionStorage.setItem(key, info!.transfer);
+  const pending: Promise<unknown>[] = [];
+  for (let i = 0; i < info!.parts; i++) {
+    if (info!.steps.some((r: Row) => r.part === i && r.state === "success"))
+      continue;
+    const b = new Uint8Array(
+      await file.slice(i * part, (i + 1) * part).arrayBuffer(),
+    );
+    const body = btoa(Array.from(b, (x) => String.fromCharCode(x)).join(""));
+    pending.push(
+      request(url + "/parts/" + i, { sha256: digest(b), body }, "PUT").then(
+        receipt,
+      ),
+    );
+    if (pending.length >= 4 || i === info!.parts - 1) {
+      await Promise.all(pending.splice(0));
+      progress("上传 " + (i + 1) + "/" + info!.parts);
+    }
+  }
+  await Promise.all(pending);
+  const result = await receipt(await request(url + "/complete", {}));
+  if (result.version !== hash) throw Error("整文件校验失败");
+  sessionStorage.removeItem(key);
+  return result;
+}
+export async function download(
+  host: string,
+  service: string,
+  path: string,
+  progress: (s: string) => void,
+) {
+  const task = await request("/transfers", {
+    host,
+    service,
+    path,
+    mode: "read",
+  });
+  const meta = await receipt(task);
+  const url = "/transfers/" + task.transfer;
+  const hasher = sha256.create();
+  const parts = Math.ceil(meta.size / part);
+  let i = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (i === parts) {
+        if (bytesToHex(hasher.digest()) !== meta.version)
+          throw Error("文件校验失败");
+        controller.close();
+        return;
+      }
+      const data = await receipt(await request(url + "/parts/" + i, {}));
+      const bytes = decode(data.body);
+      if (data.version !== meta.version || digest(bytes) !== data.sha256)
+        throw Error("版本冲突或分片损坏");
+      hasher.update(bytes);
+      controller.enqueue(bytes);
+      progress("下载 " + ++i + "/" + parts);
+    },
+  });
+  try {
+    const blob = await new Response(stream).blob();
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = path.split("/").at(-1)!;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    return meta.version;
+  } finally {
+    await request(url + "/cancel", {}).catch(() => {});
+  }
+}

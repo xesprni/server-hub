@@ -1,7 +1,8 @@
 import { type Row, request } from "./api";
 import { Button } from "./ui/button";
 import { forms, type Form } from "./forms";
-import { Host, Monitor, type Run } from "./host";
+import { Host, type Run } from "./host";
+import { Monitor } from "./monitor";
 export function Detail({
   page,
   detail,
@@ -27,7 +28,7 @@ export function Detail({
         <Host h={current} can={can} run={run} edit={edit} />
       ) : page === "monitor" ? (
         <>
-          <Monitor host={detail} />
+          <Monitor host={detail} targets={current.rules.probes || []} />
           <div className="actions">
             <Button
               variant="outline"
@@ -52,6 +53,8 @@ export function Detail({
                       fast: 2,
                       offline: 180,
                       failures: 3,
+                      recipient: "default",
+                      priority: "warning",
                       targets: {},
                       probes: [],
                       channels: ["webhook", "smtp", "telegram"],
@@ -144,6 +147,19 @@ export function Detail({
                     }
                   >
                     换发链接
+                  </Button>
+                )}
+                {can("rotate") && (
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      confirm("换发节点凭据后需要所有设备刷新，确认继续？") &&
+                      run(() =>
+                        request(path + "/" + detail + "/rotate-credential", {}),
+                      )
+                    }
+                  >
+                    换发节点凭据
                   </Button>
                 )}
                 {can("reset") && (

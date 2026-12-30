@@ -10,6 +10,11 @@ const fields: Record<string, string> = {
   grace: "启动宽限（秒）",
   timeout: "健康检查超时（秒）",
   group: "主机组",
+  window: "汇总秒数（整除 3600，下一个 UTC 整点生效）",
+  retention: "近期历史天数（缩短后会清除过期数据）",
+  menus: "可见菜单路径（留空时按权限显示）",
+  recipient: "本机接收人别名",
+  priority: "告警等级",
   name: "名称",
   role: "角色",
   groups: "组名列表",
@@ -66,6 +71,11 @@ export type Form = {
   send?: (v: Row) => Promise<any>;
 };
 export const forms: Record<string, Form> = {
+  upgrades: {
+    title: "逐台升级探针",
+    path: "/upgrades",
+    values: { hosts: [], version: "", digest: "" },
+  },
   hosts: {
     title: "接入主机",
     path: "/enrollments",
@@ -100,7 +110,7 @@ export const forms: Record<string, Form> = {
   roles: {
     title: "保存角色",
     path: "/roles",
-    values: { name: "", permissions: [], groups: [] },
+    values: { name: "", permissions: [], groups: [], menus: [] },
   },
   grants: {
     title: "签发或替换账号密钥",
@@ -296,10 +306,15 @@ export function Output({
                   : {},
                 path: "/releases",
                 send: async (v) =>
-                  request("/releases", {
-                    artifact: data.artifact,
-                    recovery: data.exception ? v : undefined,
-                  }),
+                  request(
+                    data.node_id
+                      ? "/nodes/" + data.node_id + "/deploy"
+                      : "/releases",
+                    {
+                      artifact: data.artifact,
+                      recovery: data.exception ? v : undefined,
+                    },
+                  ),
               })
             }
           >

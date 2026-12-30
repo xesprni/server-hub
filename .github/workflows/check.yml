@@ -49,5 +49,10 @@ jobs:
           python3 tests/paths.py
           python3 tests/e2e.py
           python3 tests/release.py
+          python3 tests/commands.py
+          python3 tests/accounting.py
+          python3 tests/clients.py
+          python3 tests/files.py
+          python3 tests/native.py
           sh tests/upgrade.sh
           python3 tests/capacity.py

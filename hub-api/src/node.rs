@@ -37,13 +37,17 @@ pub fn routes() -> Router<PgPool> {
 async fn authenticate(db: Db<'_>, v: &V) -> Result<Vec<i64>> {
     let secret = hash(string(v, "token")?);
     let ids: Vec<i64> = if let Ok(m) = num(v, "machine_id") {
-        sqlx::query_scalar("select id from nodes where enabled and machine=(select id from machines where id=$1 and
-             secret=$2) and ($3::bigint is null or id=$3) order by id limit 100")
-.bind(m)
-.bind(secret)
-.bind(v["node_id"].as_i64()).fetch_all(db).await?
+        sqlx::query_scalar(
+            "select id from nodes where machine=(select id from machines where id=$1 and
+             secret=$2) and ($3::bigint is null or id=$3) order by id limit 100",
+        )
+        .bind(m)
+        .bind(secret)
+        .bind(v["node_id"].as_i64())
+        .fetch_all(db)
+        .await?
     } else {
-        sqlx::query_scalar("select id from nodes where id=$1 and secret=$2 and enabled")
+        sqlx::query_scalar("select id from nodes where id=$1 and secret=$2")
             .bind(num(v, "node_id")?)
             .bind(secret)
             .fetch_all(db)
@@ -103,6 +107,24 @@ async fn rest(
     let ids = authenticate(&mut tx, &v).await?;
     let kind = path.as_str().rsplit('/').next().ok_or(BAD)?;
     let id = ids[0];
+    if matches!(kind, "user" | "config" | "report" | "push") {
+        ensure(v["node_id"].as_i64() == Some(id), BAD)?;
+    }
+    if kind == "report"
+        && let Some(value) = v["metrics"].get("hub_users")
+    {
+        let applied: Vec<i64> = serde_json::from_value(value.clone()).map_err(|_| BAD)?;
+        ensure(applied.len() <= 5000 && applied.iter().all(|i| *i > 0), BAD)?;
+        let running = v["metrics"]["kernel_status"].as_bool().ok_or(BAD)?;
+        ensure(running || applied.is_empty(), BAD)?;
+        sqlx::query("update nodes set applied_ids=$2,ack_at=$3,kernel_running=$4 where id=$1")
+            .bind(id)
+            .bind(applied)
+            .bind(now())
+            .bind(running)
+            .execute(&mut *tx)
+            .await?;
+    }
     let out = match kind {
         "handshake" => {
             let url = std::env::var("NODE_WS").ok();
@@ -110,7 +132,7 @@ async fn rest(
         }
         "nodes" => {
             let ns=rows(sqlx::query("select jsonb_build_object('id',id,'name',name,'type','shadowsocks') from nodes where
-             id=any($1) order by id")
+             enabled and id=any($1) order by id")
 .bind(&ids),&mut tx).await?;
             json!({"nodes":ns,"base_config":settings()})
         }
@@ -136,7 +158,7 @@ async fn rest(
     .bind(ids)
     .bind(now())
     .bind(kind == "user")
-    .bind(matches!(kind, "report" | "status"))
+    .bind(kind == "report" && v["node_id"].as_i64() == Some(id))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -178,6 +200,8 @@ async fn stream(pool: PgPool, mut socket: WebSocket, v: V) -> Result<()> {
         .map_err(|_| DOWN)?;
     let mut snapshots: std::collections::HashMap<i64, V> = std::collections::HashMap::new();
     let mut users: std::collections::HashMap<i64, Vec<V>> = std::collections::HashMap::new();
+    let mut refresh = tokio::time::Instant::now();
+    let mut members: Option<Vec<i64>> = None;
     let mut tick = tokio::time::interval(Duration::from_secs(setting("NODE_SYNC", 5) as u64));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
@@ -192,6 +216,28 @@ async fn stream(pool: PgPool, mut socket: WebSocket, v: V) -> Result<()> {
             let mut c = pool.acquire().await?;
             authenticate(&mut c, &v).await?
         };
+        let reconcile = tokio::time::Instant::now() >= refresh;
+        if reconcile {
+            refresh = tokio::time::Instant::now()
+                + Duration::from_secs(setting("NODE_PULL", 60).min(60) as u64)
+        }
+        if v["machine_id"].is_number() {
+            let active: Vec<i64> =
+                sqlx::query_scalar("select id from nodes where id=any($1) and enabled order by id")
+                    .bind(&ids)
+                    .fetch_all(&pool)
+                    .await?;
+            if members.as_ref().is_some_and(|prior| prior != &active) {
+                let mut db = pool.acquire().await?;
+                let ns=rows(sqlx::query("select jsonb_build_object('id',id,'name',name,'type','shadowsocks') from nodes where id=any($1) order by id").bind(&active),&mut db).await?;
+                send(
+                    &mut socket,
+                    json!({"event":"sync.nodes","data":{"nodes":ns}}),
+                )
+                .await?;
+            }
+            members = Some(active);
+        }
         for id in ids {
             let (config, list) = {
                 let mut c = pool.acquire().await?;
@@ -205,24 +251,9 @@ async fn stream(pool: PgPool, mut socket: WebSocket, v: V) -> Result<()> {
                 snapshots.insert(id, config);
             }
             let entries = list["users"].as_array().ok_or(BAD)?;
-            if users.get(&id) != Some(entries) {
-                // Upstream drops empty sync.users. Explicitly withdraw stale identities.
-                if let Some(previous) = users.get(&id) {
-                    let ids = entries
-                        .iter()
-                        .filter_map(|row| row["id"].as_i64())
-                        .collect::<std::collections::HashSet<_>>();
-                    let removed = previous
-                        .iter()
-                        .filter(|u| u["id"].as_i64().is_some_and(|key| !ids.contains(&key)))
-                        .collect::<Vec<_>>();
-                    if !removed.is_empty() {
-                        send(&mut socket,json!({"event":"sync.user.delta","data":{"node_id":id,"timestamp":now(),"action":"remove","users":removed}})).await?;
-                    }
-                }
-                if !entries.is_empty() {
-                    send(&mut socket,json!({"event":"sync.users","data":{"node_id":id,"timestamp":now(),"users":entries}})).await?;
-                }
+            // Full, repeatable snapshots include [] on first connection and after revocation.
+            if reconcile || users.get(&id) != Some(entries) {
+                send(&mut socket,json!({"event":"sync.users","data":{"node_id":id,"timestamp":now(),"users":entries}})).await?;
                 users.insert(id, entries.clone());
             }
             sqlx::query("update nodes set seen=$2,synced=$2 where id=$1")

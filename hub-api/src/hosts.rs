@@ -35,6 +35,10 @@ pub async fn managed(db: Db<'_>, host: &str, service: &str) -> Result<PgRow> {
 }
 pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
     match op {
+        "groups" => {
+            a.require("hosts")?;
+            return rows(sqlx::query("select jsonb_build_object('group',grp,'hosts',count(*)) from hosts where $1 or grp=any($2) group by grp order by grp").bind(a.can("admin")).bind(&a.groups),db).await;
+        }
         "enroll" => {
             a.require("admin")?;
             let s = token();
@@ -74,6 +78,13 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
                 .await?;
             let cap = shared::capability(r.get("op")).ok_or(BAD)?;
             check(db, a, r.get("host"), cap).await?;
+            if matches!(cap, "read" | "write" | "logs") {
+                let i = managed(db, r.get("host"), r.get("service")).await?;
+                ensure(
+                    i.get::<i64, _>("rev") == r.get::<i64, _>("instance_rev"),
+                    DENY,
+                )?;
+            }
             ensure(
                 a.name == r.get::<String, _>("actor") || a.can("admin"),
                 DENY,
@@ -86,6 +97,12 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
     }
     let host = key(v, "host")?;
     match op {
+        "moveHost" => {
+            a.require("admin")?;
+            let group = key(v, "group")?;
+            sqlx::query("update hosts set grp=$2,rev=rev+1 where id=$1 and not exists (select 1 from locks where host=$1) returning id")
+                .bind(host).bind(group).fetch_optional(db).await?.ok_or(CONFLICT)?;
+        }
         "policy" => {
             let r = check(db, a, host, "admin").await?;
             let caps = names(v, "policy")?;
@@ -140,7 +157,7 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
         "task" | "file" => {
             let action = key(v, "op")?;
             let cap = shared::capability(action).ok_or(BAD)?;
-            ensure(cap != "deploy", DENY)?;
+            ensure(cap != "deploy" && !action.starts_with("file_"), DENY)?;
             if op == "file" {
                 ensure(matches!(cap, "read" | "write"), BAD)?;
             }
@@ -151,7 +168,7 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
             let rev = if matches!(cap, "logs" | "control" | "read" | "write") {
                 let instance = managed(db, host, s).await?;
                 if matches!(action, "read" | "write") {
-                    key(&v["args"], "path")?;
+                    ensure(shared::relative_file(string(&v["args"], "path")?), BAD)?;
                 }
                 if !args.is_object() {
                     args = json!({})
@@ -172,6 +189,15 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
             } else {
                 0
             };
+            sqlx::query("select pg_advisory_xact_lock(hashtext($1))")
+                .bind(host)
+                .execute(&mut *db)
+                .await?;
+            let count:i64=sqlx::query_scalar("select count(*) from tasks where host=$1 and state in ('queued','sent') and deadline>$2").bind(host).bind(now()).fetch_one(&mut *db).await?;
+            ensure(
+                count < setting("MAX_PENDING_TASKS", 128),
+                Error(axum::http::StatusCode::TOO_MANY_REQUESTS, "host queue full"),
+            )?;
             let id: i64 = sqlx::query_scalar(
                 "insert into tasks(host,actor,op,service,args,deadline,rev,instance_rev)
              values($1,$2,$3,$4,$5,$6,$7,$8) returning id",
@@ -244,6 +270,9 @@ async fn allowed(db: Db<'_>, r: &PgRow, t: &PgRow) -> Result<()> {
             CONFLICT,
         )?
     }
+    if t.get::<&str, _>("op").starts_with("file_") {
+        ensure(sqlx::query("select 1 from transfer_steps s join file_transfers f on f.id=s.transfer where s.task=$1 and f.state in ('open','inspecting','committing') and expires>$2").bind(t.get::<i64,_>("id")).bind(now()).fetch_optional(&mut *db).await?.is_some(),CONFLICT)?;
+    }
     if let Some(rid) = t.get::<Option<i64>, _>("release") {
         release::valid(db, rid, &a).await?
     } else {
@@ -282,6 +311,13 @@ pub async fn poll(State(pool): State<PgPool>, h: HeaderMap, Json(v): Json<V>) ->
         }
     }
     let mut out = json!({"policy":r.get::<Vec<String>,_>("policy")});
+    if v["upgrade"].is_object() {
+        crate::upgrades::ack(&mut tx, host, &v).await?;
+    }
+    if v["trial"] == true {
+        tx.commit().await?;
+        return Ok(Json(out));
+    }
     if let Some(t) = sqlx::query(
         "select * from tasks where host=$1 and state in ('queued','sent') order by id limit 1 for
              update",
@@ -292,7 +328,17 @@ pub async fn poll(State(pool): State<PgPool>, h: HeaderMap, Json(v): Json<V>) ->
     {
         let id = t.get::<i64, _>("id");
         let mut state = "sent";
-        if allowed(&mut tx, &r, &t).await.is_err() {
+        if let Err(e) = allowed(&mut tx, &r, &t).await {
+            let message = if t.get::<i64, _>("deadline") <= now() {
+                "expired"
+            } else {
+                e.1
+            };
+            sqlx::query("update tasks set args='{}',result=$2 where id=$1")
+                .bind(id)
+                .bind(json!({"ok":false,"error":message}))
+                .execute(&mut *tx)
+                .await?;
             state = if t.get::<&str, _>("state") == "sent" {
                 "unknown"
             } else {
@@ -319,6 +365,12 @@ pub async fn poll(State(pool): State<PgPool>, h: HeaderMap, Json(v): Json<V>) ->
                 args: t.get("args"),
                 adopted: t.get::<i64, _>("instance_rev") > 0
             })
+        }
+        if state == "denied" && t.get::<&str, _>("op") == "upgrade" {
+            sqlx::query("update upgrades set state='denied' where task=$1")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
         }
         sqlx::query("update tasks set state=$2 where id=$1")
             .bind(id)
@@ -366,6 +418,15 @@ pub async fn receipt(
             .bind(if ok { 200 } else { 422 })
             .execute(&mut *tx)
             .await?;
+        if !ok && t.get::<&str, _>("op") == "upgrade" {
+            sqlx::query("update upgrades set state='failed' where task=$1")
+                .bind(task)
+                .execute(&mut *tx)
+                .await?;
+        }
+        if t.get::<&str, _>("op").starts_with("file_") {
+            crate::transfers::receipt(&mut tx, &t, result).await?;
+        }
         if ok && t.get::<&str, _>("op") == "discover" {
             sqlx::query("update hosts set engines=$2 where id=$1")
                 .bind(host)

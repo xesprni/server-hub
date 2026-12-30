@@ -4,6 +4,16 @@ import { forms, type Form } from "./forms";
 import { Search } from "lucide-react";
 const labels: Row = {
   id: "编号",
+  source: "目标",
+  host: "主机",
+  hosts: "升级顺序",
+  step: "已处理",
+  priority: "级别",
+  status: "状态",
+  attempts: "邮件尝试",
+  delivered: "邮件送达",
+  period_start: "周期开始",
+  used: "已用 B",
   grp: "主机组",
   os: "系统",
   arch: "架构",
@@ -43,7 +53,11 @@ const labels: Row = {
 const display = (k: string, v: any) =>
   v == null
     ? "—"
-    : k === "seen" || k === "expires"
+    : k === "seen" ||
+        k === "expires" ||
+        k === "delivered" ||
+        k === "period_start" ||
+        (k === "at" && typeof v === "number")
       ? time(v)
       : k === "at"
         ? new Date(v).toLocaleString()
@@ -168,7 +182,14 @@ export function Records({
                         编辑
                       </Button>
                       {can("deploy") && r.host && (
-                        <Button onClick={() => edit(forms.releases)}>
+                        <Button
+                          onClick={() =>
+                            edit({
+                              ...forms.releases,
+                              path: "/nodes/" + r.id + "/deploy-preview",
+                            })
+                          }
+                        >
                           发布
                         </Button>
                       )}

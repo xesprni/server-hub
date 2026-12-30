@@ -1,12 +1,9 @@
 use crate::{auth::Actor, hosts};
 use hub_api::*;
-use lettre::{
-    AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
-    transport::smtp::authentication::Credentials,
-};
+
 use std::{collections::BTreeMap, env, time::Duration};
 
-async fn worker(path: &str, v: &V) -> Result<V> {
+pub async fn worker(path: &str, v: &V) -> Result<V> {
     let url = env::var("MONITOR_URL").map_err(|_| DOWN)?;
     let key = env::var("CONTROL_KEY").map_err(|_| DOWN)?;
     let client = reqwest::Client::builder()
@@ -41,12 +38,45 @@ fn validate_rule(v: &V) -> Result<()> {
             )?
         }
     }
+    for k in ["priority", "recipient"] {
+        if v.get(k).is_some() {
+            key(v, k)?;
+        }
+    }
+    if let Some(value) = v.get("max") {
+        ensure(value.is_number(), BAD)?;
+    }
     if v.get("channels").is_some() {
-        names(v, "channels")?;
+        ensure(
+            names(v, "channels")?
+                .iter()
+                .all(|s| matches!(s.as_str(), "smtp" | "webhook" | "telegram" | "inbox")),
+            BAD,
+        )?;
     }
     Ok(())
 }
 pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
+    if op == "notifications" {
+        a.require("monitor")?;
+        return rows(sqlx::query("select i.data||jsonb_build_object('delivered',i.delivered,'attempts',i.mail_attempts) from incidents i join hosts h on h.id=i.host where $1 or h.grp=any($2) order by (i.data->>'at')::bigint desc limit 500")
+            .bind(a.can("admin")).bind(&a.groups),db).await;
+    }
+    if op == "monitorSettings" {
+        a.require("admin")?;
+        let window = num(v, "window")?;
+        ensure(
+            window >= 60 && 3600 % window == 0 && (1..=365).contains(&num(v, "retention")?),
+            BAD,
+        )?;
+        let settings = worker(
+            "settings",
+            &json!({"window":num(v,"window")?,"retention":num(v,"retention")?}),
+        )
+        .await?;
+        sqlx::query("insert into monitor_settings(settings) values($1) on conflict(id) do update set settings=$1").bind(&settings).execute(db).await?;
+        return Ok(settings);
+    }
     let host = key(v, "host")?;
     let h = hosts::check(
         db,
@@ -102,8 +132,9 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
         "ruleList" => Ok(
             json!({"rules":h.get::<V,_>("rules"),"synced":h.get::<i64,_>("synced")==h.get::<i64,_>("rev")}),
         ),
+        "summary"=> crate::history::summary(db,host,v["source"].as_str().unwrap_or("host"),from,until).await,
         "metrics" if v["step"] == "5m" => {
-            worker("history", &json!({"host":host,"from":from,"until":until})).await
+            Ok(json!(crate::history::recent(host,from,until,Some(v["source"].as_str().unwrap_or("host"))).await?))
         }
         "metrics" => {
             rows(
@@ -134,6 +165,13 @@ fn aggregate(values: &[V]) -> Result<BTreeMap<(String, i64), V>> {
             e[k] = json!(num(e, k)?.checked_add(num(row, k)?).ok_or(BAD)?)
         }
         e["windows"] = json!(num(e, "windows")? + 1);
+        let details = row["detail"]
+            .as_str()
+            .and_then(|s| serde_json::from_str::<V>(s).ok())
+            .unwrap_or(V::Null);
+        let seconds = details["window"].as_u64().unwrap_or(300).min(3600);
+        e["coverage"] =
+            json!((e["coverage"].as_f64().unwrap_or(0.) + seconds as f64 / 3600.).min(1.));
         e["total"] = json!(e["total"].as_f64().unwrap_or(0.) + row["total"].as_f64().ok_or(BAD)?);
         e["peak"] = json!(
             e["peak"]
@@ -189,11 +227,9 @@ async fn sync(pool: &PgPool, h: &PgRow) -> Result<()> {
     let mut from = cursor.unwrap_or(end - 6 * 3600).max(end - 30 * 86400) - 3600;
     while from < end {
         let until = (from + 6 * 3600).min(end);
-        let values = worker("history", &json!({"host":host,"from":from,"until":until})).await?;
-        let values = values.as_array().ok_or(BAD)?;
-        ensure(values.len() < 4000, DOWN)?;
+        let values = crate::history::recent(host, from, until, None).await?;
         let mut tx = pool.begin().await?;
-        for ((source, hour), v) in aggregate(values)? {
+        for ((source, hour), v) in aggregate(&values)? {
             sqlx::query("insert into metric_1h values($1,$2,$3,$4) on conflict(host,source,hour) do update set
              data=$4")
 .bind(host)
@@ -209,53 +245,35 @@ async fn sync(pool: &PgPool, h: &PgRow) -> Result<()> {
     }
     Ok(())
 }
-async fn mail(pool: &PgPool) -> anyhow::Result<()> {
-    let Ok(server) = env::var("SMTP_HOST") else {
-        return Ok(());
-    };
-    let mailer = AsyncSmtpTransport::<Tokio1Executor>::relay(&server)?
-        .credentials(Credentials::new(
-            env::var("SMTP_USER")?,
-            env::var("SMTP_PASS")?,
-        ))
-        .build();
-    for r in sqlx::query(
-        "select * from incidents where delivered is null and data->'channels' ? 'smtp' and
-             data->>'muted'='false' order by data->>'at' limit 10",
-    )
-    .fetch_all(pool)
-    .await?
-    {
-        let m = Message::builder()
-            .from(env::var("SMTP_FROM")?.parse()?)
-            .to(env::var("SMTP_TO")?.parse()?)
-            .subject("Server Hub incident")
-            .body(r.get::<V, _>("data").to_string())?;
-        mailer.send(m).await?;
-        sqlx::query("update incidents set delivered=$1 where id=$2")
-            .bind(now())
-            .bind(r.get::<&str, _>("id"))
-            .execute(pool)
-            .await?;
-    }
-    Ok(())
-}
 pub async fn run(pool: PgPool) {
     loop {
+        let _ = sqlx::query("delete from command_keys where expires<=$1")
+            .bind(now())
+            .execute(&pool)
+            .await;
         let _ = sqlx::query("delete from sessions where expires<$1")
             .bind(now())
             .execute(&pool)
             .await;
-        let _=sqlx::query("update tasks set args='{}',result=null where created<$1 and release is null and (result is
+        let _=sqlx::query("update tasks set args='{}',state=case when state='queued' then 'expired' else 'unknown' end
+          where release is null and state in ('queued','sent') and deadline<=$1").bind(now()).execute(&pool).await;
+        let _=sqlx::query("update upgrades u set state='stalled' from tasks t where u.task=t.id and u.state='running'
+          and t.deadline<$1").bind(now()-setting("UPGRADE_TIMEOUT",300)).execute(&pool).await;
+        let _=sqlx::query("update tasks set args='{}',result=null where created<$1 and state not in ('queued','sent') and release is null and (result is
              not null or args<>'{}')")
 .bind(now()-setting("RESULT_TTL",3600)).execute(&pool).await;
         let _ = sqlx::query("delete from metric_1h where hour<$1")
             .bind(now() - setting("ARCHIVE_DAYS", 365) * 86400)
             .execute(&pool)
             .await;
+        let _=sqlx::query("update tasks set args='{}',result=null,state=case when state='queued' then 'expired' else state end where op like 'file_%' and deadline<=$1 and (args<>'{}' or result is not null)").bind(now()).execute(&pool).await;
+        let _ = sqlx::query("delete from file_transfers where expires<$1")
+            .bind(now() - 86400)
+            .execute(&pool)
+            .await;
         if env::var("MONITOR_URL").is_ok_and(|s| !s.is_empty()) {
             if let Ok(hosts)=sqlx::query("select * from hosts where secret is not null or revoked order by (rev<>synced) desc").fetch_all(&pool).await{for h in &hosts{if sync(&pool,h).await.is_err(){eprintln!("monitor sync pending")}}}
-            if mail(&pool).await.is_err() {
+            if crate::delivery::mail(&pool).await.is_err() {
                 eprintln!("notification pending")
             }
         }

@@ -28,7 +28,7 @@ pub async fn run(program: &str, args: &[&str], limit: u64) -> Result<String> {
 }
 async fn scan(runtime: &str) -> Result<String> {
     match runtime {
-        "docker" | "podman" => run(runtime, &["ps", "-a", "--format", "{{.Names}}"], 5).await,
+        "docker" | "podman" => run(runtime, &["ps","-a","--format",r#"{{.Names}}|{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.Label "PODMAN_SYSTEMD_UNIT"}}|{{.Status}}|{{.Image}}"#],5).await,
         "systemd" => {
             run(
                 "systemctl",
@@ -65,13 +65,23 @@ pub async fn discover(config: &V) -> Result<V> {
                     continue;
                 }
                 for line in output.lines().take(160) {
+                    if matches!(rt, "docker" | "podman") {
+                        if let Some(c) = inventory::record(rt, line) {
+                            instances.push(c);
+                        }
+                        continue;
+                    }
                     let name = if rt == "launchd" {
                         line.split_whitespace().nth(2)
                     } else {
                         line.split_whitespace().next()
                     };
                     if let Some(name) = name.filter(|n| id(n) && *n != "Label") {
-                        instances.push(json!({"id":name,"source":rt,"status":line.chars().take(180).collect::<String>(),"ready":false}))
+                        if let Some(link) = instances.iter_mut().find(|x| x["unit"] == name) {
+                            link["manager"] = json!(rt);
+                        } else {
+                            instances.push(json!({"id":name,"source":rt,"status":line.chars().take(180).collect::<String>(),"ready":false}))
+                        }
                     }
                 }
             }
@@ -81,11 +91,20 @@ pub async fn discover(config: &V) -> Result<V> {
     if let Some(services) = config["services"].as_object() {
         for (name, s) in services {
             let rt = field(s, "runtime")?;
-            let ready = rt == "local" || engines[rt] == "ready";
+            let engine_ready = rt == "local" || engines[rt] == "ready";
             let status = status(s).await.unwrap_or_default();
-            let version = status.split_whitespace().next().unwrap_or("absent");
+            let version = status.split_whitespace().next().unwrap_or("unknown");
+            let ready = engine_ready && !status.is_empty() && id(version);
+            let mut approved = json!({});
+            if let Some(entries) = s["artifacts"].as_object() {
+                for (sha, entry) in entries.iter().take(80) {
+                    if shared::digest(sha) {
+                        approved[sha] = entry["config"].clone();
+                    }
+                }
+            }
             instances.retain(|i| i["id"] != *name);
-            instances.push(json!({"id":name,"source":shared::hash(s.to_string()),"runtime":rt,"kind":s["kind"],"ready":ready,"version":version,"user":s["user"],"status":if status.is_empty(){"unknown"}else{"running"},"recoverable":s["recoverable"]==true&&s["driver"].is_string()&&!status.is_empty()}))
+            instances.push(json!({"id":name,"source":artifacts::binding(s)?,"approved":approved,"runtime":rt,"kind":s["kind"],"ready":ready,"version":version,"user":s["user"],"status":if status.is_empty(){"unknown"}else if version=="absent"{"absent"}else{"running"},"recoverable":s["recoverable"]==true&&s["driver"].is_string()&&!status.is_empty()}))
         }
     }
     Ok(json!({"engines":engines,"instances":instances}))
@@ -110,6 +129,9 @@ async fn lifecycle(s: &V, action: &str) -> Result<String> {
 }
 async fn health(agent: &Agent, s: &V, expected: &str) -> Result<()> {
     ensure!(status(s).await? == expected, "version mismatch");
+    if expected == "absent" {
+        return Ok(());
+    }
     if let Some(url) = s["http"].as_str() {
         ensure!(
             agent
@@ -168,18 +190,20 @@ pub async fn operate(agent: &Agent, s: &V, t: &Task) -> Result<V> {
                 && digest.bytes().all(|c| c.is_ascii_hexdigit()),
             "invalid version"
         );
-        if let Some(path) = artifact["file"].as_str() {
-            ensure!(
-                shared::hash(fs::read(path)?) == digest,
-                "artifact digest mismatch"
-            )
-        }
+        artifacts::prepare(agent, artifact, digest).await?;
         ensure!(status(s).await? == previous, "state drift");
         run(driver, &["check", digest, previous, config], 30).await?;
+        ensure!(
+            t.deadline > shared::now() && t.args["binding"] == artifacts::binding(s)?,
+            "preflight changed"
+        );
         run(driver, &["apply", digest, previous, config], 90)
             .await
             .context("switch failed")?;
     }
+    verify_health(agent, s, t, expected).await
+}
+async fn verify_health(agent: &Agent, s: &V, t: &Task, expected: &str) -> Result<V> {
     sleep(Duration::from_secs(
         t.args["grace"].as_u64().unwrap_or(1).min(60),
     ))
@@ -193,18 +217,45 @@ pub async fn operate(agent: &Agent, s: &V, t: &Task) -> Result<V> {
         sleep(Duration::from_secs(1)).await
     }
 }
+// A committed journal marker predates the side effect. Never switch twice.
+pub async fn reconcile(agent: &Agent, t: &Task, policy: &[String]) -> Result<V> {
+    t.check(policy).map_err(anyhow::Error::msg)?;
+    t.check(&agent.caps).map_err(anyhow::Error::msg)?;
+    let s = &agent.config["services"][&t.service];
+    ensure!(t.args["binding"] == artifacts::binding(s)?, "binding drift");
+    let expected = if t.op == "rollback" {
+        field(&t.args, "previous")?
+    } else {
+        field(&t.args["info"], "digest")?
+    };
+    ensure!(status(s).await? == expected, "ambiguous version");
+    let mut data = verify_health(agent, s, t, expected).await?;
+    data["reconciled"] = json!(true);
+    Ok(data)
+}
 pub async fn upgrade(agent: &Agent, t: &Task) -> Result<V> {
     let digest = field(&t.args, "digest")?;
     let path = field(&agent.config["upgrades"], digest)?;
     ensure!(
-        shared::hash(fs::read(path)?) == digest,
-        "upgrade checksum mismatch"
+        env::var_os("HUB_SUPERVISED").is_some(),
+        "upgrade requires supervisor"
     );
+    ensure!(
+        Path::new(path).is_absolute() && !path.contains(['\r', '\n']),
+        "invalid candidate path"
+    );
+    artifacts::verify(Path::new(path), digest)?;
     let version = run(path, &["--version"], 10).await?;
     ensure!(
         version == field(&t.args, "version")?,
         "upgrade version mismatch"
     );
+    atomic(
+        &agent.state.join("next-task"),
+        t.id.to_string().as_bytes(),
+        0o600,
+    )?;
+    atomic(&agent.state.join("next-digest"), digest.as_bytes(), 0o600)?;
     atomic(&agent.state.join("next"), path.as_bytes(), 0o600)?;
     Ok(json!({"staged":version}))
 }

@@ -1,11 +1,16 @@
 mod archive;
 mod auth;
+mod commands;
+mod delivery;
 mod formats;
+mod history;
 mod hosts;
 mod node;
 mod release;
 mod subscriptions;
 mod traffic;
+mod transfers;
+mod upgrades;
 use auth::Actor;
 use axum::{
     Extension, Json, Router,
@@ -35,6 +40,8 @@ fn routes() -> Router<PgPool> {
         ("get", "/audit-events", "audit"),
         ("post", "/enrollments", "enroll"),
         ("get", "/hosts", "hosts"),
+        ("get", "/host-groups", "groups"),
+        ("put", "/hosts/{host}/group", "moveHost"),
         ("get", "/hosts/{host}", "host"),
         ("put", "/hosts/{host}/policy", "policy"),
         ("post", "/hosts/{host}/revoke", "revoke"),
@@ -44,8 +51,20 @@ fn routes() -> Router<PgPool> {
         ("post", "/hosts/{host}/tasks", "task"),
         ("post", "/hosts/{host}/files", "file"),
         ("get", "/tasks/{task_id}", "result"),
+        ("post", "/transfers", "transfer"),
+        ("get", "/transfers/{transfer}", "transferStatus"),
+        ("put", "/transfers/{transfer}/parts/{part}", "putPart"),
+        ("post", "/transfers/{transfer}/parts/{part}", "getPart"),
+        ("post", "/transfers/{transfer}/complete", "finishTransfer"),
+        ("post", "/transfers/{transfer}/cancel", "cancelTransfer"),
+        ("get", "/quota-events", "quotaEvents"),
+        ("post", "/upgrades", "newUpgrade"),
+        ("get", "/upgrades", "upgrades"),
         ("post", "/monitor-ticket", "ticket"),
         ("get", "/metrics", "metrics"),
+        ("get", "/metrics/summary", "summary"),
+        ("put", "/monitor-settings", "monitorSettings"),
+        ("get", "/notifications", "notifications"),
         ("get", "/incidents", "incidents"),
         ("get", "/usage", "capacity"),
         ("get", "/probe-targets", "probes"),
@@ -67,6 +86,13 @@ fn routes() -> Router<PgPool> {
         ("post", "/nodes", "node"),
         ("patch", "/nodes/{node_id}", "editNode"),
         ("get", "/node-groups", "nodeGroups"),
+        ("post", "/nodes/{node_id}/deploy-preview", "nodePlan"),
+        ("post", "/nodes/{node_id}/deploy", "nodeDeploy"),
+        (
+            "post",
+            "/subscriptions/{sub_id}/rotate-credential",
+            "credential",
+        ),
         ("get", "/subscriptions", "subscriptions"),
         ("post", "/subscriptions", "subscription"),
         ("get", "/subscriptions/{sub_id}", "sub"),
@@ -105,14 +131,29 @@ async fn dispatch(db: Db<'_>, a: &Actor, op: &str, v: &V, h: &HeaderMap) -> Resu
         "me" | "login" | "logout" | "roles" | "role" | "grant" | "grants" | "audit" => {
             auth::admin(db, a, op, v, bearer(h)?).await
         }
-        "artifact" | "artifacts" | "configure" | "policies" | "plan" | "release" | "releases"
-        | "detail" | "decide" => release::manage(db, a, op, v).await,
+        "nodePlan" | "nodeDeploy" | "artifact" | "artifacts" | "configure" | "policies"
+        | "plan" | "release" | "releases" | "detail" | "decide" => {
+            release::manage(db, a, op, v).await
+        }
         "machine" | "node" | "editNode" | "nodes" | "nodeGroups" | "subscription"
-        | "subscriptions" | "editSub" | "sub" | "rotate" | "reset" | "traffic" => {
+        | "subscriptions" | "editSub" | "sub" | "credential" | "rotate" | "reset" | "traffic" => {
             subscriptions::manage(db, a, op, v).await
         }
-        "probes" | "setProbes" | "channels" | "ticket" | "metrics" | "incidents" | "rules"
-        | "ruleList" | "capacity" => archive::manage(db, a, op, v).await,
+        "summary" | "monitorSettings" | "notifications" | "probes" | "setProbes" | "channels"
+        | "ticket" | "metrics" | "incidents" | "rules" | "ruleList" | "capacity" => {
+            archive::manage(db, a, op, v).await
+        }
+        "transfer" | "transferStatus" | "putPart" | "getPart" | "finishTransfer"
+        | "cancelTransfer" => transfers::manage(db, a, op, v).await,
+        "quotaEvents" => {
+            a.require("traffic")?;
+            rows(
+                sqlx::query("select to_jsonb(q) from quota_events q order by at desc limit 500"),
+                db,
+            )
+            .await
+        }
+        "upgrades" | "newUpgrade" => upgrades::manage(db, a, v, op == "newUpgrade").await,
         _ => hosts::manage(db, a, op, v).await,
     }
 }
@@ -134,6 +175,7 @@ async fn admin(
         v[&k] = if matches!(
             k.as_str(),
             "task_id"
+                | "part"
                 | "release_id"
                 | "sub_id"
                 | "node_id"
@@ -153,7 +195,7 @@ async fn admin(
     let actor = auth::identify(&mut tx, &h).await;
     let name = actor.as_ref().map_or("anonymous", |a| &a.name).to_string();
     let r = match actor {
-        Ok(a) => dispatch(&mut tx, &a, op, &v, &h).await,
+        Ok(a) => commands::execute(&mut tx, &a, op, &v, &h).await,
         Err(e) => Err(e),
     };
     let status = r.as_ref().map_or_else(|e| e.0.as_u16(), |_| 200);
@@ -177,10 +219,15 @@ async fn admin(
     .collect::<Vec<_>>()
     .join("/");
     if matches!(op, "file" | "task")
-        && let Some(path) = v["args"]["path"].as_str().filter(|s| id(s))
+        && let Some(path) = v["args"]["path"]
+            .as_str()
+            .filter(|s| shared::relative_file(s))
     {
         target.push('/');
         target.push_str(path);
+    }
+    if let Some(tid) = v["transfer"].as_str().filter(|s| shared::digest(s)) {
+        target.push_str(&format!("/transfer/{}", &tid[..12]));
     }
     let audit = sqlx::query(
         "insert into audit(actor,action,target,result,request_id) values($1,$2,$3,$4,$5)",
@@ -216,7 +263,7 @@ async fn main() -> anyhow::Result<()> {
         sqlx::migrate!().run(&pool).await?;
         let key = env::var("BOOTSTRAP_KEY")?;
         anyhow::ensure!(key.len() >= 32 && key.len() <= 256, "bootstrap key length");
-        sqlx::query("insert into roles values('root','{admin}','{}') on conflict do nothing")
+        sqlx::query("insert into roles(name,permissions,groups) values('root','{admin}','{}') on conflict do nothing")
             .execute(&pool)
             .await?;
         sqlx::query("insert into principals(name,role,secret) values('admin','root',$1) on conflict do nothing").bind(hash(key)).execute(&pool).await?;
@@ -234,7 +281,11 @@ async fn main() -> anyhow::Result<()> {
     let cors = CorsLayer::new()
         .allow_origin(origin.clone())
         .allow_methods([Method::POST, Method::GET, Method::PUT, Method::PATCH])
-        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]);
+        .allow_headers([
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            header::HeaderName::from_static("idempotency-key"),
+        ]);
     tokio::spawn(archive::run(pool.clone()));
     let limit = std::sync::Arc::new(tokio::sync::Semaphore::new(
         setting("MAX_REQUESTS", 96) as usize

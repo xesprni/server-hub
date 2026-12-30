@@ -80,7 +80,7 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
         "machine" | "node" | "nodes" | "editNode" | "nodeGroups" => "nodes",
         "traffic" => "traffic",
         "reset" => "reset",
-        "rotate" => "rotate",
+        "rotate" | "credential" => "rotate",
         _ => "subscriptions",
     })?;
     match op {
@@ -95,14 +95,15 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
         }
         "nodes" => {
             rows(
-                sqlx::query("select to_jsonb(n)-'secret' ||
+                sqlx::query("select to_jsonb(n)-'secret'-'applied_ids' ||
              jsonb_build_object('protocol','shadowsocks','online',coalesce(seen>$1,false)) from nodes n
-             order by id limit 500").bind(now() - setting("NODE_OFFLINE_SECONDS", 180)),
+             where n.host is null or $2 or ($3 and exists(select 1 from hosts h where h.id=n.host and h.grp=any($4)))
+             order by id limit 500").bind(now() - setting("NODE_OFFLINE_SECONDS", 180)).bind(a.can("admin")).bind(a.can("hosts")).bind(&a.groups),
                 db,
             )
             .await
         }
-        "nodeGroups" => rows(sqlx::query("select to_jsonb(grp) from nodes group by grp order by grp limit 500"), db).await,
+        "nodeGroups" => rows(sqlx::query("select to_jsonb(n.grp) from nodes n where n.host is null or $1 or ($2 and exists(select 1 from hosts h where h.id=n.host and h.grp=any($3))) group by n.grp order by n.grp limit 500").bind(a.can("admin")).bind(a.can("hosts")).bind(&a.groups), db).await,
         "node" | "editNode" => {
             if op == "editNode" {
                 let prior: Option<String> =
@@ -127,7 +128,9 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
                 .extend(v.as_object().unwrap().clone());
             let s = token();
             let port = num(&n, "port")?;
-            ensure((1..=65535).contains(&port) && n["routes"].is_array(), BAD)?;
+            ensure((1..=65535).contains(&port) && n["routes"].as_array().is_some_and(|list|list.len()<=64), BAD)?;
+            if let Some(value)=v.get("machine"){ensure(value.is_null()||value.as_i64().is_some_and(|id|id>0),BAD)?;}
+            for k in ["host","service"]{ensure(n[k].is_null()||n[k].as_str().is_some_and(id),BAD)?;}
             let host = n["host"].as_str();
             let service = n["service"].as_str();
             if let Some(host) = host {
@@ -169,10 +172,15 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
             })
         }
         "subscriptions" | "sub" => {
-            let data = rows(sqlx::query("select to_jsonb(b)-'token'-'credential'||jsonb_build_object('over_quota',b.quota>0 and
+            let mut data = rows(sqlx::query("select to_jsonb(b)-'token'-'credential'||jsonb_build_object('over_quota',b.quota>0 and
              b.up+b.down>=b.quota,'pending',array(select n.id from nodes n where (n.id=any(b.nodes) or
-             n.grp=any(b.groups)) and n.synced<=b.changed)) from balances b where ($1::bigint is null or
-             id=$1) order by id desc limit 500").bind(v["sub_id"].as_i64()), db).await?;
+             n.grp=any(b.groups) or b.id=any(n.applied_ids)) and
+             (n.ack_at is null or n.ack_at<$2 or n.ack_at<b.changed or
+              (b.id=any(n.applied_ids)) is distinct from (b.active and n.enabled and n.ready and (n.id=any(b.nodes) or n.grp=any(b.groups)))))) from balances b where ($1::bigint is null or
+             id=$1) order by id desc limit 500").bind(v["sub_id"].as_i64()).bind(now()-setting("NODE_OFFLINE_SECONDS",180)), db).await?;
+            if !a.can("traffic"){for item in data.as_array_mut().ok_or(DOWN)?{
+                let obj=item.as_object_mut().ok_or(DOWN)?;obj.remove("up");obj.remove("down");
+            }}
             if op == "sub" {
                 ensure(!data[0].is_null(), MISSING)?;
                 Ok(data[0].clone())
@@ -181,6 +189,11 @@ pub async fn manage(db: Db<'_>, a: &Actor, op: &str, v: &V) -> Result<V> {
             }
         }
         "subscription" | "editSub" => subscription(db, v, op == "editSub").await,
+        "credential"=>{
+          sqlx::query("update subscriptions set credential=$2,changed=$3 where id=$1 returning id")
+          .bind(num(v,"sub_id")?).bind(uuid::Uuid::new_v4().to_string()).bind(now()).fetch_one(db).await?;
+          Ok(json!({"ok":true,"sync":"pending"}))
+        }
         "rotate" => {
             let s = token();
             sqlx::query("update subscriptions set token=$1 where id=$2 returning id")

@@ -2,6 +2,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 pub const PROTOCOL: u32 = 1;
+pub const PART: i64 = 128 * 1024;
+pub const MAX_FILE: i64 = 32 * 1024 * 1024;
+pub fn relative_file(path: &str) -> bool {
+    path.len() <= 320 && path.split('/').all(id) && path.split('/').count() <= 12
+}
+pub fn digest(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
 pub fn hash(b: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(b))
 }
@@ -23,8 +31,8 @@ pub fn capability(op: &str) -> Option<&'static str> {
         "processes" | "network" => "diagnose",
         "discover" => "discover",
         "logs" => "logs",
-        "list" | "read" => "read",
-        "write" => "write",
+        "list" | "read" | "file_meta" | "file_chunk" => "read",
+        "write" | "file_stage" | "file_finish" => "write",
         "start" | "stop" | "restart" => "control",
         "deploy" | "rollback" => "deploy",
         "upgrade" => "upgrade",

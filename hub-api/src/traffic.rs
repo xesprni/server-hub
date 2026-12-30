@@ -52,6 +52,11 @@ pub async fn report(db: Db<'_>, id: i64, v: &V, legacy: bool) -> Result<V> {
             up.push(n(0)?);
             down.push(n(1)?);
         }
+        // Serialize simultaneous reports for the same subscriptions, in a stable order.
+        sqlx::query("select id from subscriptions where id=any($1) order by id for update")
+            .bind(&ids)
+            .fetch_all(&mut *db)
+            .await?;
         let affected = sqlx::query(
             "insert into usage select $1,t.id,t.up,t.down from
              unnest($2::bigint[],$3::bigint[],$4::bigint[]) t(id,up,down) join subscriptions s on
@@ -62,10 +67,15 @@ pub async fn report(db: Db<'_>, id: i64, v: &V, legacy: bool) -> Result<V> {
         .bind(up)
         .bind(down)
         .bind(id)
-        .execute(db)
+        .execute(&mut *db)
         .await?
         .rows_affected();
-        ensure(affected == ids.len() as u64, DENY)?
+        ensure(affected == ids.len() as u64, DENY)?;
+        sqlx::query("insert into quota_events(subscription,period_start,reset_report,at,used)
+         select b.id,case when b.period=0 then b.since else b.since+(($2-b.since)/b.period)*b.period end,
+         s.reset_report,$2,b.up+b.down from balances b join subscriptions s using(id)
+         where b.id=any($1) and b.quota>0 and b.up+b.down>=b.quota on conflict do nothing")
+            .bind(&ids).bind(now()).execute(db).await?;
     }
     Ok(json!({"report":report,"duplicate":!r.get::<bool,_>("fresh"),"unkeyed":event.is_none()}))
 }

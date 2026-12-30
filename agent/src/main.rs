@@ -1,4 +1,6 @@
+mod artifacts;
 mod files;
+mod inventory;
 mod metrics;
 mod service;
 use anyhow::{Context, Result, ensure};
@@ -26,6 +28,7 @@ struct Agent {
     identity: V,
     client: Client,
     caps: Vec<String>,
+    enabled: tokio::sync::RwLock<Vec<String>>,
 }
 fn atomic(path: &Path, bytes: &[u8], mode: u32) -> Result<()> {
     use std::io::Write;
@@ -92,7 +95,13 @@ impl Agent {
                             && !state.starts_with(&p)
                             && !p.starts_with(&state)
                             && !path.canonicalize()?.starts_with(&p)
-                            && !roots.contains(&p),
+                            && !roots
+                                .iter()
+                                .any(|r: &PathBuf| p.starts_with(r) || r.starts_with(&p))
+                            && !services
+                                .values()
+                                .filter_map(|x| x["driver"].as_str())
+                                .any(|d| Path::new(d).starts_with(&p)),
                         "unsafe file root"
                     );
                     roots.push(p);
@@ -118,6 +127,7 @@ impl Agent {
             identity,
             client,
             caps,
+            enabled: Default::default(),
         })
     }
     async fn send(&self, op: &str, v: &V) -> Result<V> {
@@ -136,19 +146,21 @@ impl Agent {
         let s = &self.config["services"][&t.service];
         if t.adopted {
             ensure!(
-                s.is_object() && t.args["binding"] == shared::hash(s.to_string()),
+                s.is_object() && t.args["binding"] == artifacts::binding(s)?,
                 "local binding changed"
             )
         }
         match t.op.as_str() {
             "summary" | "network" | "processes" => metrics::diagnose(&t.op).await,
             "discover" => service::discover(&self.config).await,
-            "read" | "write" | "list" => files::handle(s, t),
+            "read" | "write" | "list" | "file_chunk" | "file_meta" => files::handle(s, t),
+            "file_stage" | "file_finish" => files::stage(&self.state, s, t),
             "upgrade" => service::upgrade(self, t).await,
             _ => service::operate(self, s, t).await,
         }
     }
     async fn poll(&self) -> Result<()> {
+        files::expire(&self.state);
         let receipt = self.state.join("receipt.json");
         if receipt.exists() {
             let r: V = serde_json::from_slice(&fs::read(&receipt)?)?;
@@ -159,12 +171,28 @@ impl Agent {
                 std::process::exit(42)
             }
         }
-        let v = self
-            .send(
-                "poll",
-                &json!({"protocol":1,"version":VERSION,"caps":self.caps}),
-            )
-            .await?;
+        let ack = self.state.join("upgrade-result");
+        let result = fs::read(&ack)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<V>(&b).ok());
+        let trial = env::var_os("HUB_CANDIDATE").is_some();
+        let v=self.send("poll",&json!({"protocol":1,"version":VERSION,"caps":self.caps,"upgrade":result,"trial":trial})).await?;
+        if let Some(policy) = v.get("policy") {
+            *self.enabled.write().await = serde_json::from_value(policy.clone())?;
+        }
+        if result.is_some() {
+            fs::remove_file(ack)?;
+        }
+        if trial {
+            let monitor = v["policy"]
+                .as_array()
+                .is_some_and(|c| c.contains(&json!("monitor")))
+                && self.config["monitor"].is_string();
+            if monitor && !self.state.join("monitor-online").exists() {
+                anyhow::bail!("waiting for monitor")
+            }
+            return Ok(());
+        }
         if !v["task"].is_null() {
             let task: Task = serde_json::from_value(v["task"].clone())?;
             let policy: Vec<String> = serde_json::from_value(v["policy"].clone())?;
@@ -174,7 +202,16 @@ impl Agent {
                 .and_then(|b| serde_json::from_slice::<V>(&b).ok())
                 .unwrap_or(V::Null);
             let payload = if saved["id"] == task.id {
-                saved
+                if saved["result"]["unknown"] == true
+                    && matches!(task.op.as_str(), "deploy" | "rollback")
+                    && let Ok(data) = service::reconcile(self, &task, &policy).await
+                {
+                    let r = json!({"protocol":1,"id":task.id,"result":{"ok":true,"data":data,"at":shared::now()}});
+                    atomic(&last, &serde_json::to_vec(&r)?, 0o600)?;
+                    r
+                } else {
+                    saved
+                }
             } else {
                 let mut r = json!({"protocol":1,"id":task.id,"result":{"ok":false,"error":"interrupted, verify actual state","unknown":true}});
                 atomic(&last, &serde_json::to_vec(&r)?, 0o600)?;
@@ -208,11 +245,21 @@ async fn main() -> Result<()> {
         tokio::spawn(metrics::run(agent.clone()));
     }
     loop {
-        if agent.poll().await.is_err() {
+        let connected = agent.poll().await.is_ok();
+        if !connected {
             eprintln!("control unavailable, retrying")
         } else if env::var_os("HUB_SUPERVISED").is_some() {
             atomic(&agent.state.join("online"), VERSION.as_bytes(), 0o600)?
         };
-        sleep(seconds(&agent.config, "poll", 5)).await
+        let delay = if connected && agent.state.join("receipt.json").exists() {
+            Duration::from_millis(25)
+        } else {
+            agent.config["pollMs"]
+                .as_u64()
+                .filter(|_| connected)
+                .map(|v| Duration::from_millis(v.clamp(100, 60000)))
+                .unwrap_or_else(|| seconds(&agent.config, "poll", 5))
+        };
+        sleep(delay).await
     }
 }

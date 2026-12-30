@@ -6,6 +6,7 @@ pub struct Actor {
     pub name: String,
     pub perms: Vec<String>,
     pub groups: Vec<String>,
+    pub menus: Vec<String>,
     pub scope: String,
 }
 impl Actor {
@@ -27,7 +28,7 @@ impl Actor {
 }
 pub async fn load(db: Db<'_>, name: &str) -> Result<Actor> {
     let r = sqlx::query(
-        "select p.name,p.scope,r.permissions,r.groups from principals p join roles r on
+        "select p.name,p.scope,r.permissions,r.groups,r.menus from principals p join roles r on
              p.role=r.name where p.name=$1 and p.enabled for share",
     )
     .bind(name)
@@ -39,6 +40,7 @@ pub async fn load(db: Db<'_>, name: &str) -> Result<Actor> {
         scope: r.get(1),
         perms: r.get(2),
         groups: r.get(3),
+        menus: r.get(4),
     })
 }
 pub async fn identify(db: Db<'_>, h: &HeaderMap) -> Result<Actor> {
@@ -52,7 +54,7 @@ pub async fn admin(db: Db<'_>, a: &Actor, op: &str, v: &V, secret: &str) -> Resu
     match op {
         "me" => {
             return Ok(
-                json!({"name":a.name,"permissions":a.perms,"groups":a.groups,"scope":a.scope}),
+                json!({"name":a.name,"permissions":a.perms,"groups":a.groups,"menus":a.menus,"scope":a.scope}),
             );
         }
         "login" => {
@@ -114,10 +116,10 @@ pub async fn admin(db: Db<'_>, a: &Actor, op: &str, v: &V, secret: &str) -> Resu
         "role" => {
             let name = key(v, "name")?;
             ensure(name != "root", DENY)?;
-            sqlx::query("insert into roles values($1,$2,$3) on conflict(name) do update set permissions=$2,groups=$3")
+            sqlx::query("insert into roles(name,permissions,groups,menus) values($1,$2,$3,$4) on conflict(name) do update set permissions=$2,groups=$3,menus=$4")
 .bind(name)
 .bind(names(v,"permissions")?)
-.bind(names(v,"groups")?).execute(db).await?;
+.bind(names(v,"groups")?).bind(if v.get("menus").is_some(){names(v,"menus")?}else{vec![]}).execute(db).await?;
         }
         "grant" => {
             let name = key(v, "name")?;

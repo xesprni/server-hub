@@ -28,6 +28,21 @@ import { Button } from "./ui/button";
 import "./style.css";
 const nav = [
   ["hosts", "主机", "hosts", Server, "id grp os arch version seen policy"],
+  ["upgrades", "探针升级", "upgrade", Archive, "id version hosts state step"],
+  [
+    "notifications",
+    "通知中心",
+    "monitor",
+    Activity,
+    "host source at status priority attempts delivered",
+  ],
+  [
+    "quota-events",
+    "配额提醒",
+    "traffic",
+    ArrowLeftRight,
+    "subscription period_start used at",
+  ],
   ["monitor", "监控与告警", "monitor", Activity, "id grp os seen"],
   [
     "releases",
@@ -89,7 +104,9 @@ function App() {
   const can = (p: string) =>
     me?.permissions.includes("admin") ||
     p.split(" ").some((k) => me?.permissions.includes(k));
-  const pages = nav.filter(([, , p]) => can(p));
+  const pages = nav.filter(
+    ([k, , p]) => can(p) && (!me?.menus?.length || me.menus.includes(k)),
+  );
   const [page, title, , , columns] =
     pages.find(([k]) => k === route) ?? pages[0] ?? nav[0];
   const path = "/" + (page === "monitor" ? "hosts" : page);
@@ -246,6 +263,21 @@ function App() {
         <div className="workspace">
           <div className="line">
             <h1>{selected ? current?.name || current?.id || detail : title}</h1>
+            {page === "monitor" && can("admin") && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  edit({
+                    title: "调整汇总与保留周期",
+                    path: "/monitor-settings",
+                    method: "PUT",
+                    values: { window: 300, retention: 30 },
+                  })
+                }
+              >
+                汇总与保留周期
+              </Button>
+            )}
             {page === "nodes" && can("nodes") && (
               <Button
                 variant="outline"

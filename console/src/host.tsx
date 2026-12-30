@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { request, task, time, type Row, monitor } from "./api";
+import { request, task, type Row } from "./api";
 import { Button } from "./ui/button";
+import { upload, download } from "./transfer";
 import type { Form } from "./forms";
 export type Run = (fn: () => Promise<any>) => void;
 export function Host({
@@ -19,7 +20,8 @@ export function Host({
     [path, setPath] = useState(""),
     [body, setBody] = useState(""),
     [version, setVersion] = useState(""),
-    [binary, setBinary] = useState<File>();
+    [binary, setBinary] = useState<File>(),
+    [progress, setProgress] = useState("");
   const host = h.id;
   useEffect(() => {
     request("/hosts/" + host + "/instances")
@@ -27,10 +29,27 @@ export function Host({
       .catch(() => setItems([]));
   }, [h]);
   const file = async (op: string) => {
-    const bytes = binary
-      ? new Uint8Array(await binary.arrayBuffer())
-      : new TextEncoder().encode(body);
-    if (bytes.length > 262144) throw Error("文件上限为 256 KiB");
+    if (op === "write" && binary) {
+      const result = await upload(
+        binary,
+        host,
+        service,
+        path,
+        version,
+        setProgress,
+      );
+      setVersion(result.version);
+      setProgress("上传已核验");
+      return result;
+    }
+    if (op === "download") {
+      setVersion(await download(host, service, path, setProgress));
+      setProgress("下载已核验");
+      return;
+    }
+    const bytes = new TextEncoder().encode(body);
+    if (bytes.length > 262144)
+      throw Error("在线编辑上限为 256 KiB，请用分片上传");
     const data = await task(
       host,
       op,
@@ -80,6 +99,19 @@ export function Host({
         )}
         {can("admin") && (
           <>
+            <Button
+              variant="outline"
+              onClick={() =>
+                edit({
+                  title: "调整主机组",
+                  path: "/hosts/" + host + "/group",
+                  method: "PUT",
+                  values: { group: h.grp },
+                })
+              }
+            >
+              调整主机组
+            </Button>
             <Button
               variant="outline"
               onClick={() =>
@@ -173,6 +205,8 @@ export function Host({
               aria-label="服务"
               onChange={(e) => {
                 setService(e.target.value);
+                setProgress("");
+                setBinary(undefined);
                 setVersion("");
                 setBody("");
               }}
@@ -189,6 +223,7 @@ export function Host({
               value={path}
               onChange={(e) => {
                 setPath(e.target.value);
+                setProgress("");
                 setVersion("");
                 setBody("");
               }}
@@ -208,22 +243,18 @@ export function Host({
                   读取
                 </Button>
                 <Button
-                  disabled={!version}
-                  onClick={() =>
-                    run(async () => {
-                      const d = await task(host, "read", service, { path });
-                      const a = document.createElement("a");
-                      a.href = "data:application/octet-stream;base64," + d.body;
-                      a.download = path;
-                      a.click();
-                    })
-                  }
+                  disabled={!service || !path}
+                  onClick={() => run(() => file("download"))}
                 >
                   下载
                 </Button>
               </>
             )}
           </div>
+          <p role="status">
+            {progress ||
+              "相对路径，最大 32 MiB。上传中断后可在本次会话重新选择原文件继续。"}
+          </p>
           <textarea
             value={body}
             placeholder="读取文件后编辑，或输入新文件内容"
@@ -245,115 +276,6 @@ export function Host({
           )}
         </>
       )}
-    </>
-  );
-}
-export function Monitor({ host }: { host: string }) {
-  const [series, setSeries] = useState<Row[]>([]),
-    [latest, setLatest] = useState<Row>(),
-    [status, setStatus] = useState("连接中"),
-    [range, setRange] = useState("live");
-  useEffect(() => {
-    let ws: WebSocket | undefined;
-    let stop = false;
-    setSeries([]);
-    setLatest(undefined);
-    if (range === "live") {
-      request("/monitor-ticket", { host })
-        .then(({ ticket }) => {
-          if (stop) return;
-          ws = new WebSocket(
-            monitor.replace(/^http/, "ws") + "/live?ticket=" + ticket,
-          );
-          ws.onopen = () => setStatus("实时采集");
-          ws.onmessage = (e) => {
-            const sample = JSON.parse(e.data);
-            setLatest(sample);
-            setSeries((old) => [
-              ...old.slice(-119),
-              { at: sample.at, value: sample.samples[0].value },
-            ]);
-          };
-          ws.onclose = () => {
-            if (!stop) setStatus("连接中断，请刷新");
-          };
-        })
-        .catch(() => setStatus("实时监控暂不可用"));
-    } else
-      request(
-        "/metrics?host=" +
-          host +
-          "&step=" +
-          (range === "1" ? "5m" : "1h") +
-          "&from=" +
-          (Math.floor(Date.now() / 1000) - Number(range) * 86400),
-      )
-        .then((rows) => {
-          if (stop) return;
-          const samples = rows.filter((r: Row) => r.source === "host");
-          setSeries(
-            samples.map((r: Row) => ({
-              at: r.at || r.hour,
-              value: r.data?.avg ?? r.total / r.n,
-            })),
-          );
-          setStatus(
-            "流量合计 " +
-              samples.reduce(
-                (a: number, x: Row) => a + (x.bytes ?? x.data.bytes),
-                0,
-              ) +
-              " B",
-          );
-        })
-        .catch(() => setStatus("历史暂不可用"));
-    return () => {
-      stop = true;
-      ws?.close();
-    };
-  }, [host, range]);
-  return (
-    <>
-      <div className="line">
-        <b>CPU 使用率　{series.at(-1)?.value?.toFixed(1) ?? "—"}%</b>
-        <span>{status}</span>
-        <select
-          aria-label="历史范围"
-          value={range}
-          onChange={(e) => setRange(e.target.value)}
-        >
-          <option value="live">实时</option>
-          <option value="1">24 小时</option>
-          <option value="31">31 天</option>
-          <option value="45">45 天</option>
-          <option value="365">一年</option>
-        </select>
-      </div>
-      {series.length ? (
-        <>
-          <svg viewBox="0 0 600 120" className="w-full bg-teal-50">
-            <polyline
-              fill="none"
-              stroke="#087e72"
-              strokeWidth="2"
-              points={series
-                .map((r, i) =>
-                  [
-                    (i * 600) / Math.max(1, series.length - 1),
-                    110 - r.value,
-                  ].join(","),
-                )
-                .join(" ")}
-            />
-          </svg>
-          <p>
-            {time(series[0].at)} 至 {time(series.at(-1)!.at)}
-          </p>
-        </>
-      ) : (
-        <p>等待有效样本</p>
-      )}
-      {latest && <pre>{JSON.stringify(latest.samples, null, 2)}</pre>}
     </>
   );
 }

@@ -3,7 +3,7 @@ export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (
-      !/^\/(?:hosts|monitor|releases|artifacts|release-policies|nodes|subscriptions|traffic|roles|grants|audit-events)(?:\/[a-zA-Z0-9_.-]+)?\/?$/.test(
+      !/^\/(?:hosts|upgrades|notifications|quota-events|monitor|releases|artifacts|release-policies|nodes|subscriptions|traffic|roles|grants|audit-events)(?:\/[a-zA-Z0-9_.-]+)?\/?$/.test(
         pathname,
       ) &&
       pathname !== "/" &&

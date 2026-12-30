@@ -1,7 +1,14 @@
-# Local, per-service configuration for driver.sh
+# Trusted, private copy per dedicated service. No remote shell fragments.
 BASE=/srv/hub-managed/example
 NAME=example
 RUNTIME=systemd
 PROJECT=example
 DOMAIN=system
+PLATFORM=linux/arm64
 IMAGE=registry.example.invalid/example
+CONFIGURED=no
+# Native configurations can opt in to BASE/configs/<config> and BASE/runtime.conf.
+# For an offline image ID set IMAGE='' and pin the local immutable image digest.
+# Example local policy for a dedicated stateless Docker service:
+# EXTRA=(--network none)
+# COMMAND=()

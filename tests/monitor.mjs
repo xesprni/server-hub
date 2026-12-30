@@ -9,6 +9,10 @@ const server = createServer((req, res) => {
   let text = "";
   req.on("data", (b) => (text += b));
   req.on("end", () => {
+    if (req.url === "/telegram") {
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
     alerts.push(JSON.parse(text));
     res.end("ok");
   });
@@ -64,12 +68,27 @@ await new Promise((resolve, reject) => {
   ws.onopen = resolve;
   ws.onerror = () => reject(new Error("live failed"));
 });
+const other = await post("/ticket", { host: host + "0" });
+const ws2 = new WebSocket(
+  MONITOR_URL.replace("http", "ws") + "/live?ticket=" + other.ticket,
+);
+await new Promise((resolve, reject) => {
+  ws2.onopen = resolve;
+  ws2.onerror = () => reject(new Error("second viewer failed"));
+});
+const second = new Promise(
+  (resolve) => (ws2.onmessage = (m) => resolve(JSON.parse(m.data))),
+);
 const live = new Promise(
   (resolve) => (ws.onmessage = (m) => resolve(JSON.parse(m.data))),
 );
 assert.equal((await post("/sample", sample(0), key)).interval, 2);
 assert.equal((await live).host, host + "0");
+assert.equal((await second).seq, (await live).seq);
 ws.close();
+await sleep(200);
+assert.equal((await post("/sample", sample(0), key)).interval, 2);
+ws2.close();
 await sleep(500);
 const start = performance.now();
 const results = await Promise.all(
@@ -97,5 +116,40 @@ assert.deepEqual(
 console.log(
   "PASS worker, alert threshold, escalation, recovery and local independent webhook",
   new Date(),
+);
+// Missing observations never constitute a second failing region.
+const silent = host + "quiet";
+await post("/configure", {
+  host: silent,
+  digest,
+  region: "west",
+  rules: { offline: 5, channels: ["webhook"] },
+});
+const until = Date.now() + 22000;
+while (
+  Date.now() < until &&
+  !alerts.some((e) => e.host === silent && e.status === "offline")
+)
+  await sleep(500);
+assert(alerts.some((e) => e.host === silent && e.status === "offline"));
+await post(
+  "/sample",
+  { host: silent, seq: 1, at: now(), samples: [{ source: "host", value: 1 }] },
+  key,
+);
+await sleep(800);
+assert.deepEqual(
+  alerts.filter((e) => e.host === silent).map((e) => e.status),
+  ["offline", "recovered"],
+);
+await post("/configure", { host: silent, digest: null });
+await post(
+  "/sample",
+  { host: silent, seq: 2, at: now(), samples: [{ source: "host", value: 2 }] },
+  key,
+  401,
+);
+console.log(
+  "PASS two viewers, real alarm clock, offline, recovery and monitor credential revocation",
 );
 server.close();

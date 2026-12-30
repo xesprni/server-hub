@@ -1,0 +1,34 @@
+# 外部节点客户端构建与复核
+
+Hub 的入口由 hub-api/src/node.rs 定义。示例为 GET /api/server/config、GET /api/server/user、POST /api/server/report、GET /api/server/ws。没有版本前缀、别名、重定向或兼容代理。现成的 Xboard-Node 二进制面向其自己的上游端点，不能直接把地址改成 Hub。下面的构建仅适用于连接 Hub 的节点，继续连接上游的节点保留原版。
+
+## 固定输入与产物
+
+用 Go 1.26 以上与 Python 3，先从 [Xboard-Node 源码](https://github.com/cedar2025/Xboard-Node/tree/0a29338e1f102a462363ce3527417029f89bab28) 取得与 v1.13 对应的完整目录。核实上游来源、许可及依赖再构建。用新目录存放输出。脚本验证四个适配点的文件摘要，并以 go build -overlay 覆盖构建输入，无需改动源目录。仓库没有上游源码和二进制。复现本次 ARM64 实验可执行以下命令。
+
+```sh
+export GOOS=linux GOARCH=arm64
+python3 deploy/build-node.py "$XBOARD_SOURCE" .local/node-build
+```
+
+输出为 .local/node-build/xboard-node，另有仅供本机构建复查的 overlay.json 与四个临时 Go 文件。节点部署配置使用本地受限文件，panel.url 设置为 Hub HTTPS 根地址，不带路径或尾斜杠。单节点使用 panel.node_id 和 panel.token；机器模式改用 machine.machine_id 和 machine.token。机器关联由 POST /machines 签发密钥及创建节点时的 machine 字段建立。独立密钥和查询参数不能写入访问日志。
+
+- 构建时仅改变面板客户端的 11 处固定出站请求目标。WS 仍使用握手返回地址。测试中的隔离传输只转发字节，不修改 HTTP。
+- 上游在机器模式移除最后一名用户时可能将空切片折叠为 nil，而服务层会忽略 nil。适配后区分缺少授权与明确空数组，后者停止监听。中心定期重发完整快照，重连不依赖旧增量。授权超过本地租期未刷新时失效，租期是本地轮询间隔的三倍，最短 15 秒。中断期间无法立即撤销，需结合风险配置本地间隔。
+- 节点报告携带已应用的订阅编号与内核运行状态。Hub 用其和预期授权集合比较，未确认或超过在线期限显示待同步。回执是节点的声明；端到端测试另用真实连接验证。接口不向一般管理员返回已应用编号集合。
+- 有增量的上报在一次发送内固定 event、at，最多尝试三次。相同事件重放不增加用量。完全断电前未持久化的节点内存增量可能丢失，连续三次均丢失响应后若上游合并成新事件，仍有重复计量风险。没有稳定编号的原版报告标为待核对。
+- 角色、组和策略仍由 Hub 复核。POST /nodes/{node_id}/deploy-preview 和 POST /nodes/{node_id}/deploy 两个动作都要求 nodes 和 deploy。需先关联已接管服务，制品范围必须包含该实例。新受管节点在后续发布、独立业务探测与本节点通信完成前不进入订阅。外部手动接入的节点不授予软件更新权。
+
+## 隔离复现
+
+需要本机 Docker Desktop、Python 3.12 slim 镜像、Linux ARM64 的 sing-box 1.14.12 程序和上述专用客户端。只在专有实验环境运行。测试创建独立的无外网 Docker 网络，使用文档专用地址的 HTTP 目标，节点自身的本机和私网访问拒绝规则保持生效。控制面与宿主测试 Hub 之间只传输本机回环 TCP。不要配置真实代理或外部目标。
+
+```sh
+export XB_TEST_NETWORK="hub-lab-isolated-$(openssl rand -hex 4)"
+docker --context desktop-linux network create --internal --subnet 192.0.2.0/28 "$XB_TEST_NETWORK"
+docker --context desktop-linux run -d --network "$XB_TEST_NETWORK" --ip 192.0.2.4 --name "$XB_TEST_NETWORK-target" --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp python:3.12.11-slim-bookworm sh -c 'cd /tmp && echo hub-only >ok && exec python -m http.server 19912 --bind 192.0.2.4'
+python3 -u tests/xboard.py .local/node-build/xboard-node "$SING_BOX_ARM64"
+docker --context desktop-linux stop "$XB_TEST_NETWORK-target"
+```
+
+本机测试 Hub 使用 127.0.0.1:19818。测试进程读取同库 BOOTSTRAP_KEY。主控配置 NODE_PUSH=2、NODE_PULL=2、NODE_SYNC=1。第一轮启用 NODE_WS=ws://127.0.0.1:19818/api/server/ws，第二轮取消 NODE_WS 再启动主控，重复同一测试。可通过 TEST_HUB 指向另一回环端口。观察首个 HTTP 请求成功，禁用、空列表重放、断连超期、重连空授权及移组后请求失败，重新授权后恢复。仅测试程序自行创建的账号、组和节点会被修改。

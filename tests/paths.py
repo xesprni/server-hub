@@ -1,25 +1,64 @@
-"""Check the actual Axum route definitions and prefix rejection at runtime."""
+"""Inspect all registered Hub shapes and send failures without following redirects."""
 
+import os
 import re
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request
 
-from e2e import req
+from e2e import req, urlopen
 
 root = Path(__file__).resolve().parents[1]
-src = (root / "hub-api/src/main.rs").read_text() + (
-    root / "hub-api/src/node.rs"
-).read_text()
-paths = set(re.findall(r'"(/[^"\s]*)"', src))
-paths = {p for p in paths if p != "/"}
-assert len(paths) >= 40
-for path in sorted(paths):
-    assert not re.search(r"/v\d+(/|$)", path), path
+main = (root / "hub-api/src/main.rs").read_text()
+node = (root / "hub-api/src/node.rs").read_text()
+methods = re.findall(r'\(\s*"(get|post|put|patch)",\s*"(/[^"]+)"', main)
+methods.extend(
+    (method, path)
+    for path, method in re.findall(
+        r'\.route\(\s*"(/[^"]+)",\s*(get|post|put|patch)\(', main + node
+    )
+)
+for group, method in re.findall(
+    r"for path in \[([\s\S]+?)\] \{\s*router = router.route\(path, (get|post)\(rest\)\)",
+    node,
+):
+    methods.extend((method, p) for p in re.findall(r'"(/[^"]+)"', group))
+all_routes = {
+    s
+    for s in re.findall(
+        r'"(/[^"\s]+)"',
+        main.split("async fn ready")[0] + node.split("async fn authenticate")[0],
+    )
+}
+assert all_routes == {p for _, p in methods}, all_routes.symmetric_difference(
+    {p for _, p in methods}
+)
+assert len(all_routes) >= 60
+negative = 0
+for method, path in methods:
+    assert not re.search(r"/v\d+(/|$)", path)
     real = re.sub(r"\{[^}]+\}", "1", path)
-    for prefix in ["/v1", "/v2", "/api/v1"]:
-        req(prefix + real, key=None, status=404)
+    variants = ["/v1" + real, "/v2" + real, "/api/v1" + real]
     if real.startswith("/api/"):
-        req(real.replace("/api/", "/api/v2/"), key=None, status=404)
-for directory in ["agent/src", "console/src", "monitor-worker", "deploy"]:
+        variants.append(real.replace("/api/", "/api/v2/"))
+    for endpoint in variants:
+        req(
+            endpoint,
+            {} if method != "get" else None,
+            key=None,
+            method=method.upper(),
+            status=404,
+        )
+        negative += 1
+for directory in [
+    "hub-api/src",
+    "agent/src",
+    "console/src",
+    "deploy",
+    "docs",
+    "monitor-worker",
+    "shared/src",
+]:
     for file in (root / directory).glob(
         "**/*" if directory != "monitor-worker" else "*"
     ):
@@ -28,12 +67,28 @@ for directory in ["agent/src", "console/src", "monitor-worker", "deploy"]:
             ".tsx",
             ".ts",
             ".js",
+            ".py",
             ".toml",
             ".yaml",
             ".sh",
             ".json",
+            ".md",
+            ".example",
         }:
-            assert not re.search(r"/v\d+(?:/|\b)", file.read_text()), file
+            for line in file.read_text().splitlines():
+                if re.search(r"/v\d+(?=/|$|[?#\s\x60\x22])", line):
+                    assert file.suffix == ".md" and ("404" in line or "负例" in line), (
+                        file
+                    )
+for file in [
+    "README.md",
+    "console/edge.js",
+    "console/vite.config.ts",
+    "console/.env.example",
+    "console/wrangler.toml",
+    ".github/workflows/check.yml",
+]:
+    assert not re.search(r"/v\d+(?:/|\b)", (root / file).read_text()), file
 for path in [
     "/me",
     "/roles",
@@ -42,11 +97,63 @@ for path in [
     "/subscriptions",
     "/nodes",
     "/traffic",
+    "/upgrades",
+    "/notifications",
+    "/quota-events",
 ]:
     req(path)
     req(path, key=None, status=401)
 print(
-    "PASS",
-    len(paths),
-    "registered path shapes, three prefix negatives per path, external client prefix negatives and seven authenticated resources",
+    "PASS Hub",
+    len(methods),
+    "method/path pairs",
+    len(all_routes),
+    "shapes",
+    negative,
+    "404 without redirects",
 )
+
+
+def status(url, method, expected):
+    assert url.startswith("http://127.0.0.1:")
+    try:
+        r = urlopen(
+            Request(
+                url,
+                method=method,
+                data=b"{}" if method == "POST" else None,
+                headers={"Accept": "text/html", "Sec-Fetch-Mode": "navigate"},
+            ),
+            timeout=5,
+        )
+    except HTTPError as ex:
+        r = ex
+    assert r.status == expected, (url, r.status)
+
+
+if os.environ.get("MONITOR_URL"):
+    src = (root / "monitor-worker/index.js").read_text()
+    paths = re.findall(r'"(/[^"]+)"', src.split("const paths = [")[1].split("];")[0])
+    for path in paths:
+        for prefix in ["/v1", "/v2", "/api/v1"]:
+            status(
+                os.environ["MONITOR_URL"] + prefix + path,
+                "GET" if path == "/live" else "POST",
+                404,
+            )
+    print("PASS Worker", len(paths), "paths", 3 * len(paths), "negative")
+for origin in os.environ.get("TEST_CONSOLES", "").split(","):
+    if not origin:
+        continue
+    for path in [
+        "/hosts",
+        "/releases/1",
+        "/subscriptions/1",
+        "/upgrades",
+        "/quota-events",
+        "/notifications",
+    ]:
+        status(origin + path, "GET", 200)
+        for prefix in ["/v1", "/v2", "/api/v1"]:
+            status(origin + prefix + path, "GET", 404)
+    print("PASS console", origin, "6 positive, 18 negative")
