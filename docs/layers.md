@@ -2,7 +2,7 @@
 
 ## 代码边界
 
-Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接池、连接选项与现有迁移账本。SeaORM 直接接入同一个异步池，支持本项目实际使用的复合主键、数组、JSONB、事务、行锁、冲突处理和批量插入。九个 SQL 迁移未修改，未通过模型自动重建库。
+Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接池、连接选项与现有迁移账本。SeaORM 直接接入同一个异步池，支持本项目实际使用的复合主键、数组、JSONB、事务、行锁、冲突处理和批量插入。保留原 9 个 SQL 迁移，追加恢复、监控和身份计量三个迁移。通用实体不派生对外序列化。通过显式字段投影提供领域数据，不自动重建表。
 
 | 层 | 位置与责任 |
 | --- | --- |
@@ -10,17 +10,17 @@ Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接�
 | HTTP 和 WS | hub-api/src/controller/mod.rs 装配路由。input.rs 解析路径、查询、请求体和凭据。agent.rs 处理消息协议，node.rs 处理握手和帧，download.rs 与 formats.rs 转换客户端配置。output.rs 保护管理端响应 |
 | 应用服务 | hub-api/src/service/mod.rs 的 Hub::execute 负责鉴权、命令幂等、审计和提交或回滚。accounts、hosts、agent、nodes、subscriptions、traffic、transfers、upgrades、monitoring 和 release 目录按业务执行。background.rs 处理归档、重试与保留期 |
 | 领域 | hub-api/src/domain 下的 identity、subscription、rollout、metrics、models 定义权限求交、部分更新、审批状态、逐机失败策略、加权归档与领域记录。没有 Axum、ORM 和网络依赖 |
-| 仓储 | hub-api/src/repository 的 Store 和 Tx 封装连接与事务句柄。entity 内 26 张表和两个只读视图由 DeriveEntityModel 映射。仓储按模块实现查询、持久化和到领域记录的映射。只有该目录导入 SeaORM 或 SQLx |
+| 仓储 | hub-api/src/repository 的 Store 和 Tx 封装连接与事务句柄。entity 内 27 张表和两个只读视图由 DeriveEntityModel 映射。仓储按模块实现查询、持久化和到领域记录的映射。只有该目录导入 SeaORM 或 SQLx |
 | 外部适配 | hub-api/src/integration/worker.rs 与 mail.rs 分别处理监控 HTTP 和 SMTP。后台任务在调用外部接口时不持有批量写入事务，时间与接收人来自配置 |
 | 管理界面 | console/src 的 TSX 只渲染和处理交互。hooks 管理页面、文件与监控状态，client/actions.ts 和 client/forms.ts 组织请求，api.ts 和 transfer.ts 执行通信与分片。菜单不作为安全边界 |
 | Agent | agent/src/main.rs 负责进程生命周期。client.rs 处理出站消息，policy.rs 校验本地配置与上限，tasks.rs 调度操作，journal.rs 维护身份、回执和崩溃标记。原有文件、监控、制品和驱动适配器继续独立 |
-| 监控 | monitor-worker/index.js 处理协议与来源校验。service/monitor.js 调用 domain/metrics.js 和 Rust WASM 核心，integration/live.js 负责连接投递，notifications.js 负责独立通知。repository/state.js 封装 DO 存储，repository/schema.js 和 history.js 通过 Drizzle 0.45.4 访问 D1 |
+| 监控 | monitor-worker/src/ingress.rs 通过 workers-rs 处理外部协议、来源、认证和流式限长。index.js 只派发内部对象请求。service/monitor.js 调用 domain/metrics.js 和 Rust WASM 核心，integration/live.js 负责连接投递，notifications.js 负责独立通知。repository/state.js 封装 DO 存储，repository/schema.js 和 history.js 通过 Drizzle 0.45.4 访问 D1 |
 
 ## 请求追踪
 
 以 POST /subscriptions 创建含两个授权节点的订阅为例。使用隔离运维密钥，不传业务用户或节点凭据。
 
-1. console/src/forms.tsx 收集输入，client/forms.ts 的 submit 将列表和数值转为 JSON，api.ts 的 request 携带管理会话。
+1. console/src/forms.tsx 收集输入，hooks/useForms.ts 调用 client/forms.ts 的 submit 将列表和数值转为 JSON，api.ts 的 request 携带管理会话。
 2. hub-api/src/controller/mod.rs 的 routes 和 admin 接收请求。controller/input.rs 的 request、credential 和 target 负责格式、凭据摘要和脱敏审计目标。
 3. service/mod.rs 的 Hub::execute 开启工作单元，repository/identity.rs 的 Tx::identify 联查有效主体与角色。服务层 run_command、dispatch 分发到 service/subscriptions.rs 的 manage 与 save，检查独立授权，拒绝受限流水线跨域调用。
 4. domain/subscription.rs 的 Subscription::parse 负责合并可编辑字段，拒绝重复节点、负数和不合法的周期。repository/servers.rs 的 known_nodes 一次确认节点存在。服务层分别生成一次下载令牌和独立协议身份。
@@ -29,20 +29,22 @@ Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接�
 
 其他真实链路包括以下几条。
 
-- service/agent.rs 的 receipt 锁定该主机任务，校验整批清单、登记结果与审计，再调用 repository/fleet.rs 的 inventory。冲突或不合法条目不会只留下成功状态。
+- service/agent.rs 的 receipt 锁定该主机任务，校验整批清单、登记结果与审计，再调用 repository/inventory.rs 的 inventory。冲突或不合法条目不会只留下成功状态。
 - service/release/planning.rs 的 snapshot 通过 fleet、targets、linked_nodes 预取集合，依原顺序组成目标快照。workflow.rs 调用 domain/rollout.rs 的 next、approval_state 和 is_healthy，经 repository/rollouts.rs、jobs.rs 批量锁定目标并只调度当前主机。
 - service/nodes.rs 的 panel 在同一事务内执行节点鉴权、应用授权确认、service/traffic.rs 的 report、计量和心跳。repository/meter.rs 使用 reports 的冲突键、订阅有序行锁和 usage 批量插入。node_snapshot 在一次事务中读取所有关联节点与授权，提交后才经控制器发送帧。
-- service/background.rs 按主机和游标分组请求监控端，每批最多 30 台，按页读取。repository/monitor.rs 的 ingest 和 archive 使用 SeaORM 分批写入，小时汇总和游标共同提交。增量覆盖同一 UTC 窗口。后台查询数可随主机批次、时间窗口和分页数增长。
+- service/background.rs 独立调度发布超时、邮件、访问撤销、监控配置和归档。service/sync.rs 按主机和游标分组请求监控端，每批最多 30 台，按页读取。repository/monitor.rs 的 ingest 和 archive 使用 SeaORM 分批写入，小时汇总和游标共同提交。增量覆盖同一 UTC 窗口。后台查询数可随主机批次、时间窗口和分页数增长。
 - repository/files.rs 联查传输步骤与任务，传输元数据、分片任务按同一事务提交。repository/batches.rs 维护升级进度与失败状态。repository/maintenance.rs 用条件更新和删除维护过期记录。
 
 ## 手写数据库语句清单
 
-除迁移、建库权限脚本和隔离测试的观测或造数语句外，PostgreSQL 应用层保留以下九个静态 SQL 文件与一条锁语句，均限制在 hub-api/src/repository。值参数由 Statement::from_sql_and_values 绑定。没有拼接用户输入的 SQL、表名或排序表达式。
+除迁移、建库权限脚本和隔离测试的观测或造数语句外，PostgreSQL 应用层保留以下十个静态 SQL 文件、一条锁语句、一次时钟读取和一个复合游标表达式，均限制在 hub-api/src/repository。值参数由 Statement::from_sql_and_values 绑定。没有拼接用户输入的 SQL、表名或排序表达式。
 
 | 位置 | 保留原因 |
 | --- | --- |
 | mod.rs 的 Tx::serialize | pg_advisory_xact_lock 对尚不存在的命令键、队列配额、策略或批次做事务级互斥，避免先查后写竞态 |
-| sql/inventory.sql | jsonb_array_elements 将清单展开为一次 upsert。只在源指纹变化时递增修订并撤销接管 |
+| meter.rs 的 billing_time | 重置读取数据库实际时钟，避免长事务开始时间冒充锁定后时刻。配额列表的三列元组游标绑定三个参数，防止同秒漏项 |
+| sql/charge.sql | 同一节点已加锁，旧事件先取原摘要。按订阅编号有序锁定后才取时钟及报告序号，入账仍由 SeaORM 批量执行。拆分多次往返的实测代价见验收记录 |
+| sql/inventory.sql | jsonb_array_elements 将清单展开为一次 upsert。来源漂移或已就绪引擎确认实例消失时递增修订并撤销接管 |
 | sql/activate.sql | JSONB 快照、发布基线和目标节点成员关系共同判定就绪，和通信时间原子更新 |
 | sql/download.sql | 授权视图、有效期、余额和过滤后的节点聚合必须读取同一 MVCC 快照 |
 | sql/subscriptions.sql | 按直接节点、组、实效回执和时间边界计算待同步集合，在单条查询内按权限裁剪字段 |
@@ -50,33 +52,14 @@ Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接�
 | sql/quota.sql | 一次 INSERT SELECT 为达到配额的订阅按周期与手动重置边界去重 |
 | sql/timeline.sql | generate_series 与小时记录左连接，填补缺测而不伪造成功或失败 |
 | sql/claim_mail.sql | FOR UPDATE SKIP LOCKED 与 UPDATE RETURNING 同时领取并记录限时租约，防止多消费者重复发送 |
-| sql/mail_results.sql | jsonb_to_recordset 一次回写多项投递结果，按尝试号避免过时回执覆盖新状态 |
+| sql/mail_results.sql | jsonb_to_recordset 按每一封确认及时回写投递结果，按尝试号避免过时回执覆盖新状态 |
 
-权限列表过滤使用 SeaORM 的关联子查询、PostgreSQL 数组和 JSON 运算符。D1 部分在 monitor-worker/repository/history.js 仅为分组取每台最近 200 条的窗口查询、按 rowid 每次最多 500 条的清理保留完整参数化 SQL 模板。其余为 Drizzle 表、条件、批量 upsert 和投递租约；冲突更新的 excluded 列和尝试数加一为固定表达式。Durable Object 键值存储不使用 SQL。
+权限列表使用 SeaORM 的关联子查询、数组和 JSON 运算符。普通角色、会话、主机、任务、发布、锁、审批、订阅、机器、节点、传输、批次及监控事件均走对应仓储与实体映射。按订阅创建、清单回执、发布锁冲突、混合越权上报和拒绝审计的真实数据库断言见 tests/persistence.py。
+
+D1 由 Drizzle 管理三张表。在 monitor-worker/repository/history.js 保留每主机取最近 200 条的窗口查询、按 rowid 或事件编号每次最多 500 条的过期删除、复合键分页、最低投递次数优先与死信判定。其余投递租约、批量写入和冲突处理使用构造器。未把地址或本地通知凭据存进事件。Durable Object 的状态、统计、失败计数和待归档事件在同一次写入中保存，外部请求在状态临界区之外执行。D1 以事件 ID 去重，回执丢失仍能重放。
 
 ## 复核与计量
 
-先准备本机专用 PostgreSQL 18 实例，在启动参数启用 shared_preload_libraries=pg_stat_statements 并在测试 hub 库启用同名扩展。数据库容器名以 hub-lab-layer- 开头。运行账户只使用生成的隔离凭据。LAB_CONTEXT 指定本机 Docker 上下文，默认 desktop-linux。TEST_HUB 默认回环端口 19818。以下测试禁止指向真实系统。
+运行 `python3 tests/layers.py` 检查导入边界、数据库语句、实体序列化与前端职责。它是静态检查，不能证明运行时行为，需配合 `python3 tests/persistence.py` 和 `python3 tests/permissions.py`。另见[测试前提与数字](verification.md)。
 
-```sh
-python3 tests/layers.py
-cargo test --workspace --locked
-python3 tests/persistence.py
-python3 tests/query_count.py
-node tests/node_queries.mjs
-python3 tests/performance.py "$BASELINE_BINARY" target/debug/hub-api
-```
-
-设置 LAB_DB 为专用容器名，并提供该库测试环境的 DATABASE_URL 与 BOOTSTRAP_KEY。计数时关闭 MONITOR_URL 和并行压测，确保单一客户端。query_count.py 对旧版可用 PROFILE_BASELINE=1 仅记录计数。node_queries.mjs 可指定 LAB_DATABASE=bench_orm 及同库的 TEST_HUB。performance.py 为两个可信的同配置编译产物分别建隔离测试库、自动启动进程、交替压测并保留测试库。测试读取 pg_stat_statements 的前后差值，不重置服务器统计，排除观测本身、事务控制和连接设置。
-
-| 路径 | 旧版 1 项 | 旧版 30 项 | 新版 1 项 | 新版 30 项 |
-| --- | ---: | ---: | ---: | ---: |
-| 清单回执 | 6 | 35 | 6 | 6 |
-| 配置发布策略 | 6 | 35 | 6 | 6 |
-| 预览发布 | 7 | 94 | 7 | 7 |
-| 机器 WS 握手与首批快照 | 未单独计数 | 未单独计数 | 4 | 4 |
-| 单节点汇报多订阅增量 | 未单独计数 | 未单独计数 | 5 | 5 |
-
-计量样本未配置配额，计入配额告警时会增加一条集合写入。旧版与新版分别用同一机器的 debug 构建，两个独立空库，每版预热一轮，交替执行五轮，各轮 12 并发、400 次请求，包含 200 次同事件重放。各指标取五轮中位数。吞吐 1144.1 到 1127.3 次/秒（约下降 1.5%），P50 从 7.36 到 6.74 毫秒，P95 从 17.27 到 18.15 毫秒。次数减少不保证每类请求都更快。实测负载为短时本机数据，未声明长期性能提升。
-
-真实回滚测试验证了清单回执失败、制品预检失败、发布锁唯一键冲突、未授权混合上报、外键失败、拒绝审计留存、重复回执、凭据与流量字段裁剪。CI 运行架构、单元及隔离 PostgreSQL 关键回归。D1 额外联调用 LAB_WRANGLER 指向已安装的本地 CLI，LAB_D1 指向仓库 .local 内专门的 Wrangler --persist-to 目录，MONITOR_URL 指向仅回环的 Worker，执行 `python3 tests/archive_batch.py`。本轮 1080 条近期行汇成 90 个小时记录、2160 份有效样本，迟到修正后字节总数从 10800 改为 10810，行数不变。
+使用已开启 pg_stat_statements 的专用本地 PostgreSQL 18，确保只有被测服务连接且使用 hub_app。关闭监控配置，设置 SYNC_SECONDS=1800，依次执行 `python3 tests/query_count.py`、`node tests/node_queries.mjs`。计数限定当前数据库与应用角色的顶层语句，排除事务控制、观测查询和每秒一次的过期发布扫描。1 与 30 个目标对照测得清单回执 6/6、策略 6/6、预览 7/7、机器 WS 6/6、无配额计量 4/4。多两次机器身份读取用于正确区分无成员与无效凭据。归档和分片按分页或批次增加调用量。

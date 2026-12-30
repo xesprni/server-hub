@@ -1,6 +1,6 @@
 # 协议与权限
 
-对外路径均无版本段。请求和响应使用 JSON，订阅下载除外。Agent 消息带整数 protocol=1。无旧路径别名、跳转或内置版本代理。Hub 管理路由清单在 hub-api/src/controller/mod.rs，节点路由在 hub-api/src/controller/node.rs，监控清单在 monitor-worker/index.js。接口演示可直接运行 tests/e2e.py。
+对外路径均无版本段。请求和响应使用 JSON，订阅下载除外。Agent 消息带整数 protocol=1。无旧路径别名、跳转或内置版本代理。Hub 管理路由清单在 hub-api/src/controller/mod.rs，节点路由在 hub-api/src/controller/node.rs，监控外部清单在 monitor-worker/src/ingress.rs，内部对象协议在 monitor-worker/index.js。接口演示可直接运行 tests/e2e.py。
 
 接口的层次、允许输出的敏感字段和数据库访问边界见[分层与持久化](layers.md)。规则同步、近期历史和事件接口仍接受单主机请求。主控归档任务也可用同一监控凭据按批发送不超过 30 台的 changes 或 hosts 数组。
 
@@ -19,7 +19,7 @@
 | POST /enrollments | admin。host、group，返回一次性 enrollment |
 | GET /host-groups、PUT /hosts/{host}/group | 组内主机计数由 hosts 授权。移动主机需 admin，提交 group，有发布锁时先处理现有任务。移动使旧策略修订失效 |
 | POST、GET /upgrades | upgrade 和全部目标组。提交有序 hosts 数组、version、digest。一次最多 30 台；失败、超时或授权变更时停止推进 |
-| GET /hosts、GET /hosts/{host} | hosts 与主机组。含本地 caps、控制台 policy、运行时、最近心跳和注册状态 |
+| GET /hosts、GET /hosts/{host} | hosts 与主机组。含本地 caps、控制台 policy、运行时、最近心跳和注册状态。只有 monitor 时仅返回获准主机编号、组和详情中的探测别名 |
 | PUT /hosts/{host}/policy、POST /hosts/{host}/revoke | admin。policy 为本地能力子集，撤销凭据后控制连接立即失效，独立监控撤销在同步生效后完成 |
 | POST /hosts/{host}/tasks、POST /hosts/{host}/files | 目标组和下表能力。提交 op、可选 service、args，返回 id 和 url |
 | GET /tasks/{task_id} | 原操作者或管理员，重新检查主机和操作权限。查询结果与截止状态 |
@@ -34,8 +34,8 @@
 | discover | discover |
 | logs、control | logs 或 start、stop、restart，需已接管 |
 | read、write | list、read 或 write，需接管且文件在本地白名单中。args.path 为本地列明的相对文件路径，write 带 Base64 body 和当前 SHA-256 version，新文件用空串 |
-| upgrade | upgrade，args 带 digest、version，只允许本地清单中的二进制 |
-| deploy | 仅从发布状态机生成 deploy、rollback 任务，普通任务入口拒绝 |
+| upgrade | 只能经 POST /upgrades 生成。普通任务入口拒绝，二进制须在本地清单 |
+| deploy | 仅从发布状态机生成 deploy、rollback 和只读 release_check 任务，普通任务入口拒绝 |
 | probe | Agent 本地与控制台均准许时按本机目标别名执行 |
 
 主机 Agent 以一次性凭据 POST /agent/register，传 os、arch、version、caps 及 protocol，获得独立的 secret 和 monitor。使用 secret 轮询 POST /agent/poll，按任务号保存执行结果，以 POST /agent/result 提交 protocol、id、result。任务领取时复核成员权限、组、策略修订、接管与审批。Agent 校验动作、协议、截止时间和本地绑定。断线后原任务重发。崩溃导致结果不明时进入 unknown 并保留锁，需人工核实，不能猜测失败后继续发布。
@@ -60,7 +60,7 @@
 | 请求 | 约束 |
 | --- | --- |
 | GET、PUT /release-policies | policy 和目标组。service、environment、hosts 有序数组、mode（manual、auto、approval）、strategy（pause、all、continue、manual），可选 grace、timeout |
-| GET、POST /artifacts | register。service、environment、version、event、kind、digest、os、arch、config、compatible。kind 支持 docker、podman、compose、package、github。摘要为 64 位十六进制。重复主体与 event 同内容返回既有结果，内容冲突拒绝 |
+| GET、POST /artifacts | 登记需 register，列表允许 register、deploy、approve 或 exception，按策略下的目标组裁剪。service、environment、version、event、kind、digest、os、arch、config、compatible。kind 支持 docker、podman、compose、package、github。摘要为 64 位十六进制。重复主体与 event 同内容返回既有结果，内容冲突拒绝 |
 | POST /releases/preview、POST /releases | deploy 与全部目标组，提交 artifact 数字编号。人工恢复另带 recovery 对象，包含 owner、steps、verify。额外审批只作用于当前发布 |
 | GET /releases、GET /releases/{release_id} | deploy、approve、exception 或 register。受主机组及流水线 scope 限制 |
 | POST /releases/{release_id}/decisions | action 为 approve、reject 时需 approve，exception 需单独权限。禁止自批。暂停时 deploy 可 retry、skip、rollback、abort |
@@ -71,8 +71,10 @@
 
 | 请求 | 约束 |
 | --- | --- |
-| POST /machines | nodes。创建机器身份，返回一次性 key |
-| GET、POST /nodes、PATCH /nodes/{node_id} | nodes。name、address、port、grp、enabled、routes，可带 machine。关联 host 与 service 另需主机可见与接管。手动节点无主机权限 |
+| GET、POST /machines | nodes。创建传 grp，非管理员限授权组，返回 id 与一次性 key。列举仅见本人且当前组可见的机器，管理员可查看全部。旧版无归属记录仅管理员管理 |
+| POST /machines/{machine_id}/rotate-key、POST /machines/{machine_id}/revoke | nodes 加机器归属。轮换只显示一次新密钥。撤销禁用机器身份，单节点凭据独立 |
+| POST /nodes/{node_id}/rotate-key、POST /nodes/{node_id}/revoke | nodes、目标组、关联机器及主机权限。撤销也禁用节点，重新轮换后仍需显式启用 |
+| GET、POST /nodes、PATCH /nodes/{node_id} | nodes。name、address、port、grp、enabled、routes，可带 machine。关联 host 与 service 另需主机可见与接管。手动节点仍需节点组授权。创建或改绑时检查旧归属和新归属，支持 DNS、IPv4、无方括号 IPv6 |
 | GET /node-groups | nodes。列出已有组名 |
 | GET、POST /subscriptions、GET 或 PATCH /subscriptions/{sub_id} | subscriptions。name、nodes 编号数组和 groups 名称数组，支持 enabled、expires、quota 字节、period 秒。零值表示无到期、无限额或无周期 |
 | POST /subscriptions/{sub_id}/rotate-link | rotate。一次返回新链接，旧链接失效。节点认证标识与历史用量保持 |
@@ -80,6 +82,7 @@
 | POST /nodes/{node_id}/deploy-preview、POST /nodes/{node_id}/deploy | nodes、deploy 和目标组。提交 artifact，预览列出影响节点，发布复用通用审批及回滚 |
 | GET /quota-events | traffic。每订阅与重置周期最多写入一条超额事件 |
 | POST /subscriptions/{sub_id}/reset | reset。保留旧单据和重置事件，按时间和上报编号建立新边界 |
+| GET /traffic/reports | traffic。按 node、before 查看原始顺序、采样、接收与入账时刻和 unkeyed。隐藏去重摘要及凭据 |
 | GET /traffic | traffic。可用 subscription、node、from、until 筛选。左闭右开，按订阅和节点汇总 |
 | GET /subscribe/{token} | 仅下载配置。可选 format、group。支持 UA 识别、ETag、subscription-userinfo。失效、无可用节点和旧令牌均返回 404 |
 
@@ -97,4 +100,18 @@ GET /notifications 仅返回获授权组的站内事件与邮件尝试和送达�
 {"host":"demo","rules":{"idle":60,"fast":2,"offline":180,"failures":3,"channels":["webhook","smtp"],"recovery":true,"muteUntil":0,"probes":["website"],"targets":{"website":{"max":1500,"failures":3,"priority":"critical"}}}}
 ```
 
-主控以 CONTROL_KEY 对独立 Worker POST /configure、/history、/incidents、/usage、/ticket、/settings。Agent 使用监控专用凭据 POST /sample，携带 host、递增 seq、at 和 samples。控制台从主控 POST /monitor-ticket 获取 60 秒一次性票据，以 /live?ticket=… 打开限定主机的 WebSocket，最长 15 分钟。Worker 独立判断告警，主控按事件编号补录并按 UTC 小时重算历史。
+主控以 CONTROL_KEY 对独立 Worker POST /configure、/history、/incidents、/usage、/ticket、/settings、/revoke-live。Agent 使用监控专用凭据 POST /sample，携带 host、递增 seq、at 和 samples。控制台从主控 POST /monitor-ticket 获取 60 秒一次性票据，以 /live?ticket=… 打开限定主机的 WebSocket，最长 15 分钟。Worker 独立判断告警，主控按事件编号补录并按 UTC 小时重算历史。
+
+## 状态、重试与权限
+
+- 文件步骤与普通任务共享主机在途上限，超额返回 429。所有读取片完成或空文件元数据确认后自动结束。原创建人可在授权修订变化后取消尚未进入提交的操作，待执行任务会转 cancelled 并清空正文。Agent 下一次有效轮询按活动传输集合回收暂存文件。上传提交时不可取消，重放先查原任务。
+- 仅登记的流水线在 approval 模式可生成 pending。审批后由另一个有 deploy 权限的用户提交 action=start。已获执行权限的发起人仍可沿用原自动推进流程。策略、制品、实例或目标修订变化使旧快照失效，执行前复核审批人。审批人不可自批，例外审批人可拒绝相应申请。
+- 已发送的发布失联后进入 unknown 并保留互斥。普通 abort、skip 和 retry 不可跳过核验。向原决策路径提交 `{"action":"inspect","task":123}`，以事件中的最近任务号为准。只读核验确认版本、绑定和健康后进入 paused，按情况 rollback、skip 或 abort。blocked 的 retry 只重试回滚。机器永久隔离时见运维手册的双人确认要求。
+- 节点停用、撤销或密钥轮换后旧身份无法调用受保护接口。WS 下一同步周期重查，机器无成员时返回合法空集合。受管节点只有后续成功发布、启用状态和内核运行确认同时满足才变为 ready。未就绪节点可报告启动状态，不得提交非空计量。
+- 以数据库时钟为准。上报相差 30 秒以内按接收时刻计费，早于 30 秒的迟到数据按原始时间归集，超前超过 30 秒拒绝。配额按左闭右开窗口计算。重置只读取锁定订阅的已提交水位。旧报告保留原时间，未提供 event 的增量保留每一笔并单列。
+- Quantumult X 默认下发纯文本。需要兼容已固定的 Xboard Base64 输出时使用 `?format=quantumultx&encoding=base64`。Clash 家族提供可选组。GET 下载允许第三方 Origin，但没有授予其它来源读取后台响应的权限。先核对订阅与节点状态，再比较包含流量元数据的 ETag。有效命中返回 304，私有缓存每次须重新验证。
+- 可在规则的 resources 数组选择 memory、gpu、load、disk、rx、tx、connections、processes。相应来源用 resource- 前缀，例为 resource-memory。CPU 默认主机序列为 host，服务为 svc- 开头，可用值为 0 或 1。可在 targets 为不同序列设置 max、failures、priority、channels、recipient、muteUntil、recovery。探测别名最多 27 个，不能占用系统来源。没有成功观测时延迟为 null。
+
+## 游标
+
+列表保持原有数组结构。下一页使用本页最后一条记录的实际值，空数组表示结束。主机、实例、节点、机器用 after=id，主机组与节点组用组名，角色及账号用 name，策略用 scope。发布、制品、升级、订阅、审计和报告用 before=id。事件和通知按 before=at 与 after=id 组合倒序，配额事件用 before=at、after=subscription、reset=reset_report，流量用 after=subscription 与 after_node=node。时间序列按 from 和 until 分段。监控内部历史使用 cursor 对象，内容为 at、host、source 三个排序字段，每页最多 1000 行。组权限先于分页检查。

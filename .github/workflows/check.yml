@@ -60,6 +60,7 @@ jobs:
           api_pid=$!
           for i in $(seq 1 10); do curl -fsS http://127.0.0.1:19818/ready && break || sleep 1; done
           python3 tests/isolated.py
+          python3 tests/schema.py
           python3 tests/query_count.py
           node tests/node_queries.mjs
           node tests/node_identity.mjs

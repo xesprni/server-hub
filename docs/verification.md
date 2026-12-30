@@ -1,101 +1,72 @@
-# 分层与 ORM 增量验收记录
+# Server Hub 复验记录
 
-私有 main 的无父提交为 `ccdc09ccec5e41cd2b5c58647a77dd8419e209ac`。本轮基线为 `083ed462839190d3a4ad47de642d028a72dd4408`。架构、调用链和 SQL 例外见[分层与持久化](layers.md)。以下是 2026-12-30 的本机隔离验证。没有访问生产、修改宿主机常驻服务、改动个人客户端或发送真实外部通知。这里的“通过”只适用于相应测试。未完成的开发、已实现待复测、外部前提分列。
+本轮从私有 main 的 `b5a9ba1a200f072ccbddab2a3a34b6bd7a8e8129` 增量开发。下表区分已完成的代码、隔离运行结果和需要外部条件的结论。所有账号、主机、流量和通知地址都是本地实验数据。实际连接 Cloudflare、正式通知、宿主常驻服务和生产部署不在本轮操作范围。
 
 ## 30 项追踪
 
-| 项 | 本机实现与已通过证据 | 仍缺的实现或限制 | 已实现待测或外部条件 | 本轮增量 |
-| --- | --- | --- | --- | --- |
-| 0.1 | Rust 工作区、Agent、Hub 镜像、Worker WASM、控制台分别构建。新 Compose 返回 ready 200 | 无已知本机构建阻塞 | 未做公网部署 | SeaORM 与 Drizzle 构建通过 |
-| 0.2 | 空库迁移、迁移与运行角色分离、备份恢复和重复上报。工作流覆盖共享依赖 | 运行角色仍有跨业务表读写权 | 只运行本地检查，GitHub Actions 未触发 | 未改九个迁移，旧数据重放和 26 表恢复通过 |
-| 0.3 | 30 台加三地各 10 个目标，SQLite 滚动容量和真实节点测试，见下文 | 容量告警为估算 | 真实 D1 与 DO 账单需专用云账号 | 批量查询与真实节点复测通过 |
-| 0.4 | 静态入口和 Vite 路由、浏览器登录、详情页刷新、旧路径拒绝 | 无已知本地路由缺口 | 未做 Cloudflare 在线发布和版本切换 | React 展示层已分离传输 |
-| 1.1 | 角色、操作权限、可选菜单白名单、组查询与调组、会话、审计。16 个并发重试只生成一个任务 | 每台主机一个主组，角色可有多个授权组 | 外部身份源和 MFA 不属于本次验收 | 权限求交、菜单、脱敏与拒绝审计通过 |
-| 1.2 | 一次注册、重复拒绝、撤销、重启沿用身份和能力上限 | 监控撤销受同步间隔影响 | 未重启真实物理机 | 仓储原子注册与撤销通过 |
-| 1.3 | 三种平台执行概况与发现，回执重领，过期与协议检查，变更组后排队任务拒绝 | 多次断电丢失整个本地状态目录仍需人工调查 | 真实长时间断网未测 | 错误回执整批回滚后可重领 |
-| 1.4 | 两台测试进程、两版可执行文件。首台失败恢复，不更新后续主机。再逐台升级并核对双连接、身份、授权和接管 | 需预置本地批准的版本及摘要。超时批次标记停滞，不自动续跑 | 未通过宿主机常驻服务演练 | 批次实体、双连接与失败恢复通过 |
-| 2.1 | 双查看者共享采样，最后断开后降频。CPU、内存、磁盘、I/O、网速、进程、连接数和 GPU 可用性 | GPU 仅已接入可读 NVIDIA 数据。实时提频需等下一次上报 | 缺实体 GPU 和持续看板负载 | DO 按批读写，双查看者通过 |
-| 2.2 | 实机 Agent 回环 HTTP、502、HTTPS、TCP、ICMP、短期证书与阈值。采集线路尝试次数、丢包、服务状态和按运行时可得的资源值 | 不自动探测公网运营商地址。服务指标需本机显式启用，缺传感器时部分字段不可得 | 运营商三网和多地域实体线路、Podman 与原生管理器实机资源值待测 | 协议与授权拆分后七个探测场景通过 |
-| 2.3 | 独立事件、静默、区域升级、恢复、离线、按渠道持久重试、站内通知和收件人别名。见 notices.py | 接收地址由本机运维配置，未开放任意地址录入。超时后对端已收仍需接收端幂等 | 真实 Telegram、SMTP、外部 HTTPS Webhook 均未发送 | 逐渠道投递和 SMTP 租约复测通过 |
-| 2.4 | 可改窗口与保留期、分页归档、加权重算、月流量与覆盖率。744 小时及 1080 小时测试通过 | 近期单次下钻有 32 天及 50000 行上限。缺测按窗口覆盖，不推测未上报字节 | 没有 24 小时云端实测；6 小时为注入历史样本 | 1080 行跨页归档、90 条小时记录和迟到重算通过 |
-| 3.1 | 双平台临时文件。128 KiB 分片、并发重传、乱序、续传、版本冲突、篡改、链接、取消、撤权、二进制浏览器往返 | 目录浏览为白名单相对路径清单。最多 32 MiB，在线编辑 256 KiB。下载通过浏览器流逐片拉取后合并 Blob，未提供单请求长连接下载 | 真实用户文件与日志未读取 | 分片任务事务与客户端往返通过 |
-| 3.2 | 按运行时发现、Compose 标签、Podman 单元关联、驱动状态和本地配置指纹。稳定标识单元测试通过 | 无法可靠关联缺标签的任意共享资源，部分引擎错误只显示通用原因 | Mac VM 启动顺序、Podman、Quadlet、systemd 与 launchd 真实发现待测 | 清单回执 30 项只用 6 条语句 |
-| 3.3 | 只读默认、指纹预览、接管修订、按服务授权、解除不停止。Compose 只更新选定服务 | 未登记的共享文件需操作人员纳入 bindingFiles | 真实共享生产实例未接管 | 接管修订复核与越权拒绝通过 |
-| 4.1 | 制品摘要、系统和架构、配置修订、策略快照、驱动二次预检。错误架构和源码 Compose 拒绝 | 只允许可信固定地址或本地制品，通用 GitHub Release 重定向和私有仓库鉴权需预先准备 | 真实外部制品下载未测 | 30 台预览 7 条语句，预检失败回滚 |
-| 4.2 | Mac 和 Linux ARM64 真实临时程序、HTTP 503、程序与配置恢复，新装失败仅撤销本次资源。独立 Docker、Compose 真实切换验证 | 驱动要求专属服务目录、预审参数和原生单元。没有自动生成任意生产单元 | 未在宿主机注册原生服务，未在 Podman 下实测 | 原生回执与容器独立驱动复测通过 |
-| 4.3 | 逐目标串行、四策略和暂停处理。切换后终止 Agent，再按原任务核对实际版本与健康，没有重复启动 | 无法核实的状态停在 unknown，需人工对照现场，不会推测失败并重做 | 跨地域多机网络故障待测 | 唯一锁冲突无半条发布 |
-| 4.4 | 禁止自批、恢复方案门禁、常规和例外分别审批、拒绝零变更、策略漂移失效 | 数据迁移兼容性依赖负责人和本地驱动结论，程序回滚不覆盖数据库或卷 | 真实数据库破坏性变更不执行 | 审批状态领域测试通过 |
-| 4.5 | 流水线按服务与环境限定，登记、自动、手动和审批、查询结果、同事件重放通过 | 结果采用调用端查询，未提供外部主动回调 | 未接入线上 CI | 相同事件重放与范围限制通过 |
-| 5.1 | 手动或受管、机器身份、分组、路由和状态。节点角色无权部署或读取未授权主机组关联 | 节点协议为 Shadowsocks AES-128-GCM，路由使用 JSON。其他协议未适配 | 真实公网管理未验证 | 30 节点 WS 首次快照含握手 4 条语句 |
-| 5.2 | 无业务账号创建、组去重、到期和暂停、换链与独立节点凭据轮换，节点应用回报与待同步状态 | 离线期间有授权租期，不能保证瞬时生效。节点声明不能替代实际客户端探测 | 实测为自有客户端和自有数据 | 普通查询不返回凭据和未授权流量 |
-| 5.3 | 双节点聚合、相同增量、乱序、迟到、手动边界、重放冲突、配额告警去重、实流量 | 无稳定事件号的报告只能标记待核对。节点彻底丢失本地计数或全程丢失响应后的重新合并有计量风险 | 长周期自动跨月实流量未测 | 混合越权上报连同 ACK 回滚 |
-| 6.1 | 固定 v1.13 源码和专用构建适配，单节点、机器模式、REST、WS 和真实请求授权至撤权，断线租期与恢复测试通过 | 未改造原版二进制不能直连本项目路径。未实现全套上游设备统计 | 生产节点不参与验证 | 机器模式撤权与恢复通过 |
-| 6.2 | 11 种输出逐项断言、两个内核加载、UA 选择、更新、失效以及凭据分离 | 仅通用 Shadowsocks 子集，不包含全部上游高级模板和所有客户端版本协商 | 未在 11 个图形客户端逐一验收 | 输出器独立，11 种格式回归通过 |
-| 6.3 | 已用独立 mihomo 和 sing-box 检查，Linux sing-box 完成实际代理请求 | 不操作既有桌面用户配置 | Clash Verge Rev 与 sing-box for Apple 的图形导入、手动和自动刷新均待隔离用户环境 | 仅复测内核和隔离转发 |
-| 6.4 | 专用节点预览与发布入口、审批复用、影响范围、健康与通信双门禁。受管程序故障后旧版恢复 | 需要预先批准的驱动、资产、节点身份。尚未把上游真实节点自动安装与回滚合并成一次完整实机演练 | native.py 用真实本地程序和测试通信，xboard.py 单独验证真实节点，不混同两项 | 节点发布门禁和旧版本恢复通过 |
-| 7.1 | Linux ARM64、模拟 x86_64、macOS ARM64 各运行 Agent；前两类原生程序测试见下文 | 发行版特有运行时需相应驱动 | 没有 Intel Mac、独立 Linux 物理机及所有发行版 | Linux ARM64 与 Mac 临时程序实测，x86_64 为模拟 |
-| 7.2 | 隔离库备份、恢复、重复上报、30 台容量、独立通知、节点与 Agent 断线、发布恢复 | 失去 D1 和自托管两端保留范围外的数据无法补齐 | 605 秒停机属于基线已有证据，本轮独立测试没有冒充云端演练 | 基线数据保留，隔离还原后重放通过 |
-| 7.3 | 配置、安装、守护、备份、接口、节点构建和测试脚本已随源码交付 | 不在 Git 中存放可执行安装包、凭据或生产环境绑定 | 无生产发布，真实回退需独立预览环境 | 新增分层图解、SQL 清单和计数复现方法 |
+| 项 | 实现和本机证据 | 限制或另需验证 |
+| --- | --- | --- |
+| 0.1 | Rust 工作区、浏览器生产构建、workers-rs WASM、Compose 随独立卷启动并健康。详见下方构建命令 | 未做公网部署 |
+| 0.2 | 旧库追加 0010 至 0012，新卷空库迁移。permissions.py 断言 hub_app 低权限，schema.py 对比 27 张表 187 列，restore.sh 逐表对比、恢复后重放 | 旧库异常 NULL 或多重在途发布须先核实，不推断历史。CI 文件已改，云端未触发 |
+| 0.3 | capacity.py 计算 30 台及 3 地各 10 目标的本地 SQLite 占用。monitor.mjs 经本地 Wrangler 实发。估算包含两个索引、服务来源及可选预留 | 预计滚动写量超示例预算。实际云端费用、限额与并存应用要单测 |
+| 0.4 | React 视图、hooks、类型和传输拆分。browser.mjs、edge.mjs、paths.py 覆盖登录、深链刷新、脚本、异常、安全头和路径 | 本机浏览器和 Wrangler，不代表 Cloudflare 线上配置 |
+| 1.1 | commands.py、permissions.py、monitor_faults.mjs、browser-roles.mjs 覆盖菜单、跨组拒绝、会话退出、禁用、角色变更、16 并发重放、审计和回滚 | 授权撤回依赖 Worker 可达，离线时按票据寿命限制 |
+| 1.2 | monitor_revocation.py 实测原票失效、新组重注册。rollout.py 重启复用独立身份，权限取本地上限与中心交集 | 仅进程级重启 |
+| 1.3 | linux.py 两架构和 agent_flow.py 验证注册、概况、发现、诊断。upgrade_edges.py 到期，任务单测拒绝乱序重放 | 状态盘整体损坏须人工核对 |
+| 1.4 | rollout.py 两台候选升级，首台故障恢复不动第二台。trial.py 用 60 秒轮询配置验证单、双连接。upgrade.sh 强退忽略 TERM 的候选。upgrade_edges.py 测 stalled、互斥、撤权和迟到确认 | 无可信回执时保留阻断。未安装常驻守护程序 |
+| 2.1 | probes.mjs 断言系统 CPU、内存、网速、磁盘；双观察者切换 60/2/60 秒。资源趋势按需启用，离线闹钟检查会话 | GPU 无可读传感器时缺测。当前 GPU 适配为 NVIDIA，其他设备尚未适配 |
+| 2.2 | probes.mjs 实发 HTTP、HTTPS、TCP、ICMP、证书有效期，检查线路、尝试次数、失败空值和服务状态改变。container_flow.py 使用真实引擎 | 线路名为实验标签。TLS 为工具握手耗时，非纯网络 RTT。运营商和现场硬件需实测 |
+| 2.3 | monitor.mjs 验证三地失联、正常、失败、升级、恢复与单点中断。notices.py 验证别名、SMTP 与 Webhook 独立重试、Telegram 一次、静默。monitor_faults.mjs 验证写失败和重放 | 只用回环接收器。网络确认丢失仍需接收端去重 |
+| 2.4 | archive_batch.py、archive_volume.py、history.py、worker_retention.mjs 验证窗口、时间游标、迟到重算、按日清理、月流量和覆盖。六小时以合成时间窗口回填 | 未等待六小时真实离线，未跨真实 UTC 整点观察配置切换。超保留期未归档数据无法补回 |
+| 3.1 | files.py、permissions.py、browser-files.mjs 验证路径、硬链接、目录、鉴权、分片、校验、冲突、断点恢复、浏览器取消和回读 | 已提交写入不可取消，回收依赖下一次有效轮询或过期 |
+| 3.2 | discovery.rs 按引擎发现，失败服务和容器关联有单测。container_flow.py 实测 Docker 与 Compose，permissions.py 区分失联与消失 | 未实测 Podman、Quadlet 及系统级原生管理器。大清单显式标识部分结果 |
+| 3.3 | agent_flow.py 验证真实绑定文件变化退管，permissions.py 验证解除接管和重新发现。执行前重验本地策略与修订 | 目录和运行时权限由本地管理员配置 |
+| 4.1 | 摘要、架构、配置和平台预检，拒绝源码构建。artifacts.rs 单测回环下载 8 MiB 分 8 块、每块间隔 1.35 秒 | 未下载真实私有 Release 资产，重定向或私有鉴权源需预置 |
+| 4.2 | native.py、linux-native.py 实际临时二进制故障恢复。containers.py 驱动切换与精确回滚。container_flow.py 贯通 Hub、Agent、Docker 和 Compose 安装、更新、日志、再发现 | 临时原生管理器为受控替身。未操作宿主 launchd 或 systemd |
+| 4.3 | release.py、recovery.py 四种策略、失败后逆序恢复、blocked、重试、跳过、超时、撤销、核验与双人隔离确认。native.py 中途终止后没有重复切换 | 无证据时锁必须保留。隔离证据的真实性由操作人负责 |
+| 4.4 | permissions.py 验证禁止自批、新版废止旧审批、策略变化、审批人撤权。release.py 验证例外拒绝及仅本次有效 | 恢复计划中数据兼容性仍需责任人审核 |
+| 4.5 | roles_flow.py 和 permissions.py 覆盖限定范围登记、同事件重放及冲突、自动、手动、审批、角色分离 | 未连接外部流水线 |
+| 5.1 | node_identity.mjs 验证节点和机器轮换、撤销、跨组及他人机器拒绝、空成员和 WS 失效。browser-roles.mjs 核对首次展示编号与密钥 | 升级前无归属机器仅管理员可管理 |
+| 5.2 | subscribe_flow.py、clients.py、period.py 验证直接与组授权、换链、换节点身份、授权待同步至确认、定时到期 | 客户端已缓存的配置不能远程删除 |
+| 5.3 | accounting.py、meter_boundary.py、period.py 验证双节点并发、稳定事件、迟到、无键、重置与跨期、快慢 20 秒、配额事件、按时间检索 | 无稳定事件号时保留报告供核对。超过偏差窗口的历史数据按原时间入账 |
+| 6.1 | xboard.py 用固定客户端构建、Linux sing-box 及隔离 HTTP，REST 和 WS 下均实测单节点、机器、撤权、空授权、租期与重连。node_identity.mjs 单测成员清空 | 上游原版硬编码版本 URL，需使用适配构建 |
+| 6.2 | 11 种格式有结构断言，meter_boundary.py 运行 mihomo 和 sing-box 内核校验，另测 IPv6、ETag、UA、分组及用量头 | 未宣称所有客户端实际导入通过 |
+| 6.3 | 实际转发和独立内核检查见下文 | 需要隔离图形账号、指定版本客户端、可达测试服务与手动及自动刷新 |
+| 6.4 | native.py 覆盖节点发布、健康、通信、订阅门禁和失败恢复。真实 Xboard 节点转发另测 | 两条链路尚未以同一真实 Xboard 二进制跑完自动安装和回滚 |
+| 7.1 | macOS ARM64 与 Linux ARM64、x86_64 均实际运行 Agent。ARM64 Linux 复测原生、分片 | Linux x86_64 使用仿真。Intel Mac、真实重启、跨发行版和原生管理器需专机 |
+| 7.2 | 单库恢复 27 张业务表计数与摘要相符，低权限应用重放计量仍为 30 字节。独立主控实际停机 605.03 秒，全程 29 次样本，回环 Webhook 两条，恢复并重复同步后站内仍为两个原始事件 ID | 24 小时云端稳定性与真实费用未验证 |
+| 7.3 | README、api.md、layers.md、operations.md、node.md、测试脚本和受限 CI 流程已同步 | 发布前核对本地身份、凭据来源、备份和可用额度 |
 
-## 可复核的环境和命令
+## 复现与安全前提
 
-- macOS 27.3 ARM64，Rust 1.100.0，Go 1.27.5，Node.js 26.15.1，Docker Desktop 29.10.1，PostgreSQL 18.7，Wrangler 4.177.0 本地运行时。
-- `cargo fmt --all --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、`cargo build --workspace --locked`、`cargo test --workspace --locked` 均通过。17 个 Rust 测试覆盖权限、订阅、审批、输入、输出、任务、文件、故障标记、历史、告警与分桶。另有 tests/layers.py 静态依赖检查及 tests/persistence.py 真实隔离库回滚和字段检查。另执行 `cargo build -p monitor-worker --locked --release --target wasm32-unknown-unknown`、隔离副本 `npm ci --ignore-scripts --no-audit --no-fund && npm run build` 和 `ruff check tests deploy/build-node.py`。Vite 依赖中的 use client 指令有两条非阻塞构建提示。
-- `docker build -f deploy/Dockerfile -t server-hub-lab:review .`，按 README 的 Compose 步骤，将 HUB_IMAGE 设为测试标签，执行 config --quiet、up -d --no-build。空数据卷完成九个迁移，迁移和授权容器正常结束，GET /ready 返回 200。另对原有隔离库逐版迁移测试。
-- 回环 Hub 默认 127.0.0.1:19818，TEST_HUB 可设为其他回环地址。仅使用专用测试 BOOTSTRAP_KEY。依次执行 `python3 tests/e2e.py`、`python3 tests/release.py`、`python3 tests/commands.py`、`python3 tests/accounting.py`、`python3 tests/clients.py`、`python3 tests/files.py`、`python3 tests/native.py`。最后两项使用私有目录，前者传送 700011 字节分为六片，四个同片请求仅产生一个任务，后者使用 cc 编译三个回环服务程序，不调用系统服务管理器。
-- `python3 tests/containers.py` 需要本地 Docker Desktop、Python slim bookworm ARM64 镜像，阻止联网构建，用两份不同摘要的本地镜像、只读根与无网络容器验证 Docker 和 Compose，恢复原容器 ID，未启动 Compose 中的数据库依赖。测试只删除驱动本次新建且必须回退的失败实例。
-- `cargo zigbuild --locked -p agent --target aarch64-unknown-linux-gnu.2.28 --target x86_64-unknown-linux-gnu.2.28`（cargo-zigbuild 0.25.1、Zig 0.14.1），`python3 tests/linux.py` 通过两种 Linux 架构的注册、概况与发现。使用含 cc、Python 3、Bash 的本地 ARM64 编译镜像设置 LAB_COMPILER，执行 `python3 tests/linux-native.py`。它在 --network none 的 Linux 容器内复用原生及文件测试，控制面经字节管道与本地 Hub 通信。macOS 直接执行同套测试。
-- `sh tests/upgrade.sh` 为守护失败单测。另使用本轮开发中两个不同版本的真实本机编译物，`python3 tests/rollout.py "$OLD_AGENT"` 模拟坏候选和 0.1.0 到 0.2.0 的升级。旧构建已包含本次试运行握手，不等同于首版 Git 二进制。可在隔离源码副本把 agent 版本改成较小值、编译保存，正式副本构建新版本。需要本地 MONITOR_URL 和已同步的 Worker。旧版首次接入新升级协议应先用安装包更新一次。
-- `node tests/browser.mjs` 和 `node tests/browser-files.mjs` 需要回环 Vite、独立 Chrome 进程，PLAYWRIGHT 指向隔离安装的模块目录。覆盖登录、详情刷新、390 像素视口、受限菜单和 420123 字节文件逐字节下载核对。
-- `node tests/probes.mjs` 使用 OPENSSL 指向 OpenSSL 3，生成两天有效的临时本地证书，明确测试 CA，正常阈值通过，七天临期告警，HTTP 502 被计为失败，ICMP 两次回环无丢包。撤掉探测能力后仅有主机指标。
-- `node tests/monitor.mjs`、`python3 tests/notices.py` 顺序执行。MONITOR_URL 指向回环 Wrangler；测试 WEBHOOK 为 http://127.0.0.1:19819/alert，TEST_TELEGRAM_ORIGIN 为 http://127.0.0.1:19819，SMTP_TEST_PORT 为 19830，SMTP_FROM、SMTP_TO 使用 lab.invalid 地址，SYNC_SECONDS=4。每个测试事件模拟 SMTP 451 后 250、Webhook 503 后 200，已成功的 Telegram API 模拟接收一次。两条静默、两条送达，站内四条去重。测得双浏览者共享采样、真实定时器离线恢复和撤销后的 401。
-- `LAB_DB=hub-lab-专用测试容器名 python3 tests/history.py` 使用本机临时库生成 2026 年 10 月 744 个整点、共 74400 字节，45 天 1080 小时，缺测 1 小时另有 1 个半覆盖小时，覆盖率 99.8611%，实际观测成功率 80%。这是人工注入数据的查询验证。相同 LAB_DB 执行 `sh tests/restore.sh` 后，分层版本隔离恢复库的 26 张表行数和内容摘要一致，包括 129 台测试主机、252 项任务、29 次发布、17 份订阅、26 个传输、70 个分片步骤、2 个升级批次、2338 条小时记录及会话与审计。重放同一报告返回 duplicate=true，该订阅历史总量保持 10050 字节。
+1. 使用同一 Docker 本地 Unix socket、独立的 PostgreSQL 18 测试容器，名称以 hub-lab-layer- 开头，只绑定 127.0.0.1 的独立端口。在专用库启用 pg_stat_statements。先用 owner 执行 migrate 并应用 deploy/runtime.sql。只给服务传 hub_app 的 DATABASE_URL，移除 owner 和引导密钥。测试客户端单独持有实验 BOOTSTRAP_KEY。LAB_DB 填专用容器名，LAB_CONTEXT 默认 desktop-linux。数据库观测、迁移和实验造数才使用 owner。tests/isolated.py 核对本地 Docker 端口和受限角色 URL。
+2. 先按 README 构建。执行 `cargo fmt --all --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、`cargo test --locked --workspace` 和 `cargo build --locked --workspace`。共 25 项 Rust 单测通过。另执行 `cargo build -p monitor-worker --release --target wasm32-unknown-unknown --locked`、控制台 `npm ci && npm run build`、监控端 `npm ci --ignore-scripts`、`worker-build --release --no-opt` 与 Wrangler 本地 dry-run。Vite 对 Radix 客户端指令有非阻塞打包提醒。Compose 使用独立项目名、独立端口、随机实验凭据，运行 build、up --wait 和端到端测试后仅 stop，保留卷。
+3. 启动 TEST_HUB 对应服务，默认本机 19818。CI 的常规序列及启动顺序见 .github/workflows/check.yml。用 `python3 tests/脚本名.py` 或 `node tests/脚本名.mjs` 执行上表每项。数据库查询数测试须独占，禁用 MONITOR_URL。recovery.py 使用 RELEASE_SECONDS=4。upgrade_edges.py 单独使用 TASK_SECONDS=2、UPGRADE_TIMEOUT=1、SYNC_SECONDS=1。其他发布测试恢复默认超时。restore.sh 在无并发写入时执行，脚本启动独立受限进程验证原库和恢复库。
+4. 本地 Worker 专用入口为 `sh tests/worker-lab.sh .local/worker-test`，需要全新目录、已构建的 WASM、PATH 中的 Wrangler 和新生成的 64 位十六进制 CONTROL_KEY。固定回环 18787，通知仅往本机 19819。LAB_D1 设为该目录的 store 绝对路径，LAB_WRANGLER 设为本机可执行文件。受限测试主控开启 MONITOR_URL、CONFIG_SECONDS=1、SYNC_SECONDS=3、RECHECK_SECONDS=5。worker_retention.mjs 另需全新测试目录和 LAB_EDGE_DIR，先单独执行。outage.py 另以 LAB_WORKER_PORT=18793、独立存储和独立测试密钥启动 Worker，实际停止其自建主控 605 秒。slow_worker.py、outage.py 和 performance.py 只在独立容器里使用 LAB_OWNER_URL 创建隔离库，应用连接仍为 hub_app。
+5. 测试 SMTP 仅编译 `cargo build -p hub-api --features lab` 后可用。测试进程设置 SMTP_TEST_PORT=19830、MAIL_SECONDS=1、SMTP_FROM、SMTP_TO 为 .invalid 地址及 `SMTP_ROUTES='{"oncall":"ops@lab.invalid"}'`，禁止设置真实邮件主机或密码。monitor.mjs、notices.py、outage.py 同用 19819，依次运行。浏览器脚本通过 PLAYWRIGHT 选择专用安装，CONSOLE_ORIGIN 指向本地 Vite。系统探测脚本使用本地 OpenSSL。Linux 测试须预置两种架构的 Agent、编译镜像 LAB_COMPILER，禁止外网。rollout.py 参数为单独准备的旧版受信 Agent。
+6. 外部客户端核对使用 `MIHOMO` 和 `SINGBOX` 指向隔离调用的内核。固定上游构建与内部网络详见 [node.md](node.md)。真实 Cloudflare 验证需要专用低额度账号、预览域名和告警限额；运行 30 台至少 24 小时后核对 D1、Worker、DO 指标。真实通知须另获准使用沙箱收件人，验证 TLS、送达、限流及重复。桌面导入须用独立配置目录，核对刷新、换链、禁用与离线恢复。跨平台常驻升级需可回滚虚机和明确安装许可。
 
-## 无版本路径检查
+## 路由和边缘行为
 
-`TEST_CONSOLES=http://127.0.0.1:5173,http://127.0.0.1:18788 python3 tests/paths.py` 同时带上本地 MONITOR_URL。脚本检查 Hub、节点、Agent、控制台、边缘入口、Worker、部署文件和文档，按注册方法发请求，禁用自动跟随重定向。83 个 Hub 方法路径组合、71 种形状，261 个负例全部为 404；Worker 八条路径共 24 个负例；Vite 与本地静态入口各六个正例、18 个负例。
+运行 `TEST_CONSOLES=http://127.0.0.1:5173,http://127.0.0.1:18788 MONITOR_URL=http://127.0.0.1:18787 python3 tests/paths.py` 与 `node tests/edge.mjs`。枚举 Hub 89 个方法和路径组合、76 个路径形状，296 次负例均为 404。Worker 9 个外部路径共 27 个负例，Vite 与 Wrangler 控制台各 6 个正例和 18 个负例。测试不跟随重定向。扫描覆盖后端、迁移、客户端、Agent、Worker、部署脚本、Dockerfile、代理、示例、文档和工作流。
 
-| 请求 | 结果 |
+| 请求 | 实测 |
 | --- | --- |
-| GET /me、/hosts、/releases、/subscriptions、/nodes、/traffic、/notifications、/upgrades、/quota-events、/roles | 合法凭据 200，无凭据 401 |
-| POST /agent/register、/transfers、/upgrades，PUT /transfers/{transfer}/parts/{part} | 授权测试为 200。已用注册凭据为 401，错误分片摘要 400，重传异内容 409，超过并发上限 429 |
-| GET /v1/me、GET /v2/hosts、POST /api/v1/transfers、GET /api/v2/server/config、POST /api/v2/server/report | 404 |
-| Worker POST /sample、POST /v1/sample、POST /api/v2/history | 正常样本 200，后两项 404 |
-| 控制台 GET /releases/1、/subscriptions/1、/v1/hosts、/api/v1/me | 前两项 200，后两项 404 |
+| GET /me、/hosts、/subscriptions，POST /api/server/report，GET /api/server/user | 合法身份 200，无有效管理身份 401 |
+| GET /api/v1/server/UniProxy/user、/api/v1/server/config、/api/v1/server/ws、/api/v1/client/subscribe、/api/v2/client/subscribe | 旧路径负例 404 |
+| POST /api/v1/server/UniProxy/push、/api/v1/server/report、/v2/agent/poll | 负例 404，无版本别名或重定向 |
+| POST /sample，POST /v1/sample | 合法样本 200，负例 404；无 Bearer 401，声明或流式超过 64 KiB 为 413 |
+| GET /、/index.html、/hosts、/releases/4、/subscriptions/12 | 200 text/html，no-store |
+| GET 哈希 JS、CSS | 200 text/javascript、text/css，immutable |
+| 缺失 JS、CSS、任意未知路径、/v1/hosts、/api/v1/client/subscribe | 404 text/plain，no-store |
+| POST /hosts 到静态站、错误来源配置下 GET /hosts | 405 和 503 text/plain，no-store |
 
-[外部节点适配和实验步骤](node.md)中原版上游定义由其自己的客户端保留。本项目不提供带版本的接入端、反向代理或跳转。专用节点构建在客户端面板适配层生成无版本请求，测试隧道只传 TCP 字节。
+[Cloudflare 静态资源头规范](https://developers.cloudflare.com/workers/static-assets/headers/)支持 _headers。原始生产构建的静态响应已有 CSP、nosniff 和 Referrer-Policy，缺失脚本的浏览器导航请求错误地回退到 HTML，脚本错误响应也缺安全头。现在页面、静态资源和错误响应均带精确连接白名单、frame-ancestors 限制、DENY、nosniff 和 no-referrer。额外以无效 HUB_ORIGIN 进行 503 检查。外部产品自带 URL 只在其自身调用和构建输入中保留。
 
-## 客户端与计量
+## 计量、归档和性能
 
-上游对照为 [Xboard 固定提交的格式入口](https://github.com/cedar2025/Xboard/tree/d826a3b32f73bde24acce2a3ab033c6538ce121d/app/Protocols)、ClientController 与 ServerRoute，节点基准为 [Xboard-Node v1.13 的面板客户端](https://github.com/cedar2025/Xboard-Node/tree/0a29338e1f102a462363ce3527417029f89bab28/internal/panel)。只保留功能映射和自有生成样本。e2e.py 以两个本地节点逐项断言，clients.py 检查识别、刷新、旧链接拒绝及节点认证独立轮换。
-
-| 格式 | 实际验证层级 |
-| --- | --- |
-| Clash | 两条代理，mihomo 配置检查通过 |
-| ClashMeta | 两条代理，mihomo 配置检查通过 |
-| General | Base64 解码为两条 SS URI |
-| Loon | 两条 Shadowsocks 配置行 |
-| QuantumultX | Base64 解码后两条协议行 |
-| Shadowrocket | 解码为两条 SS URI |
-| Shadowsocks | SIP008 servers 两条及流量字段 |
-| SingBox | 两条出站，内核检查及真实受限网络转发 |
-| Stash | 两条代理的结构断言 |
-| Surfboard | Proxy 段和两条加密参数行 |
-| Surge | Proxy 段和两条加密参数行 |
-
-内核检查使用 `mihomo -d "$LAB" -t -f "$LAB/ClashMeta"`、相同命令检查 Clash，以及 `sing-box check -c "$LAB/SingBox"`。mihomo Meta 1.19.35 来自本机 Clash Verge 2.6.0 附带的内核；sing-box 1.14.12 使用 macOS 校验与 Linux ARM64 实际客户端。没有打开或改写个人桌面配置。REST 与 WS 两轮真实测试均通过，本轮 REST 记录机器模式 4665 字节，单节点 1555 字节。WS 记录机器模式 2177 字节，单节点 1555 字节。按测试时段内实际收到的上报计量，轮询时点不同，不把上述值当作每轮定值。逐项执行可转发、最后用户移除后不可转发、重放空授权、重新授权；机器模式还实际断开控制面，租期超时后拒绝，重连空状态仍拒绝，重新授权恢复，移出组再次拒绝。测试目标固定在无外网 Docker 内部网络，不改变上游私网访问拒绝规则。
-
-## 性能与故障记录
-
-- 最新 Compose release 镜像与新隔离数据库，12 个 Python 线程通过本地 HTTP 每请求建立连接，两节点上报同一订阅 200 个独立事件、各重复一次。每笔上行 10、下行 40 字节。400 次共 0.235 秒，1701.4 次/秒，P50 6.06 毫秒，P95 13.94 毫秒，核对 10000 字节。上轮 release 单次为 1642.0 次/秒、P95 13.03 毫秒。更可比的同机 debug 交替测试五轮中位数从 1144.1 到 1127.3 次/秒，P50 从 7.36 到 6.74 毫秒、P95 从 17.27 到 18.15 毫秒。减少查询次数与整体吞吐变化分别报告。
-- 本地 Wrangler 的 30 个并发请求，每台一个主机样本，其中三台另各带十个探测目标，共 88 毫秒。采样间隔返回 60、2、60 秒。测试含重复序号 409、错误凭据 401、单地到多地及两次恢复。未使用云服务。
-- `python3 tests/capacity.py` 在内存 SQLite 按 D1 模式加速写入 30 天等量的 518400 行耗时 1.588 秒，表 88698880 字节、唯一索引 15478784 字节。滚动新增与删除合计 34560 行耗时 0.071 秒，计入一个索引约 69120 次写操作。未计全量服务、告警、其他应用和网络费用。
-- 首版曾停止原生主控 605 秒并收到独立本地告警，向 D1 注入 72 个五分钟窗口后补成六条小时汇总，重复同步仍为 720 字节。本轮另测原始事件去重及真实断连。两次实验都没有证明公网 SLA。
-- 初测遇到机器空授权丢失、长断连后刷新不及时、Docker 架构检查在系统 Bash 下未中断、早期回环目标被节点内建防护拒绝。分别修正客户端空集合与租期、连接中断及过期刷新、显式退出检查，改用专有内部网络测试服务并保留原防护。上述场景已复测。
-
-## 外部验证闸口
-
-1. 专用 Cloudflare 预览账号、独立 D1 和 DO、配额与费用批准后，在无生产流量的环境发布候选版本，重复导航、独立回退和 30 主机、三地各十目标连续 24 小时测试，记录脚本请求、DO 时长和连接、D1 读写、存储与清理。没有该数据不能判断免费额度是否足够。
-2. 使用全新 macOS 测试用户或专用 Apple 设备和获准的两个客户端，在无真实系统代理的隔离环境导入同一条合成订阅，改节点、手动刷新、等待自动周期、换链和停用，记录版本与时刻。缺这一步不能把内核通过等同图形导入成功。
-3. 在一次性 Linux 和 macOS 虚机分别授权独立 systemd、launchd、Podman、Quadlet、Compose 测试实例，按驱动手册复测重启、运行用户、引擎晚启动、异常退出和恢复，再做一次包含真实节点程序的完整受控发布与回滚。当前证据不覆盖这些服务管理器和硬件差异。
-4. 外部通知需独立测试租户、明确收件人和发送授权。先逐渠道发单条可识别测试事件，再模拟限流、短暂失败和恢复，按事件号核对，避免真实告警风暴。本次仅使用本机接收器。
+- `python3 tests/performance.py <基线原生调试版> <本轮原生调试版>`。同机 PostgreSQL 18 同容器两个新库，每版一轮预热加五轮交替，每轮两节点、12 并发、200 个稳定事件各传两次，校验总流量 10000 字节。首次串行化改动从 1161.7 降至 673.7 请求/秒。合并锁定与去重后，复测基线 1154.8 与当前 1084.7 请求/秒，耗时中位数 0.346 与 0.369 秒，P50 为 6.81 与 13.43 毫秒，P95 为 17.36 与 17.87 毫秒。保留一致性代价，仍有优化空间。
+- `python3 tests/slow_worker.py` 显式保持 16 个外呼等待，DB_POOL=2，空闲事务为 0，身份查询加策略修改 11.61 毫秒，16 项均重新鉴权返回 403。低限流实验 50 次无效凭据中 401 有 8 次、429 有 42 次，匿名审计写入 0。查询数见 [layers.md](layers.md)。最终 Compose 发布镜像同一 400 请求样本耗时 0.229 秒，1747.7 请求/秒，P50 5.5 毫秒，P95 15.8 毫秒。不能与调试版直接比较。
+- 本地 D1 的 1080 行生成 90 个小时汇总，迟到修正使字节 10800 变为 10810。另有 54090 个窗口跨六小时，末小时 54000 个，约 3.47 秒生成 990 条汇总共 216360 字节。合成 31 天为 74400 字节，45 天 1080 小时中缺 1 小时，覆盖率 0.998611、成功率 0.8。独立实际闹钟删除过期指标、事件和投递记录，拒绝旧设置修订。
+- 30 台并发加 3 地各 10 目标，本地 Wrangler 两轮耗时 91 和 74 毫秒。30 天内存 SQLite 实验生成 518400 行约 1.74 秒，表与两个索引合计 120123392 字节。按 60 条序列、每日 288 个窗口、每次写与删各算一行加两个索引，预测滚动 103680 行写入/天，已超过示例 100000 预算。调整窗口或减少额外序列后再实测，服务、事件、其他应用另计。参考 [D1 指标](https://developers.cloudflare.com/d1/observability/metrics-analytics/) 与 [平台限额](https://developers.cloudflare.com/d1/platform/limits/)。
+- 11 种输出为 Clash、ClashMeta、General、Loon、QuantumultX、Shadowrocket、Shadowsocks、SingBox、Stash、Surfboard、Surge。mihomo 1.19.35 检查 Clash、ClashMeta 和 Stash 配置，sing-box 1.14.12 检查 SingBox。以 [Xboard 固定源码](https://github.com/cedar2025/Xboard/blob/d826a3b32f73bde24acce2a3ab033c6538ce121d/app/Protocols/QuantumultX.php) 对照 Base64，另提供纯文本。REST 和 WS 测试各观察到机器模式 4665 字节、单节点 1555 字节，均经过实际代理转发。没有将格式断言当作图形客户端实测。

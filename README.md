@@ -30,6 +30,7 @@ npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 
 ```sh
 rustup target add wasm32-unknown-unknown
+cargo install worker-build --version 0.10.0 --locked
 cd monitor-worker
 npm ci --ignore-scripts
 umask 077
@@ -53,6 +54,10 @@ target/debug/hub-api
 
 只在个人隔离环境使用以上示例。多用户机器请用受限配置文件和 libpq 的 PGSERVICE，避免把连接串放进命令参数。生产前端和 API 入口需要 HTTPS，并在代理、错误追踪及监控平台关闭查询串、订阅路径、请求头与正文日志。
 
+构建控制台时设置 VITE_HUB 和 VITE_MONITOR。静态 Worker 的 HUB_ORIGIN 和 MONITOR_ORIGIN 须分别与其完全相同，不带路径或末尾斜杠。仓库里的 .invalid 是占位符。生产只配置 HTTPS。监控 Worker 的 CONSOLE_ORIGIN 与主控一致。生成的 monitor-worker/build 由 worker-build 产生，不纳入版本管理。
+
+升级前请看[迁移与恢复](docs/operations.md)。本轮保留原迁移，追加 0010 至 0012。新增临时身份撤销记录、独立监控修订及计量时间。先在恢复制品上验证旧数据，遇到不完整归属、空值或冲突中的发布锁应先核对事实，不要自动授予权限或删除锁。
+
 ## 组件与依赖
 
 | 目录 | 边界 |
@@ -60,7 +65,7 @@ target/debug/hub-api
 | shared | 无数据库或 HTTP 依赖的任务协议、能力映射、摘要与时钟 |
 | hub-api | Axum 路由、身份与主机、发布、监控归档、节点、订阅格式及流量模块。SeaORM 管理业务实体与读写，沿用 SQLx 的九个迁移及现有 PostgreSQL 库 |
 | agent | 本地策略、文件、服务适配、采集与探测。只依赖共享协议与系统工具 |
-| monitor-worker | Rust 编译的 WASM 核心负责分桶和告警判断。JavaScript 服务对接 Workers 与 Durable Objects，D1 通过 Drizzle 仓储持久化 |
+| monitor-worker | workers-rs 负责请求入口、限长、认证、分桶与告警状态。JavaScript 对接 Durable Objects、实时连接与独立通知，Drizzle 封装 D1 |
 | console | React、TypeScript、Tailwind 和 shadcn 风格的本地 Button 组件（Radix Slot、CVA）。仅依赖公开 HTTP 和 WebSocket 契约 |
 | deploy | Compose、本地策略样本、按平台安装、升级守护和逐服务驱动 |
 | tests | 仅供隔离数据和回环服务的跨组件测试 |
@@ -74,7 +79,7 @@ cargo test --workspace --locked
 cargo build --workspace --locked
 cargo build -p monitor-worker --release --target wasm32-unknown-unknown --locked
 (cd console && npm ci && npm run build)
-(cd monitor-worker && npm ci --ignore-scripts && node --check index.js)
+(cd monitor-worker && npm ci --ignore-scripts && worker-build --release --no-opt && node --check index.js)
 python3 tests/layers.py
 python3 tests/capacity.py
 sh tests/upgrade.sh
