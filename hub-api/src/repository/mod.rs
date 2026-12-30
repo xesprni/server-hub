@@ -1,5 +1,6 @@
 //! PostgreSQL adapter. Connections and SeaORM records never cross this boundary.
 mod batches;
+mod credentials;
 mod entity;
 mod files;
 mod fleet;

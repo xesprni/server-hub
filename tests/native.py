@@ -218,7 +218,15 @@ try:
     release(1)
     assert urlopen(url).read() == b"1"
     req(sub["link"], key=None, status=404)
-    req("/api/server/report", {"node_id": node["id"], "token": node["key"]}, key=None)
+    req(
+        "/api/server/report",
+        {
+            "node_id": node["id"],
+            "token": node["key"],
+            "metrics": {"hub_users": [], "kernel_status": True},
+        },
+        key=None,
+    )
     assert req(sub["link"], key=None, raw=True)
     print("PASS linked node restricted deployment, health and communication gate")
     release(2, crash=True)

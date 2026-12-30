@@ -117,7 +117,25 @@ async fn stream(hub: Hub, mut socket: WebSocket, auth: NodeIdentity) -> Result<(
             }
             _=tick.tick()=>{}
         }
-        let (current, data) = hub.node_snapshot(&auth).await?;
+        let (current, data) = match hub.node_snapshot(&auth).await {
+            Ok(v) => v,
+            Err(e) => {
+                if e == AUTH {
+                    for id in users.keys() {
+                        let _=send(&mut socket,json!({"event":"sync.users","data":{"node_id":id,"timestamp":now(),"users":[]}})).await;
+                    }
+                    if auth.machine.is_some() {
+                        let _ = send(
+                            &mut socket,
+                            json!({"event":"sync.nodes","data":{"nodes":[]}}),
+                        )
+                        .await;
+                    }
+                    let _ = socket.send(Message::Close(None)).await;
+                }
+                return Err(e);
+            }
+        };
         if auth.machine.is_some() && members.as_ref().is_some_and(|prior| prior != &current) {
             send(
                 &mut socket,
@@ -125,6 +143,8 @@ async fn stream(hub: Hub, mut socket: WebSocket, auth: NodeIdentity) -> Result<(
             )
             .await?;
         }
+        snapshots.retain(|id, _| current.iter().any(|v| v["id"] == *id));
+        users.retain(|id, _| current.iter().any(|v| v["id"] == *id));
         members = Some(current);
         let reconcile = tokio::time::Instant::now() >= refresh;
         if reconcile {

@@ -23,7 +23,10 @@ urlopen = build_opener(NoRedirect).open
 
 root = pathlib.Path(__file__).resolve().parents[1]
 hub = os.environ.get("TEST_HUB", "http://127.0.0.1:19818")
-assert hub.startswith("http://127.0.0.1:")
+import re
+
+if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{2,5}", hub):
+    raise RuntimeError("isolated loopback Hub required")
 admin = os.environ["BOOTSTRAP_KEY"]
 work = root / ".local" / "lab" / secrets.token_hex(5)
 work.mkdir(parents=True, mode=0o700)
@@ -53,7 +56,9 @@ def req(path, data=None, key=admin, method=None, status=200, headers=None, raw=F
         body[:80] if r.status >= 400 else "",
     )
     if status == 200:
-        assert "no-store" in r.headers["Cache-Control"]
+        assert (
+            "no-cache" if path.startswith("/subscribe/") else "no-store"
+        ) in r.headers["Cache-Control"]
     if status != 200 or raw:
         return body
     return json.loads(body)
@@ -128,7 +133,17 @@ def subscription():
         if fmt in ["General", "Shadowrocket"]:
             assert base64.b64decode(data).count(b"ss://") == 2
         if fmt == "QuantumultX":
-            assert base64.b64decode(data).count(b"shadowsocks=") == 2
+            assert data.count(b"shadowsocks=") == 2
+            assert (
+                base64.b64decode(
+                    req(
+                        sub["link"] + "?format=quantumultx&encoding=base64",
+                        key=None,
+                        raw=True,
+                    )
+                )
+                == data
+            )
         if fmt == "Shadowsocks":
             assert (
                 len(json.loads(data)["servers"]) == 2

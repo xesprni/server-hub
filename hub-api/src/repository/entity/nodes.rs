@@ -9,6 +9,8 @@ pub struct Model {
     pub port: i32,
     pub grp: String,
     pub enabled: bool,
+    pub revoked: bool,
+    pub generation: i64,
     pub secret: String,
     pub machine: Option<i64>,
     pub host: Option<String>,

@@ -2,18 +2,35 @@ use super::*;
 use reports::{Column as R, Entity as Reports};
 use subscriptions::Column as S;
 impl Tx {
+    pub async fn billing_time(&self) -> Result<i64> {
+        let row = self
+            .0
+            .query_one(statement(
+                "SELECT floor(extract(epoch FROM clock_timestamp()))::bigint",
+                [],
+            ))
+            .await?
+            .ok_or(DOWN)?;
+        Ok(row.try_get_by_index(0)?)
+    }
     pub async fn remember_report(
         &self,
         node: i64,
         event: Option<&str>,
         at: i64,
+        received: i64,
         digest: String,
     ) -> Result<(i64, bool)> {
         let value = reports::ActiveModel {
             node: Set(node),
             event: Set(event.map(str::to_owned)),
             at: Set(at),
-            received: Set(now()),
+            received: Set(received),
+            billed_at: Set(Some(if received.abs_diff(at) <= 30 {
+                received
+            } else {
+                at
+            })),
             digest: Set(digest.clone()),
             ..Default::default()
         };
@@ -52,7 +69,13 @@ impl Tx {
             .all(&self.0)
             .await?)
     }
-    pub async fn charge(&self, report: i64, entries: Vec<Usage>, metered: Vec<i64>) -> Result<()> {
+    pub async fn charge(
+        &self,
+        report: i64,
+        entries: Vec<Usage>,
+        metered: Vec<i64>,
+        received: i64,
+    ) -> Result<()> {
         if entries.is_empty() {
             return Ok(());
         }
@@ -68,7 +91,7 @@ impl Tx {
             self.0
                 .execute(statement(
                     include_str!("sql/quota.sql"),
-                    [metered.into(), now().into()],
+                    [metered.into(), received.into()],
                 ))
                 .await?;
         }

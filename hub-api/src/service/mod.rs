@@ -149,7 +149,8 @@ async fn dispatch(tx: &Tx, a: &Actor, op: &str, v: &V, digest: &str) -> Result<V
         | "plan" | "release" | "releases" | "detail" | "decide" => {
             release::manage(tx, a, op, v).await
         }
-        "machine" | "node" | "editNode" | "nodes" | "nodeGroups" => {
+        "machine" | "machines" | "rotateNode" | "rotateMachine" | "revokeMachine"
+        | "revokeNode" | "node" | "editNode" | "nodes" | "nodeGroups" => {
             nodes::manage(tx, a, op, v).await
         }
         "subscription" | "subscriptions" | "editSub" | "sub" | "credential" | "rotate"

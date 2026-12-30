@@ -53,10 +53,13 @@ async fn main() -> anyhow::Result<()> {
                 let origin = origin.clone();
                 let limit = limit.clone();
                 async move {
-                    if req
-                        .headers()
-                        .get(header::ORIGIN)
-                        .is_some_and(|s| s != origin)
+                    let subscription =
+                        req.method() == Method::GET && req.uri().path().starts_with("/subscribe/");
+                    if !subscription
+                        && req
+                            .headers()
+                            .get(header::ORIGIN)
+                            .is_some_and(|s| s != origin)
                     {
                         return domain::DENY.into_response();
                     }
@@ -64,10 +67,9 @@ async fn main() -> anyhow::Result<()> {
                         return domain::DOWN.into_response();
                     };
                     let mut res = next.run(req).await;
-                    res.headers_mut().insert(
-                        header::CACHE_CONTROL,
-                        HeaderValue::from_static("private, no-store"),
-                    );
+                    res.headers_mut()
+                        .entry(header::CACHE_CONTROL)
+                        .or_insert(HeaderValue::from_static("private, no-store"));
                     res.headers_mut().insert(
                         "x-content-type-options",
                         HeaderValue::from_static("nosniff"),

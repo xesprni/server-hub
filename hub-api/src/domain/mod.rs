@@ -69,3 +69,14 @@ impl Failure {
         }
     }
 }
+
+pub fn after_id(v: &V) -> Result<i64> {
+    match v.get("after") {
+        None => Ok(0),
+        Some(x) => x
+            .as_i64()
+            .or_else(|| x.as_str()?.parse().ok())
+            .filter(|n| *n >= 0)
+            .ok_or(BAD),
+    }
+}

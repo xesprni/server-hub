@@ -30,7 +30,7 @@ def report(key, at, bytes_=50, status=200):
     )
 
 
-report("old", start - 1)
+report("old", start - 120)
 assert req(path)["up"] == 0
 report("first", start)
 report("second", start)
@@ -41,7 +41,7 @@ req(sub["link"], key=None, status=404)
 assert len([e for e in req("/quota-events") if e["subscription"] == sub["id"]]) == 1
 assert req("/traffic?subscription=" + str(sub["id"]))[0]["total"] == 150
 req(path + "/reset", {})
-report("late", start - 1)
+report("late", start - 120)
 assert req(path)["up"] == 0
 report("fresh", int(time.time()))
 assert req(path)["up"] == 50

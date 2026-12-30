@@ -88,21 +88,22 @@ impl Tx {
             .one(&self.0)
             .await?
             .ok_or(MISSING)?;
-        let prior = b.up.checked_add(b.down).ok_or(BAD)?;
-        let at = now();
+        let prior = sea_orm::prelude::Decimal::from(b.up) + sea_orm::prelude::Decimal::from(b.down);
+        let at = self.billing_time().await?;
         resets::Entity::insert(resets::ActiveModel {
             actor: Set(actor.into()),
             subscription: Set(id),
             at: Set(at),
-            previous: Set(prior.into()),
+            previous: Set(prior),
             ..Default::default()
         })
         .exec_without_returning(&self.0)
         .await?;
-        let watermark = reports::Entity::find()
+        let watermark = usage::Entity::find()
+            .filter(usage::Column::Subscription.eq(id))
             .select_only()
-            .column(reports::Column::Id)
-            .order_by_desc(reports::Column::Id)
+            .column(usage::Column::Report)
+            .order_by_desc(usage::Column::Report)
             .into_tuple::<i64>()
             .one(&self.0)
             .await?

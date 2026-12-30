@@ -8,6 +8,7 @@ pub struct Model {
     pub event: Option<String>,
     pub at: i64,
     pub received: i64,
+    pub billed_at: Option<i64>,
     pub digest: String,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

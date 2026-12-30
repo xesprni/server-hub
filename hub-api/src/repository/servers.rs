@@ -18,15 +18,6 @@ impl From<nodes::Model> for Node {
     }
 }
 impl Tx {
-    pub async fn machine(&self, digest: String) -> Result<i64> {
-        Ok(machines::Entity::insert(machines::ActiveModel {
-            secret: Set(digest),
-            ..Default::default()
-        })
-        .exec(&self.0)
-        .await?
-        .last_insert_id)
-    }
     pub async fn linked_nodes(
         &self,
         hosts: &[String],
@@ -64,7 +55,7 @@ impl Tx {
                 ),
             );
         }
-        q.filter(visible)
+        q.filter(visible).filter(N::Grp.is_in(&a.groups))
     }
     pub async fn groups_of_nodes(&self, a: &Actor) -> Result<Vec<String>> {
         Ok(Self::visible_nodes(a)
@@ -77,8 +68,9 @@ impl Tx {
             .all(&self.0)
             .await?)
     }
-    pub async fn nodes(&self, a: &Actor, online_after: i64) -> Result<V> {
+    pub async fn nodes(&self, a: &Actor, online_after: i64, after: i64) -> Result<V> {
         let rows = Self::visible_nodes(a)
+            .filter(N::Id.gt(after))
             .order_by_asc(N::Id)
             .limit(500)
             .all(&self.0)
@@ -86,7 +78,7 @@ impl Tx {
         Ok(V::Array(rows.into_iter().map(|n|json!({
         "id":n.id,"name":n.name,"address":n.address,"port":n.port,"grp":n.grp,"enabled":n.enabled,"machine":n.machine,
         "host":n.host,"service":n.service,"routes":n.routes,"ready":n.ready,"seen":n.seen,"synced":n.synced,"ack_at":n.ack_at,
-        "kernel_running":n.kernel_running,"release_floor":n.release_floor,"protocol":"shadowsocks","online":n.seen.is_some_and(|t|t>online_after)
+        "kernel_running":n.kernel_running,"release_floor":n.release_floor,"protocol":"shadowsocks","revoked":n.revoked,"generation":n.generation,"online":n.enabled&&!n.revoked&&n.seen.is_some_and(|t|t>online_after)
     })).collect()))
     }
     pub async fn node(&self, id: i64) -> Result<Node> {
@@ -123,6 +115,12 @@ impl Tx {
             routes: Set(n.routes),
             ..Default::default()
         };
+        if reset || !matches!(row.enabled, Set(true)) {
+            row.kernel_running = Set(None);
+            row.seen = Set(None);
+            row.applied_ids = Set(None);
+            row.ack_at = Set(None);
+        }
         if reset {
             let floor = releases::Entity::find()
                 .select_only()
@@ -152,14 +150,21 @@ impl Tx {
             N::Port,
             N::Routes,
             N::Enabled,
+            N::Ready,
             N::Grp,
         ]);
         if let Some(machine) = identity.machine {
             let m = machines::Entity::find_by_id(machine)
-                .select_only()
-                .column(machines::Column::Id)
-                .filter(machines::Column::Secret.eq(&identity.secret));
-            q = q.filter(N::Machine.in_subquery(m.into_query()));
+                .filter(machines::Column::Revoked.eq(false))
+                .filter(machines::Column::Secret.eq(&identity.secret))
+                .lock_shared()
+                .one(&self.0)
+                .await?
+                .ok_or(AUTH)?;
+            q = q.filter(N::Machine.eq(m.id));
+            if let Some(g) = m.grp {
+                q = q.filter(N::Grp.eq(g))
+            }
         } else {
             ensure(identity.node.is_some(), AUTH)?;
             q = q.filter(N::Secret.eq(&identity.secret));
@@ -168,15 +173,23 @@ impl Tx {
             q = q.filter(N::Id.eq(id))
         }
         let rows = q
+            .filter(N::Enabled.eq(true))
+            .filter(N::Revoked.eq(false))
             .order_by_asc(N::Id)
-            .limit(100)
-            .into_tuple::<(i64, String, i32, V, bool, String)>()
+            .lock_exclusive()
+            .limit(101)
+            .into_tuple::<(i64, String, i32, V, bool, bool, String)>()
             .all(&self.0)
             .await?;
-        ensure(!rows.is_empty(), AUTH)?;
+        ensure(rows.len() <= 100, DOWN)?;
+        ensure(
+            !rows.is_empty() || identity.machine.is_some() && identity.node.is_none(),
+            AUTH,
+        )?;
         Ok(rows
             .into_iter()
-            .map(|(id, name, port, routes, enabled, group)| Server {
+            .map(|(id, name, port, routes, enabled, ready, group)| Server {
+                ready,
                 id,
                 name,
                 port,
@@ -188,11 +201,16 @@ impl Tx {
     }
     pub async fn allowed_users(&self, ids: &[i64]) -> Result<HashMap<i64, Vec<V>>> {
         use entitlements::Column as E;
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
         let rows = entitlements::Entity::find()
             .filter(E::Node.is_in(ids.iter().copied()))
             .order_by_asc(E::Subscription)
+            .limit(50001)
             .all(&self.0)
             .await?;
+        ensure(rows.len() <= 50000, DOWN)?;
         let mut out = HashMap::<i64, Vec<V>>::new();
         for r in rows {
             out.entry(r.node).or_default().push(
@@ -218,6 +236,9 @@ impl Tx {
         )
     }
     pub async fn touch_nodes(&self, ids: &[i64], synced: bool, report: bool) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
         if report {
             self.0
                 .execute(statement(

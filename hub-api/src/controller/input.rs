@@ -22,6 +22,7 @@ pub(super) fn request(op: &str, path: Params, query: Params, body: Bytes) -> Res
                 | "release_id"
                 | "sub_id"
                 | "node_id"
+                | "machine_id"
                 | "before"
                 | "from"
                 | "until"

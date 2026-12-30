@@ -2,12 +2,13 @@ use super::*;
 fn address(v: &V) -> Result<&str> {
     let s = string(v, "address")?;
     ensure(
-        s.len() <= 253
-            && s.split('.').all(|p| {
-                !p.is_empty()
-                    && p.len() <= 63
-                    && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            }),
+        s.parse::<std::net::IpAddr>().is_ok()
+            || s.len() <= 253
+                && s.split('.').all(|p| {
+                    !p.is_empty()
+                        && p.len() <= 63
+                        && p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                }),
         BAD,
     )?;
     Ok(s)
@@ -18,12 +19,46 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     match op {
         "machine" => {
             let secret = token();
-            let id = tx.machine(hash(&secret)).await?;
+            let grp = if v.get("grp").is_some() {
+                let g = key(v, "grp")?;
+                a.group(g)?;
+                Some(g)
+            } else {
+                a.require("admin")?;
+                None
+            };
+            let id = tx.machine(hash(&secret), &a.name, grp).await?;
             return Ok(json!({"id":id,"key":secret}));
+        }
+        "machines" => return tx.machines(a, after_id(v)?).await,
+        "revokeMachine" | "rotateMachine" | "revokeNode" | "rotateNode" => {
+            let revoked = op.starts_with("revoke");
+            let secret = token();
+            let id = if op.ends_with("Machine") {
+                let id = num(v, "machine_id")?;
+                tx.owns_machine(a, id, None).await?;
+                tx.machine_key(id, hash(&secret), revoked).await?;
+                id
+            } else {
+                let id = num(v, "node_id")?;
+                let n = tx.node(id).await?;
+                authorize_node(tx, a, &n).await?;
+                tx.node_key(id, hash(&secret), revoked).await?;
+                id
+            };
+            return Ok(if revoked {
+                json!({"id":id,"revoked":true})
+            } else {
+                json!({"id":id,"key":secret})
+            });
         }
         "nodes" => {
             return tx
-                .nodes(a, now() - setting("NODE_OFFLINE_SECONDS", 180))
+                .nodes(
+                    a,
+                    now() - setting("NODE_OFFLINE_SECONDS", 180),
+                    after_id(v)?,
+                )
                 .await;
         }
         "nodeGroups" => return Ok(json!(tx.groups_of_nodes(a).await?)),
@@ -33,6 +68,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     let mut values = if op == "editNode" {
         let id = num(v, "node_id")?;
         let n = tx.node(id).await?;
+        authorize_node(tx, a, &n).await?;
         if let Some(host) = &n.host {
             hosts::check(tx, a, host, "hosts").await?;
         }
@@ -78,8 +114,13 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         service: service.map(str::to_owned),
         routes: n["routes"].clone(),
     };
+    a.group(&node.group)?;
+    if let Some(m) = node.machine {
+        tx.owns_machine(a, m, Some(&node.group)).await?;
+    }
     let reset = prior.as_ref().is_none_or(|(_, p)| {
-        p.host != node.host
+        p.machine != node.machine
+            || p.host != node.host
             || p.service != node.service
             || p.port != node.port
             || p.address != node.address
@@ -98,6 +139,16 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         None => json!({"id":id}),
     })
 }
+async fn authorize_node(tx: &Tx, a: &Actor, n: &Node) -> Result<()> {
+    a.group(&n.group)?;
+    if let Some(m) = n.machine {
+        tx.owns_machine(a, m, None).await?;
+    }
+    if let Some(h) = &n.host {
+        hosts::check(tx, a, h, "hosts").await?;
+    }
+    Ok(())
+}
 fn configs(ns: &[Server]) -> Vec<V> {
     ns.iter()
         .filter(|n| n.enabled)
@@ -115,7 +166,10 @@ impl Hub {
         let tx = self.store.begin().await?;
         let nodes = tx.servers(identity).await?;
         let ids = nodes.iter().map(|n| n.id).collect::<Vec<_>>();
-        let id = ids[0];
+        let id = ids.first().copied().unwrap_or_default();
+        if kind == "nodes" {
+            ensure(identity.machine.is_some(), AUTH)?;
+        }
         if matches!(kind, "user" | "config" | "report" | "push") {
             ensure(identity.node == Some(id) && nodes.len() == 1, BAD)?;
         }

@@ -50,22 +50,33 @@ pub(super) async fn report(tx: &Tx, node: &Server, v: &V, legacy: bool) -> Resul
     }
     if legacy {
         let obj = data.as_object_mut().ok_or(BAD)?;
-        for k in ["token", "node_type", "node_id", "event", "at"] {
+        for k in ["token", "node_type", "node_id", "machine_id", "event", "at"] {
             obj.remove(k);
         }
     }
     let entries = parse(&data)?;
+    if entries.is_empty() {
+        return Ok(json!({"ok":true}));
+    }
+    ensure(node.enabled && node.ready, DENY)?;
+    let ids = entries.iter().map(|r| r.subscription).collect::<Vec<_>>();
+    let grants = tx.billing_grants(&ids).await?;
+    let received = tx.billing_time().await?;
     let event = v["event"].as_str();
     if let Some(k) = event {
         ensure(id(k), BAD)?
     }
-    let at = v["at"].as_i64().unwrap_or_else(now);
-    ensure((0..=now() + 30).contains(&at), BAD)?;
+    ensure(
+        v.get("at").is_none_or(V::is_i64) && v.get("event").is_none_or(V::is_string),
+        BAD,
+    )?;
+    let at = v["at"].as_i64().unwrap_or(received);
+    ensure((0..=received + 30).contains(&at), BAD)?;
     let digest = hash(json!([data, v["at"]]).to_string());
-    let (report, fresh) = tx.remember_report(node.id, event, at, digest).await?;
-    if fresh && !entries.is_empty() {
-        let ids = entries.iter().map(|r| r.subscription).collect::<Vec<_>>();
-        let grants = tx.billing_grants(&ids).await?;
+    let (report, fresh) = tx
+        .remember_report(node.id, event, at, received, digest)
+        .await?;
+    if fresh {
         ensure(grants.len() == entries.len(), DENY)?;
         let mut metered = vec![];
         for (sub, nodes, groups, quota) in grants {
@@ -77,7 +88,7 @@ pub(super) async fn report(tx: &Tx, node: &Server, v: &V, legacy: bool) -> Resul
                 metered.push(sub)
             }
         }
-        tx.charge(report, entries, metered).await?;
+        tx.charge(report, entries, metered, received).await?;
     }
     Ok(json!({"report":report,"duplicate":!fresh,"unkeyed":event.is_none()}))
 }
