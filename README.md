@@ -1,0 +1,88 @@
+# Server Hub
+
+一个供小型主机群使用的运维台。Rust 主控和 PostgreSQL 存储授权、任务、服务发布、节点、订阅、流量和长期指标。Agent 通过出站连接领取任务，另向独立监控端上报数据。管理人员从同一个 React 站点操作。没有业务用户门户、付费功能、任意远程终端或生产部署自动化。
+
+当前版本供隔离环境评审。生产使用前请阅读[逐项验收与限制](docs/verification.md)、[接口与权限](docs/api.md)和[安装与恢复手册](docs/operations.md)。外部节点需要在客户端侧适配路径，当前协议样本限定为 Shadowsocks AES-128-GCM。
+
+## 本机快速启动
+
+需要 Rust stable（已测 1.100）、Node.js 24 或 26、npm 和 Docker Compose。所有命令从项目根执行。首次生成独立本机环境文件，已有文件时停止。命令不会输出密钥。
+
+```sh
+umask 077
+test ! -e deploy/.env && (
+  for name in DB_OWNER_KEY DB_APP_KEY BOOTSTRAP_KEY; do
+    printf '%s=%s\n' "$name" "$(openssl rand -hex 32)"
+  done
+  printf '%s\n' CONSOLE_ORIGIN=http://127.0.0.1:5173 PORT=8080
+) >deploy/.env
+docker compose --env-file deploy/.env -f deploy/compose.yaml up --build -d
+curl -fsS http://127.0.0.1:8080/ready
+cargo build --locked -p agent
+cd console
+npm ci
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+等待数据库健康、迁移和授权任务成功结束后访问 [运维台](http://127.0.0.1:5173)。从本机私密环境文件读取 BOOTSTRAP_KEY 登录，立即给成员单独签发密钥。管理页只持有短时会话。首次迁移之后修改环境值不会自动重置数据库中的管理员密钥。停止时使用同样的 Compose 参数加 `stop`，保留数据卷。未配置独立监控端时，管理与 Agent 任务仍可运行。
+
+### 本地监控与原生运行
+
+```sh
+rustup target add wasm32-unknown-unknown
+cd monitor-worker
+umask 077
+test -e .dev.vars || printf 'CONTROL_KEY=%s\n' "$(openssl rand -hex 32)" >.dev.vars
+npx --yes wrangler@4.177.0 d1 execute hub-history --local --file schema.sql
+npx --yes wrangler@4.177.0 dev --local --port 8787
+```
+
+本地 D1 和 Durable Object 存储保存在该目录的 .wrangler。给原生主控设置 MONITOR_URL=http://127.0.0.1:8787 和相同 CONTROL_KEY。容器内回环指向容器自身，使用容器时要配置它能够访问的监控地址。给控制台设置独立、浏览器可访问的 VITE_MONITOR。监控地址和主控地址都不加尾斜杠。通知配置见手册。
+
+在隔离的 PostgreSQL 实例内创建 hub 库。迁移和服务使用不同的数据库身份。DATABASE_URL 由本地凭据管理器提供，迁移时还需 BOOTSTRAP_KEY。服务身份可以用 deploy/runtime.sql 授权，psql 会读取 APP_KEY。
+
+```sh
+cargo build --workspace --locked
+target/debug/hub-api migrate
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f deploy/runtime.sql
+# 切换到 hub_app 的 DATABASE_URL，移除管理员和建库密钥
+export CONSOLE_ORIGIN=http://127.0.0.1:5173
+target/debug/hub-api
+```
+
+只在个人隔离环境使用以上示例。多用户机器请用受限配置文件和 libpq 的 PGSERVICE，避免把连接串放进命令参数。生产前端和 API 入口需要 HTTPS，并在代理、错误追踪及监控平台关闭查询串、订阅路径、请求头与正文日志。
+
+## 组件与依赖
+
+| 目录 | 边界 |
+| --- | --- |
+| shared | 无数据库或 HTTP 依赖的任务协议、能力映射、摘要与时钟 |
+| hub-api | Axum 路由、身份与主机、发布、监控归档、节点、订阅格式及流量模块。SQLx 迁移统一管理一个库 |
+| agent | 本地策略、文件、服务适配、采集与探测。只依赖共享协议与系统工具 |
+| monitor-worker | Rust 编译的 WASM 核心负责分桶和告警判断。JavaScript 对接 Workers、Durable Objects、D1、WebSocket 与外发通知 |
+| console | React、TypeScript、Tailwind 和 shadcn 风格的本地 Button 组件（Radix Slot、CVA）。仅依赖公开 HTTP 和 WebSocket 契约 |
+| deploy | Compose、本地策略样本、按平台安装、升级守护和逐服务驱动 |
+| tests | 仅供隔离数据和回环服务的跨组件测试 |
+
+## 自动化检查
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --workspace --locked
+cargo build -p monitor-worker --release --target wasm32-unknown-unknown --locked
+(cd console && npm ci && npm run build)
+python3 tests/capacity.py
+sh tests/upgrade.sh
+```
+
+完整联调会写入测试数据。请只对专用空库运行。把 BIND 设为 127.0.0.1:19818，导出测试 BOOTSTRAP_KEY，先启动主控再运行下列命令。测试资产保存在 .local/lab 下，使用随机隔离目录。自动检查工作流只监听相关目录的拉取请求和手动触发。
+
+```sh
+python3 tests/paths.py
+python3 tests/e2e.py
+python3 tests/release.py
+```
+
+更多命令与验证边界见[实测记录](docs/verification.md)。

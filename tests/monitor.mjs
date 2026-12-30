@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { createHash, randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+const { CONTROL_KEY, MONITOR_URL } = process.env;
+assert(MONITOR_URL.startsWith("http://127.0.0.1:"));
+const alerts = [];
+const server = createServer((req, res) => {
+  let text = "";
+  req.on("data", (b) => (text += b));
+  req.on("end", () => {
+    alerts.push(JSON.parse(text));
+    res.end("ok");
+  });
+});
+server.listen(19819, "127.0.0.1");
+const host = "sim" + randomUUID().slice(0, 8);
+const post = async (path, data, key = CONTROL_KEY, status = 200) => {
+  const res = await fetch(MONITOR_URL + path, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + key },
+    body: JSON.stringify(data),
+  });
+  assert.equal(res.status, status, path + " " + res.status);
+  if (status === 200) return res.json();
+};
+const key = randomUUID();
+const digest = createHash("sha256").update(key).digest("hex");
+const now = () => Math.floor(Date.now() / 1000);
+let seq = 0;
+const sample = (i, ok = true) => ({
+  host: host + i,
+  at: now(),
+  seq: ++seq,
+  samples: [
+    { source: "host", value: 25, bytes: 100 },
+    ...(i < 3
+      ? Array.from({ length: 10 }, (_, j) => ({
+          source: host + "site" + j,
+          value: 6,
+          ok: j > 0 || ok,
+        }))
+      : []),
+  ],
+});
+await post("/v1/sample", sample(0), key, 404);
+await post("/api/v2/history", { host }, key, 404);
+for (let i = 0; i < 30; i++)
+  await post("/configure", {
+    host: host + i,
+    digest,
+    region: "zone" + i,
+    rules: { failures: 3, offline: 900 },
+  });
+await post("/sample", sample(0), "invalid", 401);
+const input = sample(0);
+assert.equal((await post("/sample", input, key)).interval, 60);
+await post("/sample", input, key, 409);
+const ticket = await post("/ticket", { host: host + "0" });
+const ws = new WebSocket(
+  MONITOR_URL.replace("http", "ws") + "/live?ticket=" + ticket.ticket,
+);
+await new Promise((resolve, reject) => {
+  ws.onopen = resolve;
+  ws.onerror = () => reject(new Error("live failed"));
+});
+const live = new Promise(
+  (resolve) => (ws.onmessage = (m) => resolve(JSON.parse(m.data))),
+);
+assert.equal((await post("/sample", sample(0), key)).interval, 2);
+assert.equal((await live).host, host + "0");
+ws.close();
+await sleep(500);
+const start = performance.now();
+const results = await Promise.all(
+  Array.from({ length: 30 }, (_, i) => post("/sample", sample(i), key)),
+);
+assert.equal(results[0].interval, 60);
+console.log(
+  "PASS 30 agents + 3x10 probes, ms",
+  Math.round(performance.now() - start),
+  "sampling 60/2/60",
+);
+for (let i = 0; i < 2; i++)
+  for (let j = 0; j < 4; j++) await post("/sample", sample(i, false), key);
+for (let i = 0; i < 2; i++) await post("/sample", sample(i, true), key);
+await sleep(1000);
+const events = alerts.filter((e) => e.source === host + "site0");
+console.log(
+  "webhooks",
+  events.map((x) => x.status),
+);
+assert.deepEqual(
+  events.map((x) => x.status),
+  ["regional", "multi", "recovered", "recovered"],
+);
+console.log(
+  "PASS worker, alert threshold, escalation, recovery and local independent webhook",
+  new Date(),
+);
+server.close();

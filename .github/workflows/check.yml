@@ -1,0 +1,53 @@
+name: Verify Server Hub
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "agent/**"
+      - "console/**"
+      - "hub-api/**"
+      - "monitor-worker/**"
+      - "shared/**"
+      - "tests/**"
+      - "deploy/**"
+      - "Cargo.*"
+      - ".github/workflows/check.yml"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          rustup target add wasm32-unknown-unknown
+          cargo fmt --all --check
+          cargo clippy --all-targets --workspace --locked -- -D warnings
+          cargo test --workspace --locked
+          cargo build --workspace --locked
+          cargo build -p monitor-worker --target wasm32-unknown-unknown --release --locked
+      - run: npm ci && npm run build
+        working-directory: console
+      - name: Migrate empty database and check HTTP contracts
+        run: |
+          set -eu
+          export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          export BOOTSTRAP_KEY=$(openssl rand -hex 32)
+          docker run -d --name hub-lab-ci -e POSTGRES_PASSWORD -e POSTGRES_DB=hub -p 127.0.0.1:55432:5432 postgres:18
+          export DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:55432/hub"
+          export BIND=127.0.0.1:19818 CONSOLE_ORIGIN=http://127.0.0.1:5173
+          for i in $(seq 1 30); do docker exec hub-lab-ci pg_isready -h 127.0.0.1 -U postgres && break || sleep 1; done
+          target/debug/hub-api migrate
+          target/debug/hub-api &
+          for i in $(seq 1 10); do curl -fsS http://127.0.0.1:19818/ready && break || sleep 1; done
+          python3 tests/paths.py
+          python3 tests/e2e.py
+          python3 tests/release.py
+          sh tests/upgrade.sh
+          python3 tests/capacity.py

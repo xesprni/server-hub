@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: hub
+      POSTGRES_PASSWORD: ${DB_OWNER_KEY:?required}
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U postgres -d hub"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  migrate:
+    image: ${HUB_IMAGE:-server-hub:local}
+    build: &build
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ["migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:${DB_OWNER_KEY:?required}@postgres/hub
+      BOOTSTRAP_KEY: ${BOOTSTRAP_KEY:?required}
+  grant:
+    image: postgres:18
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGPASSWORD: ${DB_OWNER_KEY:?required}
+      APP_KEY: ${DB_APP_KEY:?required}
+    volumes: ["./runtime.sql:/runtime.sql:ro"]
+    command: ["psql","-h","postgres","-U","postgres","-d","hub","-v","ON_ERROR_STOP=1","-f","/runtime.sql"]
+  hub:
+    image: ${HUB_IMAGE:-server-hub:local}
+    build: *build
+    read_only: true
+    cap_drop: ["ALL"]
+    depends_on:
+      grant:
+        condition: service_completed_successfully
+    ports: ["127.0.0.1:${PORT:-8080}:8080"]
+    environment:
+      BIND: 0.0.0.0:8080
+      DATABASE_URL: postgres://hub_app:${DB_APP_KEY:?required}@postgres/hub
+      CONSOLE_ORIGIN: ${CONSOLE_ORIGIN:?required}
+      MONITOR_URL: ${MONITOR_URL:-}
+      CONTROL_KEY: ${CONTROL_KEY:-}
+volumes:
+  data: {}

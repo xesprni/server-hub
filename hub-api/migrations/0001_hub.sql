@@ -1,0 +1,23 @@
+CREATE TABLE roles(name text PRIMARY KEY,permissions text[] NOT NULL, groups text[] NOT NULL);
+CREATE TABLE principals(name text PRIMARY KEY,role text REFERENCES roles,secret text UNIQUE NOT NULL,enabled boolean NOT NULL DEFAULT true,scope text NOT NULL DEFAULT '');
+CREATE TABLE sessions(token text PRIMARY KEY,actor text REFERENCES principals,expires bigint NOT NULL);
+CREATE TABLE audit(id bigserial PRIMARY KEY,at timestamptz DEFAULT now(),actor text,action text,target text,result int,request_id text);
+CREATE TABLE hosts(id text PRIMARY KEY,grp text NOT NULL,enrollment text UNIQUE,expires bigint,secret text UNIQUE,monitor text,revoked boolean DEFAULT false,
+caps text[] DEFAULT '{}',policy text[] DEFAULT '{}',rev bigint DEFAULT 0,os text,arch text,version text,seen bigint,engines jsonb DEFAULT '{}',rules jsonb DEFAULT '{}',synced bigint DEFAULT -1);
+CREATE TABLE instances(host text REFERENCES hosts,id text,info jsonb NOT NULL,adopted boolean DEFAULT false,rev bigint DEFAULT 1, PRIMARY KEY(host,id));
+CREATE TABLE policies(scope text PRIMARY KEY, settings jsonb NOT NULL,rev bigint NOT NULL);
+CREATE TABLE artifacts(id bigserial PRIMARY KEY,scope text NOT NULL,info jsonb NOT NULL,actor text,event text, UNIQUE(actor,event));
+CREATE TABLE releases(id bigserial PRIMARY KEY,scope text,actor text REFERENCES principals,artifact bigint REFERENCES artifacts,plan jsonb NOT NULL,state text NOT NULL, approvals jsonb NOT NULL DEFAULT '{}',cursor int DEFAULT 0,history jsonb DEFAULT '[]');
+CREATE TABLE locks(host text,service text, release bigint REFERENCES releases,PRIMARY KEY(host,service));
+CREATE TABLE tasks(id bigserial PRIMARY KEY,host text REFERENCES hosts,actor text REFERENCES principals,op text NOT NULL,service text NOT NULL,args jsonb NOT NULL,deadline bigint NOT NULL,rev bigint,instance_rev bigint,release bigint REFERENCES releases,state text DEFAULT 'queued',result jsonb, created bigint DEFAULT extract(epoch from now())::bigint);
+CREATE INDEX tasks_pending ON tasks(host,id) WHERE state in ('queued','sent');
+CREATE TABLE machines(id bigserial PRIMARY KEY,secret text UNIQUE NOT NULL);
+CREATE TABLE nodes(id bigserial PRIMARY KEY,name text UNIQUE NOT NULL,address text NOT NULL,port int NOT NULL,grp text NOT NULL,enabled boolean DEFAULT true,secret text UNIQUE NOT NULL,machine bigint REFERENCES machines,host text,service text,routes jsonb NOT NULL DEFAULT '[]',seen bigint,synced bigint DEFAULT 0,ready boolean DEFAULT true,FOREIGN KEY(host,service) REFERENCES instances);
+CREATE TABLE subscriptions(id bigserial PRIMARY KEY,name text NOT NULL,token text UNIQUE NOT NULL,credential text NOT NULL,enabled boolean DEFAULT true,expires bigint NOT NULL,quota bigint NOT NULL,period bigint NOT NULL,since bigint NOT NULL,nodes bigint[] NOT NULL,groups text[] NOT NULL,changed bigint NOT NULL);
+CREATE TABLE reports(id bigserial PRIMARY KEY,node bigint REFERENCES nodes,event text,at bigint NOT NULL,received bigint NOT NULL,digest text NOT NULL, UNIQUE(node,event));
+CREATE TABLE usage(report bigint REFERENCES reports,subscription bigint REFERENCES subscriptions,up bigint CHECK(up>=0),down bigint CHECK(down>=0),PRIMARY KEY(report,subscription));
+CREATE INDEX usage_subscription ON usage(subscription,report);
+CREATE TABLE resets(id bigserial PRIMARY KEY,subscription bigint REFERENCES subscriptions,actor text,at bigint,previous numeric);
+CREATE TABLE metric_1h(host text REFERENCES hosts,source text,hour bigint,data jsonb NOT NULL,PRIMARY KEY(host,source,hour));
+CREATE TABLE archive_cursors(host text PRIMARY KEY REFERENCES hosts,until_hour bigint);
+CREATE TABLE incidents(id text PRIMARY KEY,host text REFERENCES hosts,data jsonb,delivered bigint);

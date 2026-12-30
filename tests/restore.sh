@@ -1,0 +1,20 @@
+#!/bin/sh
+# Uses only the explicitly named local disposable PostgreSQL container.
+set -eu
+umask 077
+: "${LAB_DB:?local test container name required}"
+case "$LAB_DB" in hub-lab-*) ;; *) exit 2;; esac
+inside() { docker --context desktop-linux exec -i "$LAB_DB" "$@"; }
+saved=restore_$$
+mkdir -p .local/lab
+inside pg_dump -U postgres -Fc hub >".local/lab/$saved.dump"
+inside createdb -U postgres "$saved"
+inside pg_restore --exit-on-error --no-owner -U postgres -d "$saved" <".local/lab/$saved.dump"
+for table in principals roles hosts instances tasks artifacts releases subscriptions nodes reports usage metric_1h archive_cursors; do
+ query="select count(*),md5(string_agg(md5(row_to_json(t)::text),',' order by md5(row_to_json(t)::text))) from $table t"
+ original=$(inside psql -U postgres -d hub -Atc "$query")
+ copy=$(inside psql -U postgres -d "$saved" -Atc "$query")
+ test "$original" = "$copy" || { echo "mismatch $table";exit 1; }
+ echo "verified $table ${copy%%|*}"
+done
+echo "$saved restored"

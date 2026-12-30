@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS metric_5m(host TEXT,source TEXT,at INTEGER,n INTEGER,total REAL,peak REAL,bytes INTEGER,failed INTEGER,detail TEXT,PRIMARY KEY(host,source,at));
+CREATE TABLE IF NOT EXISTS incidents(id TEXT PRIMARY KEY,host TEXT,at INTEGER,data TEXT,delivered INTEGER DEFAULT 0);

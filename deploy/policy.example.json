@@ -1,0 +1,12 @@
+{
+"hub":"http://127.0.0.1:8080",
+"monitor":"http://127.0.0.1:8787",
+"state":"/var/lib/server-hub",
+"poll":5,
+"probeInterval":60,
+"caps":["monitor","discover"],
+"engines":["docker","podman","compose","systemd"],
+"probes":{"local-health":{"kind":"http","target":"http://127.0.0.1:8080/ready"}},
+"services":{},
+"upgrades":{}
+}

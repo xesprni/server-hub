@@ -1,0 +1,7 @@
+# Local, per-service configuration for driver.sh
+BASE=/srv/hub-managed/example
+NAME=example
+RUNTIME=systemd
+PROJECT=example
+DOMAIN=system
+IMAGE=registry.example.invalid/example
