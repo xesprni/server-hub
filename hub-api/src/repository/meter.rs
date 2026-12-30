@@ -52,13 +52,17 @@ impl Tx {
         .await?
         .ok_or(DOWN)?;
         if let Some(id) = row.prior {
-            ensure(row.digest.as_deref() == Some(digest), CONFLICT)?;
+            ensure(row.digest.as_deref() == Some(digest), EVENT_CONFLICT)?;
             return Ok((id, false, vec![], row.clock));
         }
-        ensure(row.permitted == Some(true), DENY)?;
+        ensure(row.permitted == Some(true), USAGE_UNBOUND)?;
         if let Some(id) = row.fresh {
             return Ok((id, true, row.metered, row.clock));
         }
+        ensure(
+            !at.is_some_and(|t| t > row.clock.saturating_add(30)),
+            FUTURE_USAGE,
+        )?;
         // A same-key writer can commit between our statement snapshot and ON CONFLICT.
         // Re-read in a new READ COMMITTED statement and compare content before acknowledging.
         let Some(event) = event else { return Err(BAD) };
@@ -68,7 +72,7 @@ impl Tx {
             .one(&self.0)
             .await?
             .ok_or(BAD)?;
-        ensure(prior.digest == digest, CONFLICT)?;
+        ensure(prior.digest == digest, EVENT_CONFLICT)?;
         Ok((prior.id, false, vec![], row.clock))
     }
     pub async fn charge(
@@ -135,6 +139,6 @@ impl Tx {
             .limit(500)
             .all(&self.0)
             .await?;
-        Ok(V::Array(rows.into_iter().map(|q|json!({"subscription":q.subscription,"period_start":q.period_start,"reset_report":q.reset_report,"at":q.at,"used":q.used.to_string().parse::<i64>().ok()})).collect()))
+        Ok(V::Array(rows.into_iter().map(|q|json!({"subscription":q.subscription,"period_start":q.period_start,"reset_report":q.reset_report,"at":q.at,"used":q.used.to_string().parse::<i64>().unwrap_or(i64::MAX)})).collect()))
     }
 }

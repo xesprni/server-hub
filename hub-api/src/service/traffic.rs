@@ -75,7 +75,7 @@ pub(super) async fn report(tx: &Tx, node: &Server, v: &V, legacy: bool) -> Resul
             obj.remove(k);
         }
     }
-    let entries = parse(&data)?;
+    let entries = parse(&data).map_err(|_| INVALID_USAGE)?;
     if entries.is_empty() {
         return Ok(json!({"ok":true}));
     }

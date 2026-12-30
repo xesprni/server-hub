@@ -1,168 +1,158 @@
-// This file is added only to the pinned Xboard-Node panel package by build-node.py.
-// Keep credentials and transient telemetry out of the durable accounting journal.
+// Overlay for the pinned panel client. Keep live status and durable deltas separate.
 package panel
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
-	"path/filepath"
-	"sort"
-	"strings"
-	"syscall"
+	"strconv"
 	"time"
 )
 
-type durableReport struct {
-	Event   string              `json:"event"`
-	At      int64               `json:"at"`
-	Traffic map[string][2]int64 `json:"traffic"`
+type deliveryDecision struct {
+	reason string
+	delay  time.Duration
 }
 
-type pendingReport struct{}
+func decideUsage(status int, reply []byte, retry string) deliveryDecision {
+	var answer struct {
+		Report int64  `json:"report"`
+		Code   string `json:"code"`
+	}
+	parsed := len(reply) <= 4096 && json.Unmarshal(reply, &answer) == nil
+	switch {
+	case parsed && status == http.StatusOK && answer.Report > 0:
+		return deliveryDecision{reason: "confirmed"}
+	case parsed && status == 403 && answer.Code == "usage_unbound":
+		return deliveryDecision{reason: "unbound"}
+	case parsed && status == 409 && answer.Code == "event_conflict":
+		return deliveryDecision{reason: "conflict"}
+	case parsed && status == 400 && answer.Code == "future_usage":
+		return deliveryDecision{reason: "future"}
+	case parsed && status == 400 && answer.Code == "invalid_usage":
+		return deliveryDecision{reason: "invalid"}
+	case status == 429:
+		delay := time.Minute
+		if d, err := strconv.Atoi(retry); err == nil && d > 0 {
+			delay = time.Duration(min(d, 86400)) * time.Second
+		} else if until, err := http.ParseTime(retry); err == nil {
+			delay = max(time.Second, min(time.Until(until), 24*time.Hour))
+		}
+		return deliveryDecision{"throttled", delay}
+	case status == 401 || status == 403:
+		return deliveryDecision{reason: "authorization"}
+	case status >= 400 && status < 500 && status != 408:
+		return deliveryDecision{reason: "review"}
+	}
+	return deliveryDecision{reason: "retry"}
+}
 
-func (pendingReport) Error() string      { return "durable usage pending confirmation" }
-func (pendingReport) HubPersisted() bool { return true }
-
-// A 2xx without the committed report id is not an acknowledgement.
-func (c *Client) submitSaved(r durableReport) bool {
+func (c *Client) submitSaved(r durableReport) deliveryDecision {
 	body := map[string]interface{}{"traffic": r.Traffic, "event": r.Event, "at": r.At}
 	c.injectAuth(body)
 	b, err := json.Marshal(body)
 	if err != nil {
-		return false
+		return deliveryDecision{reason: "corrupt"}
 	}
 	resp, err := c.doRequest("POST", "/api/server/report", b, "")
 	if err != nil {
-		return false
+		return deliveryDecision{reason: "retry"}
 	}
 	defer drainAndClose(resp.Body)
-	var ack struct {
-		Report int64 `json:"report"`
+	reply, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
+	if err != nil {
+		return deliveryDecision{reason: "retry"}
 	}
-	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&ack) != nil || ack.Report <= 0 {
-		return false
-	}
-	return true
+	return decideUsage(resp.StatusCode, reply, resp.Header.Get("Retry-After"))
 }
 
 func (c *Client) reportQueue(payload map[string]interface{}) (result error) {
-	dir := os.Getenv("HUB_REPORT_DIR")
-	if dir == "" {
-		home, err := os.UserConfigDir()
-		if err != nil {
-			return errors.New("private report directory required")
-		}
-		dir = filepath.Join(home, "server-hub", "reports")
-	}
-	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
-		return errors.New("report directory must be absolute")
-	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return errors.New("report directory unavailable")
-	}
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
-		return errors.New("unsafe report directory")
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	// Lock the directory for local multi-process exclusion, including final shutdown flushes.
-	d, err := root.Open(".")
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	if err = syscall.Flock(int(d.Fd()), syscall.LOCK_EX); err != nil {
-		return err
-	}
-	defer syscall.Flock(int(d.Fd()), syscall.LOCK_UN)
-	prefix := fmt.Sprintf("%x-", sha256.Sum256([]byte(fmt.Sprintf("%s/%d/%d", c.baseURL, c.machineID, c.nodeID))))
-	entries, err := d.ReadDir(4097)
-	if err != nil && err != io.EOF {
-		return err
-	}
-	var names []string
-	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), prefix) && strings.HasSuffix(entry.Name(), ".packet") {
-			names = append(names, entry.Name())
-		}
-	}
-	sort.Strings(names)
-	data, hasUsage := payload["traffic"].(map[string][2]int64)
+	data, _ := payload["traffic"].(map[string][2]int64)
 	delete(payload, "traffic")
-	if hasUsage && (len(entries) > 4096 || len(names) >= 512) {
-		// Drain earlier packets even at the limit. The caller must retain this new, unpersisted delta.
-		defer func() { result = errors.New("report queue capacity exhausted; retain new counters") }()
-	} else if hasUsage && len(data) > 0 {
-		event := rand.Text()
-		packet := durableReport{event, time.Now().Unix(), data}
-		buf, err := json.Marshal(packet)
-		if err != nil || len(buf) > 480*1024 {
-			return errors.New("usage event exceeds local limit")
+	j, err := c.openJournal()
+	if err != nil {
+		return errors.New("usage journal unavailable")
+	}
+	defer j.root.Close()
+	// An error before publication returns new counters to the tracker. An error
+	// after publication never does, even when the directory sync itself failed.
+	defer func() {
+		if result != nil && j.published {
+			result = pendingReport{}
 		}
-		name := fmt.Sprintf("%s%020d-%s.packet", prefix, time.Now().UnixNano(), event)
-		tmp := name + ".tmp"
-		f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			return err
+		if j.full {
+			result = errors.New("usage journal full; retain unpersisted counters")
 		}
-		_, err = f.Write(buf)
-		if err == nil {
-			err = f.Sync()
-		}
-		closeErr := f.Close()
-		if err != nil || closeErr != nil {
-			return errors.New("report staging failed")
-		}
-		if root.Rename(tmp, name) != nil {
-			return errors.New("could not publish pending report")
-		}
-		// After publication never return this delta to the tracker under a different id.
-		if d.Sync() != nil {
+	}()
+	if err = j.locked(func(d *os.File) error { return j.prepare(d, data) }); err != nil {
+		return errors.New("usage journal staging failed")
+	}
+	if j.claim == "" {
+		if j.busy {
 			return pendingReport{}
 		}
-		names = append(names, name)
+		if c.postJSON("/api/server/report", payload) != nil {
+			return errors.New("status not acknowledged")
+		}
+		return nil
 	}
-	// Send fresh status separately so replay never replaces newer authorization state.
+	var delay time.Duration
+	defer func() {
+		if j.release(delay) != nil {
+			result = pendingReport{}
+		}
+	}()
+	// No flock or database lock is held while calling the server or sleeping.
 	statusErr := c.postJSON("/api/server/report", payload)
-	for i, name := range names {
-		if i >= 16 {
+	processed := 0
+	deferred := false
+	for _, name := range j.names {
+		if processed >= 16 {
 			return pendingReport{}
 		}
-		info, err := root.Lstat(name)
-		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 480*1024 || info.Sys().(*syscall.Stat_t).Nlink != 1 {
+		r, err := j.read(name)
+		if err != nil && !errors.Is(err, errPacket) {
 			return pendingReport{}
 		}
-		bytes, err := root.ReadFile(name)
-		var r durableReport
-		if err != nil || json.Unmarshal(bytes, &r) != nil || r.Event == "" || !strings.HasSuffix(name, "-"+r.Event+".packet") || len(r.Traffic) == 0 {
-			return pendingReport{}
+		if err == nil && r.At > time.Now().Unix()+30 {
+			deferred = true
+			continue
 		}
-		var confirmed bool
-		for retry := 0; retry < 3; retry++ {
-			if retry > 0 {
-				time.Sleep(time.Duration(1<<(retry-1)) * time.Second)
+		processed++
+		decision := deliveryDecision{reason: "corrupt"}
+		if err == nil {
+			for n := 0; n < 3; n++ {
+				if n > 0 {
+					time.Sleep(time.Second << (n - 1))
+				}
+				decision = c.submitSaved(r)
+				if decision.reason != "retry" {
+					break
+				}
 			}
-			if c.submitSaved(r) {
-				confirmed = true
-				break
-			}
 		}
-		if !confirmed || root.Remove(name) != nil || d.Sync() != nil {
+		switch decision.reason {
+		case "future":
+			deferred = true
+		case "confirmed", "unbound", "conflict", "invalid", "corrupt":
+			if j.finish(name, decision.reason) != nil {
+				return pendingReport{}
+			}
+		default:
+			delay = decision.delay
+			log.Printf("usage pending reason=%s", decision.reason)
 			return pendingReport{}
 		}
 	}
-	if hasUsage && statusErr != nil {
+	if deferred {
+		log.Print("usage pending reason=future")
 		return pendingReport{}
 	}
-	return statusErr
+	if statusErr != nil {
+		return errors.New("status not acknowledged")
+	}
+	return nil
 }

@@ -22,6 +22,10 @@ pub enum Failure {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Error(pub Failure, pub &'static str);
 pub const BAD: Error = Error(Failure::Invalid, "invalid request");
+pub const USAGE_UNBOUND: Error = Error(Failure::Forbidden, "usage binding no longer applies");
+pub const FUTURE_USAGE: Error = Error(Failure::Invalid, "usage timestamp ahead of billing clock");
+pub const EVENT_CONFLICT: Error = Error(Failure::Conflict, "different usage for existing event");
+pub const INVALID_USAGE: Error = Error(Failure::Invalid, "invalid usage entries");
 pub const AUTH: Error = Error(Failure::Unauthorized, "invalid credential");
 pub const DENY: Error = Error(Failure::Forbidden, "permission denied");
 pub const MISSING: Error = Error(Failure::Missing, "not found");

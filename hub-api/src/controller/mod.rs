@@ -128,7 +128,15 @@ impl IntoResponse for Error {
     fn into_response(self) -> Response {
         let status =
             StatusCode::from_u16(self.0.code() as u16).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        (status, Json(json!({"error":self.1}))).into_response()
+        let mut body = json!({"error":self.1});
+        match self {
+            FUTURE_USAGE => body["code"] = json!("future_usage"),
+            USAGE_UNBOUND => body["code"] = json!("usage_unbound"),
+            EVENT_CONFLICT => body["code"] = json!("event_conflict"),
+            INVALID_USAGE => body["code"] = json!("invalid_usage"),
+            _ => {}
+        }
+        (status, Json(body)).into_response()
     }
 }
 async fn admin(

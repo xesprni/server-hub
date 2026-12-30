@@ -198,6 +198,9 @@ def main():
         files[str(path)] = str(target)
     extension = Path(__file__).resolve().with_name("node-report.go")
     files[str(root / "internal/panel/hub_outbox.go")] = str(extension)
+    files[str(root / "internal/panel/hub_journal.go")] = str(
+        extension.with_name("node-journal.go")
+    )
     if "--with-test" in sys.argv[3:]:
         files[str(root / "internal/panel/hub_outbox_test.go")] = str(
             extension.parent.parent / "tests/usage_queue_test.go"
