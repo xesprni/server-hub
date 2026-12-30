@@ -88,6 +88,7 @@ mod tests {
             caps: vec!["monitor".into()],
             client: Client::new(),
             enabled: Default::default(),
+            transport: Default::default(),
         };
         let deadline = shared::now() + 600;
         let job = |id| Task {

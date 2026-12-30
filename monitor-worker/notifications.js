@@ -49,7 +49,14 @@ function targets(env, event) {
     ]);
   return jobs;
 }
-export async function notify(db, env, event, send = http) {
+export async function notify(
+  db,
+  env,
+  event,
+  send = http,
+  decide = (status, n, max) =>
+    status >= 200 && status < 300 ? 1 : status === -1 || n >= max ? -1 : 0,
+) {
   const jobs = targets(env, event);
   let complete = true;
   const max = Math.min(
@@ -66,8 +73,9 @@ export async function notify(db, env, event, send = http) {
     try {
       status = address ? await send(channel, address, payload, event.id) : -1;
     } catch {}
-    const ok = status >= 200 && status < 300,
-      dead = status === -1 || acquired.attempts >= max;
+    const result = decide(status, acquired.attempts, max),
+      ok = result === 1,
+      dead = result === -1;
     await db.settle(
       event.id,
       channel,

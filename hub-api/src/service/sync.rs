@@ -30,7 +30,7 @@ impl Hub {
                     } else {
                         json!([])
                     };
-                    values.push(json!({"host":h.id,"region":h.grp,"digest":digest,"rules":h.rules,"probes":probes,"revision":h.monitor_rev}));
+                    values.push(json!({"host":h.id,"region":h.grp,"digest":digest,"rules":h.rules,"probes":probes,"revision":h.monitor_rev,"generation":h.generation}));
                 }
                 // Always deliver tombstones separately. A malformed neighbour cannot delay revocation.
                 let (disable, enable) = values.into_iter().partition(|v| v["digest"].is_null());
@@ -85,7 +85,7 @@ impl Hub {
                 if h.revoked {
                     continue;
                 }
-                ids.push(h.id.clone());
+                ids.push(h);
                 let start = feed.cursor.unwrap_or(end - 21600).max(end - 30 * 86400);
                 let from = if replay || start < end {
                     start - 3600
@@ -114,35 +114,54 @@ impl Hub {
         }
         Ok(())
     }
-    async fn import_events(&self, hosts: &[String]) -> Result<()> {
-        let events = worker("incidents", &json!({"hosts":hosts})).await?;
-        let V::Array(events) = events else {
-            return Err(DOWN);
-        };
-        ensure(
-            events.iter().all(|e| {
-                e["host"]
-                    .as_str()
-                    .is_some_and(|s| hosts.iter().any(|h| h == s))
-            }),
-            DOWN,
-        )?;
-        let tx = self.store.begin().await?;
-        tx.ingest(events).await?;
-        tx.commit().await
+    async fn import_events(&self, hosts: &[&Host]) -> Result<()> {
+        let names = hosts.iter().map(|h| &h.id).collect::<Vec<_>>();
+        let mut after = hosts.iter().map(|h| h.incident_cursor).min().ok_or(DOWN)?;
+        for _ in 0..8 {
+            let page = worker("incidents", &json!({"hosts":names,"after":after})).await?;
+            let next = num(&page, "cursor")?;
+            let events = page["events"].as_array().ok_or(DOWN)?;
+            ensure(
+                next >= after && events.len() <= 200 && (events.is_empty() || next > after),
+                DOWN,
+            )?;
+            if events.is_empty() {
+                break;
+            }
+            for e in events {
+                ensure(
+                    hosts.iter().any(|h| {
+                        e["host"] == h.id && e["generation"].as_i64().unwrap_or(0) == h.generation
+                    }),
+                    DOWN,
+                )?;
+            }
+            let tx = self.store.begin().await?;
+            tx.advance_feed(hosts, next).await?;
+            tx.ingest(events.clone()).await?;
+            tx.commit().await?;
+            if page["more"] != true {
+                break;
+            }
+            after = next;
+        }
+        Ok(())
     }
     async fn archive(&self, hosts: &[String], mut from: i64, end: i64) -> Result<()> {
         while from < end {
             let until = (from + 3600).min(end);
             let mut reduced = BTreeMap::new();
+            let mut generations = BTreeMap::new();
             pages(hosts, from, until, None, |row| {
                 let host = key(&row, "host")?.to_owned();
+                generations.insert(host.clone(), row["generation"].as_i64().unwrap_or(0));
                 accumulate(reduced.entry(host).or_default(), &[row])
             })
             .await?;
             let mut rows = vec![];
             for (host, items) in reduced {
-                for ((source, hour), data) in items {
+                for ((source, hour), mut data) in items {
+                    data["generation"] = json!(generations[&host]);
                     rows.push((host.clone(), source, hour, data))
                 }
             }

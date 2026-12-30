@@ -182,6 +182,7 @@ pub async fn run(agent: Arc<Agent>) {
     };
     let url = format!("{host}/sample");
     let mut seq = 0;
+    let mut unavailable = 0u8;
     let mut extras = json!({});
     loop {
         let enabled = agent.enabled.read().await.clone();
@@ -263,6 +264,10 @@ pub async fn run(agent: Arc<Agent>) {
         .await
         {
             Ok(v) => {
+                unavailable = 0;
+                agent
+                    .transport
+                    .store(1, std::sync::atomic::Ordering::Relaxed);
                 if env::var_os("HUB_CANDIDATE").is_some() {
                     let _ = atomic(
                         &agent.state.join("monitor-online"),
@@ -276,7 +281,15 @@ pub async fn run(agent: Arc<Agent>) {
                 }
                 seconds(&v, "interval", 60)
             }
-            Err(_) => Duration::from_secs(5),
+            Err(_) => {
+                unavailable = unavailable.saturating_add(1);
+                if unavailable >= 3 {
+                    agent
+                        .transport
+                        .store(2, std::sync::atomic::Ordering::Relaxed)
+                }
+                Duration::from_secs(5)
+            }
         };
         sleep(delay).await
     }

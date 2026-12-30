@@ -39,3 +39,20 @@ export const deliveries = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.id, t.channel] })],
 );
+
+export const frames = sqliteTable(
+  "metric_frames",
+  {
+    at: integer().notNull(),
+    host: text().notNull(),
+    generation: integer().notNull(),
+    payload: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.at, t.host, t.generation] })],
+);
+export const feed = sqliteTable("incident_feed", {
+  seq: integer().primaryKey({ autoIncrement: true }),
+  id: text().notNull().unique(),
+  host: text().notNull(),
+  generation: integer().notNull(),
+});

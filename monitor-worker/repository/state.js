@@ -1,71 +1,138 @@
-// Durable Object storage is accessed here, including set-wise sample operations.
+// A single checkpoint per host sample. Alert work is committed in the same multi-key write.
+const queueKey = (at, id) =>
+  "outbox:" + String(at).padStart(12, "0") + ":" + id;
+const chunk = async (store, keys) => {
+  for (let n = 0; n < keys.length; n += 100)
+    await store.delete(keys.slice(n, n + 100));
+};
 export class State {
   constructor(ctx) {
     this.store = ctx.storage;
+    this.gate = (fn) => ctx.blockConcurrencyWhile(fn);
   }
   settings() {
     return this.store.get("settings");
   }
-  saveSettings(value) {
-    return this.store.put("settings", value);
+  saveSettings(v) {
+    return this.store.put("settings", v);
   }
   hosts() {
     return this.store.list({ prefix: "host:" });
   }
-  host(name) {
-    return this.store.get("host:" + name);
+  async host(id) {
+    const cfg = await this.store.get("host:" + id);
+    if (cfg && !cfg.packed) await this.upgrade(id, cfg);
+    return cfg;
+  }
+  async upgrade(id, cfg) {
+    // Import the old latches only for an unchanged identity. Legacy buckets have their own drain.
+    const prefix = "failure:" + id + ":";
+    const old = await this.store.list({ prefix });
+    cfg.failures = Object.fromEntries(
+      Array.from(old, ([key, v]) => [key.slice(prefix.length), v]),
+    );
+    cfg.generation ??= 0;
+    cfg.packed = true;
+    cfg.frames = {};
+    cfg.seen = Object.fromEntries(
+      (cfg.sources || []).map((k) => [k, cfg.last]),
+    );
+    await this.store.put("host:" + id, cfg);
+    await chunk(this.store, Array.from(old.keys()));
   }
   async configure(changes, at) {
-    const existing = await this.store.get(changes.map((c) => "host:" + c.host));
-    const versions = await this.store.get(
-      changes.map((c) => "revision:" + c.host),
-    );
     const revoked = [];
-    const updates = {},
-      remove = [];
-    for (const value of changes) {
-      const k = "host:" + value.host,
-        prev = existing.get(k);
-      const rev = "revision:" + value.host;
-      if ((versions.get(rev) ?? -1) > (value.revision ?? 0)) continue;
-      updates[rev] = value.revision ?? 0;
-      if (!value.digest || (prev && prev.digest !== value.digest))
-        revoked.push(value.host);
-      if (!value.digest) {
-        remove.push(k);
-        continue;
-      }
-      updates[k] = {
-        ...value,
-        sources: prev?.digest === value.digest ? prev.sources || [] : [],
-        last: prev?.digest === value.digest ? prev.last || at : at,
-        seq: prev?.digest === value.digest ? prev.seq : 0,
-      };
-    }
     await this.store.transaction(async (tx) => {
-      if (remove.length) await tx.delete(remove);
-      if (Object.keys(updates).length) await tx.put(updates);
+      for (const value of changes) {
+        const key = "host:" + value.host,
+          stamp = "revision:" + value.host;
+        const previous = await tx.get(key),
+          revision = (await tx.get(stamp)) ?? -1;
+        const next = value.revision ?? revision + 1;
+        if (next <= revision) continue;
+        const same =
+          previous && previous.digest === value.digest && !previous.retired;
+        if (!same) {
+          revoked.push(value.host);
+          for (const label of ["failure", "bucket"]) {
+            const prefix = label + ":" + value.host + ":";
+            await chunk(tx, Array.from((await tx.list({ prefix })).keys()));
+          }
+        }
+        await tx.put(stamp, next);
+        if (!value.digest) {
+          await tx.delete(key);
+          continue;
+        }
+        const generation =
+          value.generation ?? (same ? (previous.generation ?? 0) : next);
+        const init = same
+          ? previous
+          : {
+              seq: 0,
+              last: at,
+              sources: [],
+              seen: {},
+              failures: {},
+              frames: {},
+              packed: true,
+            };
+        const cfg = {
+          ...value,
+          host: value.host,
+          revision: next,
+          generation,
+          packed: init.packed,
+          seq: init.seq,
+          last: init.last,
+          frames: init.frames || {},
+          failures: init.failures || {},
+          sources: init.sources || [],
+          seen: init.seen || {},
+          stats: init.stats || {},
+        };
+        await tx.put(key, cfg);
+      }
+      const fleet = await tx.list({ prefix: "host:", limit: 101 });
+      if (fleet.size > 100) throw Error("fleet capacity reached");
+      await tx.put("fleetSize", fleet.size);
     });
     if (!(await this.store.getAlarm())) await this.schedule();
     return revoked;
   }
+  fleetSize() {
+    return this.store.get("fleetSize").then((n) => n || 30);
+  }
   async invalidate(events) {
-    const all = {};
-    for (const { id, kind, target } of events) {
-      const key = "access:" + kind + ":" + target;
-      all[key] = Math.max(id, all[key] || 0, (await this.store.get(key)) || 0);
+    const keys = [
+      ...new Set(events.map((e) => "access:" + e.kind + ":" + e.target)),
+    ];
+    if (!keys.length) return;
+    const old = await this.store.get(keys),
+      changes = {};
+    for (const { kind, target, id } of events) {
+      const key = "access:" + kind + ":" + target,
+        prev = old.get(key);
+      const stamp = Math.max(
+        id,
+        changes[key]?.stamp || 0,
+        prev?.stamp ?? prev ?? 0,
+      );
+      changes[key] = {
+        stamp,
+        until: kind === "session" ? Math.floor(Date.now() / 1000) + 1800 : null,
+      };
     }
-    if (Object.keys(all).length) await this.store.put(all);
+    await this.store.put(changes);
   }
-  async authorized(ticket) {
+  async authorized(t) {
     const keys = ["host", "session", "actor", "role"]
-      .filter((k) => ticket[k])
-      .map((k) => "access:" + k + ":" + ticket[k]);
-    const stamps = await this.store.get(keys);
-    return keys.every((k) => (stamps.get(k) || 0) <= ticket.stamp);
-  }
-  async pending() {
-    return this.store.list({ prefix: "event:", limit: 20 });
+      .filter((k) => t[k])
+      .map((k) => "access:" + k + ":" + t[k]);
+    const states = await this.store.get(keys);
+    return keys.every(
+      (k) => (states.get(k)?.stamp ?? states.get(k) ?? 0) <= t.stamp,
+    );
   }
   schedule() {
     return this.store.setAlarm(Date.now() + 15000);
@@ -74,65 +141,102 @@ export class State {
     return this.store.put("ticket:" + hash, value);
   }
   async consume(hash) {
-    const k = "ticket:" + hash;
-    const t = await this.store.get(k);
+    const k = "ticket:" + hash,
+      t = await this.store.get(k);
     return t && (await this.store.delete(k)) ? t : null;
   }
   async expireTickets(at) {
-    const expired = Array.from(await this.store.list({ prefix: "ticket:" }))
-      .filter(([, v]) => at > v.until)
-      .map(([k]) => k);
-    for (let i = 0; i < expired.length; i += 100)
-      await this.store.delete(expired.slice(i, i + 100));
-  }
-  stats() {
-    return this.store.get("stats");
-  }
-  async buckets(host, sources, at) {
-    const key = (s) => "bucket:" + host + ":" + s + ":" + at;
-    const batch = await this.store.get(sources.map(key));
-    return { key, previous: (s) => batch.get(key(s)) };
-  }
-  saveSample(host, config, stats, values) {
-    const batch = Object.keys(values).filter((k) => k.startsWith("event:"));
-    if (batch.length) {
-      const events = batch.map((k) => values[k]);
-      for (const k of batch) delete values[k];
-      values[batch[0]] = events;
+    const expired = [];
+    for (const [k, t] of await this.store.list({ prefix: "ticket:" }))
+      if (t.until < at) expired.push(k);
+    for (const [k, t] of await this.store.list({ prefix: "access:session:" })) {
+      if (typeof t === "number")
+        await this.store.put(k, { stamp: t, until: at + 1800 });
+      else if (t.until <= at) expired.push(k);
     }
-    return this.store.put({ ...values, ["host:" + host]: config, stats });
+    await chunk(this.store, expired);
   }
-  async expired(at, step) {
-    return Array.from(await this.store.list({ prefix: "bucket:" }))
-      .filter(([, b]) => b.at + (b.step || step) + 120 < at)
-      .slice(0, 80);
+  async saveSample(host, cfg, stats, events) {
+    const writes = { ["host:" + host]: { ...cfg, stats } };
+    for (const event of events)
+      writes[queueKey(event.at, event.id)] = {
+        event,
+        channels: {},
+        attempt: 0,
+      };
+    if (events.length) {
+      const size = (await this.store.get("queued")) || 0;
+      if (size + events.length > 2048) throw Error("alert backlog full");
+      writes.queued = size + events.length;
+    }
+    await this.store.put(writes);
+  }
+  async ready(at) {
+    const batch = await this.store.list({ prefix: "outbox:", limit: 8 });
+    return Array.from(batch).filter(([k]) => k <= queueKey(at, "~"));
+  }
+  async pending() {
+    return this.store.list({ prefix: "event:", limit: 8 });
+  }
+  async legacyFrames(at) {
+    return Array.from(await this.store.list({ prefix: "bucket:", limit: 96 }))
+      .filter(([, b]) => b.at + (b.step || 300) + 120 < at)
+      .slice(0, 60);
   }
   remove(keys) {
     return this.store.delete(keys);
   }
+  persist(key, job) {
+    return this.store.put(key, job);
+  }
+  async finish(key, job, when) {
+    // Queue depth is shared with the synchronous ingress and updated under the same gate.
+    return this.gate(async () => {
+      await this.store.transaction(async (tx) => {
+        if (!(await tx.get(key))) return;
+        if (when) await tx.put(queueKey(when, job.event.id), job);
+        else
+          await tx.put(
+            "queued",
+            Math.max(0, ((await tx.get("queued")) || 1) - 1),
+          );
+        await tx.delete(key);
+      });
+    });
+  }
+  async ackFrames(frames) {
+    await this.gate(async () => {
+      const updates = {};
+      for (const f of frames) {
+        const k = "host:" + f.host;
+        const cfg = updates[k] || (await this.store.get(k));
+        if (!cfg || cfg.generation !== f.generation || !cfg.frames?.[f.at])
+          continue;
+        delete cfg.frames[f.at];
+        updates[k] = cfg;
+      }
+      if (Object.keys(updates).length) await this.store.put(updates);
+    });
+  }
+  health() {
+    return this.store.get("health");
+  }
+  note(value) {
+    return this.store.put("health", value);
+  }
+  queueSize() {
+    return this.store.get("queued").then((n) => n || 0);
+  }
   lastCleanup() {
     return this.store.get("cleanup");
   }
-  deferCleanup(deadline) {
-    return this.store.put("cleanup", deadline);
+  deferCleanup(at) {
+    return this.store.put("cleanup", at);
   }
-  offline(hosts) {
-    return this.store.get(hosts.map((h) => "failure:" + h + ":offline"));
-  }
-  async saveOffline(changes) {
-    if (Object.keys(changes).length) await this.store.put(changes);
-  }
-  failures(host, sources) {
-    return this.store.get(sources.map((s) => "failure:" + host + ":" + s));
-  }
-  async regions(source, entries) {
-    const states = await this.store.get(
-      entries.map(([id]) => "failure:" + id + ":" + source),
-    );
-    return entries.map(([id, cfg]) => [
-      id,
-      cfg,
-      states.get("failure:" + id + ":" + source) || 0,
-    ]);
+  async migrate(history) {
+    const prev = await this.store.get("legacyCursor");
+    if (prev === "done") return;
+    const id = await history.backfill(prev ?? 0);
+    await this.store.put("legacyCursor", id ?? "done");
   }
 }

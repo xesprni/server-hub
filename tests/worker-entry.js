@@ -1,7 +1,7 @@
 // Test entry used only by local Wrangler. Neither destinations nor tokens are user-supplied.
 import { Fleet as Base } from "../monitor-worker/index.js";
 export { default } from "../monitor-worker/index.js";
-export class Fleet extends Base {
+class Receiver extends Base {
   constructor(ctx, env) {
     super(ctx, {
       ...env,
@@ -44,3 +44,6 @@ export class Fleet extends Base {
     };
   }
 }
+
+import { faultHarness } from "./worker-harness.js";
+export class Fleet extends faultHarness(Receiver) {}

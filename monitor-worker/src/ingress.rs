@@ -40,7 +40,10 @@ pub async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response
         if req.method() != Method::Get {
             return reject(405);
         }
-        return stub.fetch_with_request(req).await;
+        return match stub.fetch_with_request(req).await {
+            Ok(r) => Ok(r),
+            Err(_) => reject(503),
+        };
     }
     if req.method() != Method::Post {
         return reject(405);
@@ -60,11 +63,9 @@ pub async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response
         }
     }
     let len = req.headers().get("Content-Length")?;
-    if let Some(v) = &len
-        && (!v.bytes().all(|b| b.is_ascii_digit())
-            || v.parse::<usize>().map_or(true, |n| n > 65536))
-    {
-        return reject(413);
+    let check = crate::length_status(len.as_deref());
+    if check != 200 {
+        return reject(check);
     }
     let mut body = Vec::new();
     let Ok(mut stream) = req.stream() else {
@@ -78,7 +79,7 @@ pub async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response
         body.extend_from_slice(&bytes);
     }
     if !crate::allowed_length(len.as_deref(), body.len()) {
-        return reject(413);
+        return reject(400);
     }
     let headers = Headers::new();
     headers.set("Content-Type", "application/json")?;

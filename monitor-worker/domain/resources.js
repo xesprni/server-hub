@@ -43,21 +43,39 @@ export function estimate(active, step, env) {
     0,
   );
   const records = (streams * 86400) / step;
-  // Row, composite primary index and time index, for both insert and expiry.
-  const writes = records * 6 + Math.max(0, Number(env.OTHER_DAILY_WRITES) || 0);
+  const frames = (active.length * 86400) / step;
+  const writes = frames * 4 + Math.max(0, Number(env.OTHER_DAILY_WRITES) || 0);
+  const expectedSamples = active.reduce(
+    (n, h) => n + 86400 / (h.rules?.idle || 60),
+    0,
+  );
+  const checkpointWrites = expectedSamples + frames + 5760;
+  const doLimit = Number(env.DO_WRITE_BUDGET || 100000);
+  const estimatedBytes =
+    (frames * 100 + records * 300) * Number(env.RETENTION_DAYS || 30);
+  const peak = Math.max(
+    writes / Number(env.WRITE_BUDGET || 100000),
+    checkpointWrites / doLimit,
+    estimatedBytes / Number(env.STORAGE_BUDGET || 500000000),
+  );
   const limit = Number(env.WRITE_BUDGET || 100000);
   return {
+    frames,
     streams,
+    expectedSamples,
+    checkpointWrites,
+    doLimit,
+    estimatedBytes,
     records,
     estimatedRollingWrites: writes,
     writeBudget: limit,
     level:
-      writes >= limit
+      peak >= 1
         ? "critical"
-        : writes / limit >= Number(env.WARN_RATIO || 0.8)
+        : peak >= Number(env.WARN_RATIO || 0.8)
           ? "warning"
           : "normal",
     basis:
-      "Observed, assigned and configured streams; two indexes, insert and expiry; optional reserve for other writes. Estimate only.",
+      "Per host frames plus compound index, expiry and optional reserve. DO checkpoints include alarms but exclude alerts and live traffic. Estimates only.",
   };
 }

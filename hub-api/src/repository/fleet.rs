@@ -19,6 +19,9 @@ impl From<hosts::Model> for Host {
             engines: h.engines,
             synced: h.synced,
             monitor_rev: h.monitor_rev,
+            generation: h.generation,
+            monitor_unreachable: h.monitor_unreachable,
+            incident_cursor: h.incident_cursor,
             expires: h.expires,
         }
     }
@@ -116,6 +119,7 @@ impl Tx {
             enrollment: Set(None),
             secret: Set(Some(v.control)),
             monitor: Set(Some(v.monitor)),
+            monitor_unreachable: Set(false),
             policy: Set(v.caps.clone()),
             caps: Set(v.caps),
             revoked: Set(false),
@@ -129,6 +133,11 @@ impl Tx {
             .set(h)
             .col_expr(H::Rev, Expr::col(H::Rev).add(1))
             .col_expr(H::MonitorRev, Expr::col(H::MonitorRev).add(1))
+            .col_expr(
+                H::Generation,
+                Expr::col(H::Generation).add(Expr::case(H::Revoked.eq(true), 1).finally(0)),
+            )
+            .col_expr(H::IncidentCursor, Expr::value(0))
             .filter(H::Enrollment.eq(v.enrollment))
             .filter(H::Expires.gt(now()))
             .exec_with_returning(&self.0)

@@ -7,3 +7,12 @@ CREATE INDEX IF NOT EXISTS incidents_pending ON incidents(delivered,at);
 CREATE INDEX IF NOT EXISTS metric_time ON metric_5m(at,host,source);
 CREATE INDEX IF NOT EXISTS incident_time ON incidents(at,id);
 CREATE INDEX IF NOT EXISTS delivery_due ON notification_deliveries(retry_at) WHERE sent IS NULL;
+
+-- Additive rollout. Old rowid metrics remain queryable until their own retention cutoff.
+CREATE TABLE IF NOT EXISTS metric_frames(
+ at INTEGER NOT NULL,host TEXT NOT NULL,generation INTEGER NOT NULL, payload TEXT NOT NULL,
+ PRIMARY KEY(at,host,generation));
+CREATE TABLE IF NOT EXISTS incident_feed(
+ seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, host TEXT NOT NULL,
+ generation INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS feed_host ON incident_feed(host,generation,seq);

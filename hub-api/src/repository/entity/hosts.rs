@@ -20,6 +20,9 @@ pub struct Model {
     pub engines: Json,
     pub rules: Json,
     pub monitor_rev: i64,
+    pub generation: i64,
+    pub monitor_unreachable: bool,
+    pub incident_cursor: i64,
     pub synced: i64,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

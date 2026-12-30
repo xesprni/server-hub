@@ -1216,6 +1216,7 @@ name = "monitor-worker"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "serde_json",
  "sha2",
  "subtle",
  "wasm-bindgen",

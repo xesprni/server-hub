@@ -1,0 +1,77 @@
+import { core, bucket, time } from "./metrics.js";
+const snapshot = (c) => ({
+  host: c.host,
+  region: c.region,
+  last: c.last,
+  rules: { offline: c.rules?.offline },
+  failures: c.failures || {},
+  probes: c.probes,
+  sources: c.sources,
+});
+export function decide(host, cfg, peers, points, at) {
+  const input = {
+    host,
+    at,
+    cfg: { ...snapshot(cfg), rules: cfg.rules },
+    peers: peers.map(snapshot),
+    points,
+  };
+  const out = core.evaluate(JSON.stringify(input));
+  if (!out) throw Error("invalid observation");
+  const { failures, events, quality } = JSON.parse(out);
+  cfg.failures = failures;
+  return {
+    events: events.map((e) => ({
+      ...e,
+      host,
+      id: crypto.randomUUID(),
+      generation: cfg.generation,
+    })),
+    quality,
+  };
+}
+export function collect(cfg, samples, quality, at, step) {
+  const frame = (cfg.frames[at] ??= {
+    host: cfg.host,
+    generation: cfg.generation,
+    step,
+    at,
+    values: {},
+  });
+  for (const [i, s] of samples.entries()) {
+    if (quality[i] === -1) continue;
+    const b = bucket(
+      frame.values[s.source],
+      cfg.host,
+      s,
+      at,
+      step,
+      quality[i] === 1,
+    );
+    // Keep the checkpoint small even for maliciously verbose diagnostic objects.
+    if (JSON.stringify(b.detail).length > 1024) b.detail = { truncated: true };
+    frame.values[s.source] = b;
+  }
+  const times = Object.keys(cfg.frames).sort((a, b) => Number(a) - Number(b));
+  let n = JSON.stringify(cfg.frames).length;
+  while (times.length > 24 || (n > 240000 && times.length > 1)) {
+    const k = times.shift();
+    n -= JSON.stringify(cfg.frames[k]).length;
+    delete cfg.frames[k];
+    cfg.stats.dropped = (cfg.stats.dropped || 0) + 1;
+  }
+}
+export function sources(cfg, samples, now = time()) {
+  cfg.seen ??= {};
+  const keep = new Set(["host", ...(cfg.probes || [])]);
+  for (const k of Object.keys(cfg.seen)) {
+    if (now - cfg.seen[k] > 3600 && !keep.has(k)) {
+      delete cfg.seen[k];
+      delete cfg.failures[k];
+      delete cfg.failures["interrupted:" + k];
+    }
+  }
+  for (const s of samples) cfg.seen[s.source] = now;
+  cfg.sources = Object.keys(cfg.seen);
+  return cfg.sources.length <= 96;
+}

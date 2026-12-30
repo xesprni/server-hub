@@ -33,6 +33,7 @@ struct Agent {
     client: Client,
     caps: Vec<String>,
     enabled: tokio::sync::RwLock<Vec<String>>,
+    transport: std::sync::atomic::AtomicU8,
 }
 #[tokio::main]
 async fn main() -> Result<()> {

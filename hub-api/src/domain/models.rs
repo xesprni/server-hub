@@ -19,6 +19,12 @@ pub struct Host {
     pub rules: V,
     #[serde(skip)]
     pub monitor_rev: i64,
+    #[serde(skip)]
+    pub generation: i64,
+    #[serde(skip)]
+    pub monitor_unreachable: bool,
+    #[serde(skip)]
+    pub incident_cursor: i64,
     pub synced: i64,
     pub registered: bool,
 }

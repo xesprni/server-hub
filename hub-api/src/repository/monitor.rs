@@ -9,6 +9,7 @@ fn latest(before: i64, tie: &str) -> sea_orm::Select<incidents::Entity> {
         .cast_json_field("at")
         .cast_as(Alias::new("bigint"));
     incidents::Entity::find()
+ .filter(Expr::cust("EXISTS(SELECT 1 FROM hosts h WHERE h.id=incidents.host AND NOT h.revoked AND h.generation=coalesce((incidents.data->>'generation')::bigint,0))"))
         .filter(
             Condition::any().add(Expr::expr(at.clone()).lt(before)).add(
                 Condition::all()
@@ -25,6 +26,16 @@ fn latest(before: i64, tie: &str) -> sea_orm::Select<incidents::Entity> {
         .order_by_desc(I::Id)
 }
 impl Tx {
+    pub async fn transport_state(&self, host: &str, unreachable: bool) -> Result<()> {
+        saved(
+            hosts::Entity::update_many()
+                .filter(H::Id.eq(host))
+                .col_expr(H::MonitorUnreachable, Expr::value(unreachable))
+                .exec(&self.0)
+                .await?
+                .rows_affected,
+        )
+    }
     pub async fn save_settings(&self, data: &V) -> Result<()> {
         use monitor_settings::{ActiveModel, Column, Entity};
         Entity::insert(ActiveModel {
@@ -82,7 +93,7 @@ impl Tx {
     pub async fn hourly(&self, host: &str, source: &str, from: i64, until: i64) -> Result<V> {
         Ok(V::Array(
             Hours::find()
-                .filter(M::Host.eq(host))
+                .filter(M::Host.eq(host)).filter(Expr::cust("EXISTS(SELECT 1 FROM hosts h WHERE h.id=metric_1h.host AND h.generation=coalesce((metric_1h.data->>'generation')::bigint,0))"))
                 .filter(M::Source.eq(source))
                 .filter(M::Hour.gte(from))
                 .filter(M::Hour.lt(until))
@@ -104,6 +115,29 @@ impl Tx {
             )
             .await?,
         ))
+    }
+    pub async fn advance_feed(&self, hosts: &[&Host], cursor: i64) -> Result<()> {
+        let mut criteria = Condition::any();
+        for h in hosts {
+            criteria = criteria.add(
+                Condition::all()
+                    .add(H::Id.eq(&h.id))
+                    .add(H::Generation.eq(h.generation)),
+            )
+        }
+        let count = hosts::Entity::update_many()
+            .filter(criteria)
+            .filter(H::Revoked.eq(false))
+            .col_expr(
+                H::IncidentCursor,
+                Expr::case(H::IncidentCursor.lt(cursor), cursor)
+                    .finally(Expr::col(H::IncidentCursor))
+                    .into(),
+            )
+            .exec(&self.0)
+            .await?
+            .rows_affected;
+        ensure(count == hosts.len() as u64, CONFLICT)
     }
     pub async fn ingest(&self, events: Vec<V>) -> Result<()> {
         for chunk in events.chunks(1000) {
@@ -129,6 +163,15 @@ impl Tx {
         until: i64,
         values: Vec<(String, String, i64, V)>,
     ) -> Result<()> {
+        let current = self.fleet(hosts).await?;
+        ensure(
+            values.iter().all(|(host, _, _, data)| {
+                current
+                    .get(host)
+                    .is_some_and(|h| !h.revoked && data["generation"] == h.generation)
+            }),
+            CONFLICT,
+        )?;
         for chunk in values.chunks(1000) {
             let rows = chunk
                 .iter()

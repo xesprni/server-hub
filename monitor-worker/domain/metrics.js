@@ -1,4 +1,3 @@
-import { resource } from "./resources.js";
 import * as core from "../build/index_bg.js";
 export { core };
 export const time = () => Math.floor(Date.now() / 1000);
@@ -30,47 +29,6 @@ export function bucket(previous, host, s, at, step, ok) {
   if (Number.isSafeInteger(s.bytes) && s.bytes >= 0) b.bytes += s.bytes;
   if (s.detail && JSON.stringify(s.detail).length <= 4096) b.detail = s.detail;
   return b;
-}
-export function threshold(rule, source) {
-  return source === "offline" ? 1 : rule.failures || 3;
-}
-export function eventFor(
-  host,
-  source,
-  ok,
-  rule,
-  level,
-  points = 0,
-  interrupted = false,
-) {
-  const at = time();
-  return {
-    id: crypto.randomUUID(),
-    host,
-    source,
-    at,
-    level,
-    points,
-    single: points === 1,
-    status: core.classify(
-      interrupted
-        ? 4
-        : source === "offline"
-          ? 1
-          : resource(source)
-            ? 2
-            : source.startsWith("svc-")
-              ? 3
-              : 0,
-      ok,
-      level,
-      points,
-    ),
-    priority: rule.priority || "warning",
-    recipient: rule.recipient || "default",
-    channels: rule.channels || ["webhook", "telegram", "smtp"],
-    muted: rule.muteUntil > at || (ok && rule.recovery === false),
-  };
 }
 export const windowFor = (at, settings, step) =>
   !settings

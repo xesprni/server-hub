@@ -36,6 +36,16 @@ impl Hub {
                 return Ok(json!({"policy":permits}));
             }
         }
+        if let Some(lost) = v["monitor_unreachable"].as_bool()
+            && lost != h.monitor_unreachable
+            && h.caps.iter().any(|p| p == "monitor")
+            && h.policy.iter().any(|p| p == "monitor")
+        {
+            tx.transport_state(&h.id, lost).await?;
+            tx.ingest(vec![json!({"id":uuid::Uuid::new_v4(),"host":h.id,"generation":h.generation,"at":now(),
+ "source":"monitor-transport","status":if lost{"interrupted"}else{"recovered"},"recipient":"default",
+ "priority":"critical","muted":false,"channels":["inbox","smtp"]})]).await?;
+        }
         let mut out = json!({"policy":h.policy});
         if v["spooled"] == true {
             out["active_transfers"] = json!(tx.active_parts(&h.id).await?);

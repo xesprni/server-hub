@@ -72,7 +72,16 @@ export class Fleet extends DurableObject {
         !Array.isArray(changes) ||
         !changes.length ||
         changes.length > 30 ||
-        !changes.every((c) => valid(c?.host))
+        !changes.every(
+          (c) =>
+            valid(c?.host) &&
+            (c.revision == null || Number.isSafeInteger(c.revision)) &&
+            (c.digest == null || /^[0-9a-f]{64}$/.test(c.digest)) &&
+            (!c.probes ||
+              (Array.isArray(c.probes) &&
+                c.probes.length <= 27 &&
+                c.probes.every(valid))),
+        )
       )
         return fail();
       await this.ctx.blockConcurrencyWhile(() =>
@@ -89,8 +98,11 @@ export class Fleet extends DurableObject {
         !hosts.every(valid)
       )
         return fail();
-      if (path === "/incidents")
-        return reply(await this.monitor.incidents(hosts));
+      if (path === "/incidents") {
+        if (v.after != null && (!Number.isSafeInteger(v.after) || v.after < 0))
+          return fail();
+        return reply(await this.monitor.incidents(hosts, v.after));
+      }
       if (
         !Number.isSafeInteger(v.from) ||
         !Number.isSafeInteger(v.until) ||

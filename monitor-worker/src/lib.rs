@@ -1,4 +1,6 @@
 //! Worker ingress, sample reduction and incident transitions run in Rust.
+pub mod alerts;
+pub mod budget;
 #[cfg(target_arch = "wasm32")]
 mod ingress;
 #[cfg(target_arch = "wasm32")]
@@ -87,5 +89,23 @@ mod tests {
         assert_eq!(classify(0, false, 2, 2), "multi");
         assert_eq!(bucket(599, 300), 300);
         assert_eq!(observation(f64::NAN, 10., true, false), 0);
+    }
+}
+
+pub fn length_status(length: Option<&str>) -> u16 {
+    match length {
+        None => 200,
+        Some(v) if v.is_empty() || !v.bytes().all(|n| n.is_ascii_digit()) => 400,
+        Some(v) if v.parse::<usize>().map_or(true, |n| n > 65536) => 413,
+        _ => 200,
+    }
+}
+#[cfg(test)]
+mod lengths {
+    #[test]
+    fn codes() {
+        assert_eq!(super::length_status(Some("-1")), 400);
+        assert_eq!(super::length_status(Some("65537")), 413);
+        assert_eq!(super::length_status(None), 200);
     }
 }

@@ -147,6 +147,7 @@ mod tests {
                 .build()
                 .unwrap(),
             enabled: Default::default(),
+            transport: Default::default(),
         };
         prepare(&agent, &json!({"url":url,"file":dest}), &digest)
             .await

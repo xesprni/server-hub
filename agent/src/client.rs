@@ -36,6 +36,7 @@ impl Agent {
             client,
             caps,
             enabled: Default::default(),
+            transport: Default::default(),
         })
     }
     async fn send(&self, op: &str, v: &V) -> Result<V> {
@@ -61,7 +62,7 @@ impl Agent {
         }
         let result = journal::read(&self.state, "upgrade-result")?;
         let trial = env::var_os("HUB_CANDIDATE").is_some();
-        let v=self.send("poll",&json!({"protocol":shared::PROTOCOL,"version":VERSION,"caps":self.caps,"upgrade":result,"trial":trial,"spooled":self.state.join("parts").exists()})).await?;
+        let v=self.send("poll",&json!({"protocol":shared::PROTOCOL,"version":VERSION,"caps":self.caps,"upgrade":result,"trial":trial,"monitor_unreachable":match self.transport.load(std::sync::atomic::Ordering::Relaxed){1=>Some(false),2=>Some(true),_=>None},"spooled":self.state.join("parts").exists()})).await?;
         if let Some(list) = v["active_transfers"].as_array() {
             spool::expire(&self.state, Some(list))
         }
