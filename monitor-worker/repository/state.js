@@ -19,9 +19,9 @@ export class State {
   hosts() {
     return this.store.list({ prefix: "host:" });
   }
-  async host(id) {
+  async host(id, upgrade = false) {
     const cfg = await this.store.get("host:" + id);
-    if (cfg && !cfg.packed) await this.upgrade(id, cfg);
+    if (upgrade && cfg && !cfg.packed) await this.upgrade(id, cfg);
     return cfg;
   }
   async upgrade(id, cfg) {
@@ -40,9 +40,18 @@ export class State {
     await this.store.put("host:" + id, cfg);
     await chunk(this.store, Array.from(old.keys()));
   }
-  async configure(changes, at) {
+  async configure(changes, at, limit) {
     const revoked = [];
-    await this.store.transaction(async (tx) => {
+    const ok = await this.store.transaction(async (tx) => {
+      const fleet = new Set((await tx.list({ prefix: "host:" })).keys());
+      const previousSize = fleet.size;
+      for (const value of changes) {
+        const current = (await tx.get("revision:" + value.host)) ?? -1;
+        if (value.revision != null && value.revision <= current) continue;
+        if (value.digest) fleet.add("host:" + value.host);
+        else fleet.delete("host:" + value.host);
+      }
+      if (fleet.size > limit && fleet.size > previousSize) return false;
       for (const value of changes) {
         const key = "host:" + value.host,
           stamp = "revision:" + value.host;
@@ -93,10 +102,10 @@ export class State {
         };
         await tx.put(key, cfg);
       }
-      const fleet = await tx.list({ prefix: "host:", limit: 101 });
-      if (fleet.size > 100) throw Error("fleet capacity reached");
       await tx.put("fleetSize", fleet.size);
+      return true;
     });
+    if (!ok) return null;
     if (!(await this.store.getAlarm())) await this.schedule();
     return revoked;
   }
@@ -166,10 +175,11 @@ export class State {
       };
     if (events.length) {
       const size = (await this.store.get("queued")) || 0;
-      if (size + events.length > 2048) throw Error("alert backlog full");
+      if (size + events.length > 2048) return false;
       writes.queued = size + events.length;
     }
     await this.store.put(writes);
+    return true;
   }
   async ready(at) {
     const batch = await this.store.list({ prefix: "outbox:", limit: 8 });

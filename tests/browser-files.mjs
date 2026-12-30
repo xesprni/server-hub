@@ -80,13 +80,11 @@ try {
   const file = await received;
   assert.deepEqual(readFileSync(await file.path()), buffer);
   // Re-select a larger file, wait until its first chunk is queued and cancel in flight.
-  await p
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "demo.bin",
-      mimeType: "application/octet-stream",
-      buffer: randomBytes(5 * 1024 * 1024),
-    });
+  await p.locator("input[type=file]").setInputFiles({
+    name: "demo.bin",
+    mimeType: "application/octet-stream",
+    buffer: randomBytes(5 * 1024 * 1024),
+  });
   const staged = p.waitForRequest(
     (r) => r.method() === "PUT" && r.url().includes("/parts/"),
   );
@@ -100,6 +98,31 @@ try {
   await p.getByText("上传已取消", { exact: true }).waitFor();
   assert.deepEqual(readFileSync(files + "/demo.bin"), buffer);
   console.log("PASS browser cancelled after first PUT, prior file unchanged");
+  let cancelPath;
+  await p.route("**/transfers/*/cancel", async (route) => {
+    cancelPath = new URL(route.request().url()).pathname;
+    await route.abort("failed");
+  });
+  await p
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "retry.bin",
+      mimeType: "application/octet-stream",
+      buffer: randomBytes(3 * 1024 * 1024),
+    });
+  const retry = p.waitForRequest(
+    (r) => r.method() === "PUT" && r.url().includes("/parts/"),
+  );
+  await p.getByRole("button", { name: "上传", exact: true }).click();
+  await retry;
+  await p.getByRole("button", { name: "取消上传" }).click();
+  await p
+    .getByText("取消未确认，请刷新检查传输状态", { exact: true })
+    .waitFor();
+  assert.equal(await p.getByText("上传已取消", { exact: true }).count(), 0);
+  assert(cancelPath);
+  await call(cancelPath, {});
+  console.log("PASS interrupted cancel clearly remains unconfirmed");
   await call("/roles", {
     name: host,
     groups: [host],

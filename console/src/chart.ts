@@ -43,5 +43,22 @@ export function trace(series: Point[], source: string, range: string) {
       : service
         ? (last * 100).toFixed(1) + "% 可用"
         : last.toFixed(1) + unit;
-  return { path, label };
+  const dots = series.flatMap((p, i) => {
+    if (p.value == null) return [];
+    const prior = series[i - 1],
+      next = series[i + 1];
+    if (
+      (prior?.value != null &&
+        p.at - prior.at <= (prior.gap ?? interval) * 1.6) ||
+      (next?.value != null && next.at - p.at <= (p.gap ?? interval) * 1.6)
+    )
+      return [];
+    return [
+      {
+        x: series.length === 1 ? 300 : ((p.at - start) * 600) / width,
+        y: 110 - (p.value * 100) / max,
+      },
+    ];
+  });
+  return { path, label, dots };
 }

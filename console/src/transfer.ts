@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { Task, Transfer, Receipt } from "./models";
-import { request, sleep } from "./api";
+import { request, sleep, checkUncertain } from "./api";
 const part = 128 * 1024;
 const digest = (b: Uint8Array) => bytesToHex(sha256(b));
 const decode = (s: string) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0));
@@ -10,6 +10,7 @@ async function receipt(task: Task) {
     await sleep(250);
     const r = await request<Receipt>(task.url);
     if (["queued", "sent"].includes(r.state)) continue;
+    checkUncertain(r.state, task.url);
     if (!r.result?.ok) throw Error(r.result?.error || r.state);
     return r.result.data;
   }
@@ -61,41 +62,53 @@ export async function upload(
       sha256: hash,
     });
   const url = "/transfers/" + info!.transfer;
+  let cancellation: Promise<boolean> | undefined;
   const cancel = () => {
-    void request(url + "/cancel", {})
-      .then(() => sessionStorage.removeItem(key))
-      .catch(() => progress("取消未确认，请刷新检查状态"));
+    progress("正在确认取消");
+    cancellation ??= request(url + "/cancel", {})
+      .then((r) => {
+        if (r.state !== "cancelled") return false;
+        sessionStorage.removeItem(key);
+        return true;
+      })
+      .catch(() => false);
   };
-  if (signal.aborted) {
-    cancel();
-    signal.throwIfAborted();
-  }
-  signal.addEventListener("abort", cancel, { once: true });
   sessionStorage.setItem(key, info!.transfer);
-  const pending: Promise<unknown>[] = [];
-  for (let i = 0; i < info!.parts; i++) {
-    signal.throwIfAborted();
-    if (info!.steps.some((r) => r.part === i && r.state === "success"))
-      continue;
-    const b = new Uint8Array(
-      await file.slice(i * part, (i + 1) * part).arrayBuffer(),
-    );
-    const body = btoa(Array.from(b, (x) => String.fromCharCode(x)).join(""));
-    pending.push(
-      request<Task>(
-        url + "/parts/" + i,
-        { sha256: digest(b), body },
-        "PUT",
-      ).then(receipt),
-    );
-    if (pending.length >= 4 || i === info!.parts - 1) {
-      await Promise.all(pending.splice(0));
-      progress("上传 " + (i + 1) + "/" + info!.parts);
+  signal.addEventListener("abort", cancel, { once: true });
+  if (signal.aborted) cancel();
+  try {
+    const pending: Promise<unknown>[] = [];
+    for (let i = 0; i < info!.parts; i++) {
+      if (signal.aborted) break;
+      if (info!.steps.some((r) => r.part === i && r.state === "success"))
+        continue;
+      const b = new Uint8Array(
+        await file.slice(i * part, (i + 1) * part).arrayBuffer(),
+      );
+      const body = btoa(Array.from(b, (x) => String.fromCharCode(x)).join(""));
+      pending.push(
+        request<Task>(
+          url + "/parts/" + i,
+          { sha256: digest(b), body },
+          "PUT",
+        ).then(receipt),
+      );
+      if (pending.length >= 4 || i === info!.parts - 1) {
+        await Promise.all(pending.splice(0));
+        if (!signal.aborted) progress("上传 " + (i + 1) + "/" + info!.parts);
+      }
     }
+    await Promise.all(pending);
+  } catch (e) {
+    if (!signal.aborted) throw e;
+  } finally {
+    signal.removeEventListener("abort", cancel);
   }
-  await Promise.all(pending);
-  signal.throwIfAborted();
-  signal.removeEventListener("abort", cancel);
+  if (cancellation) {
+    if (!(await cancellation)) throw Error("取消未确认");
+    throw new DOMException("上传已取消", "AbortError");
+  }
+  progress("正在提交，已不能取消");
   const result = await receipt(await request<Task>(url + "/complete", {}));
   if (result.version !== hash) throw Error("整文件校验失败");
   sessionStorage.removeItem(key);

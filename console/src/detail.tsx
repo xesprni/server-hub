@@ -4,6 +4,7 @@ import { forms, type Form, type Run } from "./forms-model";
 import { Button } from "./ui/button";
 import { Fields } from "./ui/fields";
 import { Host } from "./host";
+import { useConfirmation } from "./ui/confirmation";
 import { Monitor } from "./monitor";
 export function Detail({
   actor,
@@ -26,14 +27,19 @@ export function Detail({
   edit: (f: Form) => void;
   path: string;
 }) {
-  const { actions, events, capacity, save, subscription, decide } = useDetail(
-    detail,
-    current,
-    can,
-    actor,
-  );
+  const { ask, dialog } = useConfirmation();
+  const {
+    actions,
+    events,
+    capacity,
+    editRules,
+    ruleError,
+    subscription,
+    decide,
+  } = useDetail(detail, current, can, actor);
   return (
     <article>
+      {dialog}
       {page === "hosts" ? (
         <Host
           h={current as unknown as HostData}
@@ -52,33 +58,9 @@ export function Detail({
               监控用量
             </Button>
             {can("rules") && (
-              <Button
-                onClick={() =>
-                  edit({
-                    title: "配置监控规则",
-                    path: "/alert-rules",
-                    values: {
-                      idle: 60,
-                      fast: 2,
-                      offline: 180,
-                      failures: 3,
-                      recipient: "default",
-                      priority: "warning",
-                      targets: {},
-                      probes: [],
-                      resources: [],
-                      channels: ["webhook", "smtp", "telegram"],
-                      recovery: true,
-                      muteUntil: 0,
-                      ...current.rules,
-                    },
-                    send: (v) => save(detail, v),
-                  })
-                }
-              >
-                告警规则
-              </Button>
+              <Button onClick={() => editRules(edit)}>告警规则</Button>
             )}
+            {ruleError && <p role="alert">{ruleError}</p>}
           </div>
         </>
       ) : (
@@ -89,8 +71,8 @@ export function Detail({
                 <Button
                   key={action}
                   disabled={busy}
-                  onClick={() =>
-                    confirm("确认执行 " + action + "？") &&
+                  onClick={async () =>
+                    (await ask("确认执行 " + action + "？")) &&
                     run(() => decide(action))
                   }
                 >
@@ -133,8 +115,8 @@ export function Detail({
                 {can("rotate") && (
                   <Button
                     variant="outline"
-                    onClick={() =>
-                      confirm("旧链接会立即失效，确认换发？") &&
+                    onClick={async () =>
+                      (await ask("旧链接会立即失效，确认换发？")) &&
                       run(() => subscription(detail, "rotate-link"))
                     }
                   >
@@ -144,9 +126,10 @@ export function Detail({
                 {can("rotate") && (
                   <Button
                     variant="outline"
-                    onClick={() =>
-                      confirm("换发节点凭据后需要所有设备刷新，确认继续？") &&
-                      run(() => subscription(detail, "rotate-credential"))
+                    onClick={async () =>
+                      (await ask(
+                        "换发节点凭据后需要所有设备刷新，确认继续？",
+                      )) && run(() => subscription(detail, "rotate-credential"))
                     }
                   >
                     换发节点凭据
@@ -155,8 +138,8 @@ export function Detail({
                 {can("reset") && (
                   <Button
                     variant="outline"
-                    onClick={() =>
-                      confirm("开始新计费周期？") &&
+                    onClick={async () =>
+                      (await ask("开始新计费周期？")) &&
                       run(() => subscription(detail, "reset"))
                     }
                   >

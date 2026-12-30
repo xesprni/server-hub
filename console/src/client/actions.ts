@@ -28,6 +28,9 @@ export function resource(path: string, detail: string, query: string) {
     : request<RecordItem[]>(path + query);
 }
 export const hosts = {
+  inspect: (id: string) =>
+    request<{ url: string }>("/tasks/" + id + "/inspect", {}),
+  result: (id: string) => request("/tasks/" + id),
   instances: (id: string) => request<Instance[]>("/hosts/" + id + "/instances"),
   revoke: (id: string) => request("/hosts/" + id + "/revoke", {}),
   preview: (host: string, id: string) =>
@@ -41,8 +44,12 @@ export const hosts = {
 export const monitoring = {
   events: (id: string) => request("/incidents?host=" + id),
   capacity: (id: string) => request("/usage?host=" + id),
-  save: (host: string, rules: Row) =>
-    request("/alert-rules", { host, rules }, "PUT"),
+  rules: (id: string) =>
+    request<{ rules: Row; revision: number }>(
+      "/alert-rules?host=" + encodeURIComponent(id),
+    ),
+  save: (host: string, rules: Row, revision: number) =>
+    request("/alert-rules", { host, rules, revision }, "PUT"),
   history: <T>(recent: boolean, params: URLSearchParams) =>
     request<T>((recent ? "/metrics?step=5m&" : "/metrics/summary?") + params),
   async ticket(host: string) {

@@ -12,7 +12,7 @@ export function Monitor({
 }) {
   const { range, setRange, source, select, series, info, samples } =
     useMonitor(host);
-  const { path, label } = trace(series, source, range);
+  const { path, label, dots } = trace(series, source, range);
   return (
     <>
       <div className="line">
@@ -57,6 +57,9 @@ export function Monitor({
             aria-label="趋势，缺测断开"
           >
             <path fill="none" stroke="#087e72" strokeWidth="1.5" d={path} />
+            {dots.map(({ x, y }, i) => (
+              <circle key={i} cx={x} cy={y} r={3} fill="#087e72" />
+            ))}
           </svg>
           <p>
             {time(series[0].at)} 至 {time(series.at(-1)!.at)}

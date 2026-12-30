@@ -1,325 +1,260 @@
 @import "tailwindcss";
-body {
-  font:
-    14px/1.6 -apple-system,
-    BlinkMacSystemFont,
-    "PingFang SC",
-    sans-serif;
-  background: #f4f7f8;
-  color: #172c39;
-  font-variant-numeric: tabular-nums;
+@import "./mobile.css" layer(components);
+@theme {
+  --color-background: #fff;
+  --color-input: #cbd5e1;
 }
-button,
-a {
-  cursor: pointer;
-}
-.shell {
-  display: grid;
-  grid-template-columns: 218px minmax(0, 1fr);
-  min-height: 100vh;
-}
-aside {
-  background: #172c39;
-  color: #dbe8ec;
-  padding: 26px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 21px;
-  font-weight: 650;
-  letter-spacing: -0.6px;
-  padding-inline: 12px;
-}
-.brand svg {
-  color: #36c9ac;
-}
-nav {
-  flex: 1;
-}
-nav a {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 11px 14px;
-  border-radius: 6px;
-  margin-bottom: 4px;
-}
-nav a:is(:hover, [aria-current]) {
-  background: #284756;
-  color: white;
-}
-nav a[aria-current] svg {
-  color: #46d8b8;
-}
-header,
-.line,
-.actions,
-.toolbar,
-h2 {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-header {
-  height: 60px;
-  padding: 0 4%;
-  background: white;
-  border-bottom: 1px solid #dce5e9;
-}
-header span,
-.toolbar span,
-p,
-label {
-  color: #536877;
-}
-.workspace {
-  padding: 34px 4%;
-  max-width: 1540px;
-  margin: auto;
-}
-.line,
-h2 {
-  justify-content: space-between;
-  margin-bottom: 20px;
-}
-.actions,
-p {
-  margin: 15px 0;
-}
-h1 {
-  font-size: 28px;
-  letter-spacing: -0.8px;
-  font-weight: 650;
-}
-h2 {
-  font-size: 18px;
-  font-weight: 600;
-  margin-top: 20px;
-}
-input:not([type="checkbox"]),
-select,
-textarea {
-  background: white;
-  border: 1px solid #c9d5db;
-  border-radius: 5px;
-  padding: 9px;
-  max-width: 100%;
-}
-input:focus,
-select:focus,
-textarea:focus {
-  outline: 2px solid #07806d;
-}
-.toolbar {
-  background: white;
-  padding: 10px 18px;
-  border: 1px solid #d8e3e5;
-  border-radius: 9px 9px 0 0;
-  color: #647986;
-}
-.toolbar input:not([type="checkbox"]) {
-  flex: 1;
-  border: 0;
-  min-width: 90px;
-}
-.scroll,
-article {
-  overflow: auto;
-  background: white;
-  border: 1px solid #d8e3e5;
-  border-radius: 0 0 9px 9px;
-}
-article {
-  padding: 24px;
-  border-radius: 9px;
-}
-table {
-  width: 100%;
-  text-align: left;
-  white-space: nowrap;
-}
-td,
-th {
-  border-bottom: 1px solid #e5ebee;
-  padding: 14px 18px;
-  max-width: 280px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-th {
-  background: #f9fbfc;
-  color: #516675;
-  font-size: 13px;
-  font-weight: 500;
-}
-tr:hover {
-  background: #f4fbfa;
-}
-td:first-child,
-td a {
-  font-weight: 600;
-}
-td a {
-  color: #086c62;
-}
-i {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  background: #8da2ab;
-  margin-right: 10px;
-  border-radius: 50%;
-}
-i.on {
-  background: #058675;
-  box-shadow: 0 0 0 4px #d8f2ea;
-}
-.gate,
-.shade {
-  display: grid;
-  place-items: center;
-  min-height: 100dvh;
-  padding: 20px;
-}
-.gate {
-  background: #172c39;
-}
-.gate form,
-.dialog {
-  background: white;
-  width: min(100%, 450px);
-  padding: 32px;
-  border-radius: 12px;
-}
-.gate .brand {
-  padding: 0;
-  margin-bottom: 44px;
-}
-.shade {
-  position: fixed;
-  inset: 0;
-  background: #10283788;
-  z-index: 2;
-  overflow: auto;
-}
-.dialog {
-  width: min(570px, 90vw);
-  max-height: 88dvh;
-  overflow: auto;
-}
-.dialog h2 {
-  margin-top: 0;
-}
-label {
-  display: block;
-  margin: 16px 0;
-}
-label input:not([type="checkbox"]),
-label select,
-textarea {
-  display: block;
-  width: 100%;
-  margin-top: 6px;
-}
-input[type="checkbox"] {
-  margin-inline: 12px;
-  accent-color: #08766c;
-}
-textarea,
-pre {
-  font:
-    13px/1.6 ui-monospace,
-    monospace;
-  min-height: 150px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-pre {
-  background: #f3f7f8;
-  padding: 18px;
-  min-height: unset;
-  margin: 16px 0;
-}
-[role="alert"] {
-  background: #ffefdf;
-  color: #923f15;
-  padding: 10px 14px;
-}
-@media (max-width: 767px) {
+@layer base {
+  body {
+    font:
+      14px/1.6 -apple-system,
+      BlinkMacSystemFont,
+      "PingFang SC",
+      sans-serif;
+    background: #f4f7f8;
+    color: #172c39;
+    font-variant-numeric: tabular-nums;
+  }
+  button,
+  a {
+    cursor: pointer;
+  }
   .shell {
-    display: block;
+    display: grid;
+    grid-template-columns: 218px minmax(0, 1fr);
+    min-height: 100vh;
   }
   aside {
-    display: none;
-  }
-  aside.open {
+    background: #172c39;
+    color: #dbe8ec;
+    padding: 26px 14px;
     display: flex;
+    flex-direction: column;
+    gap: 28px;
   }
-  .workspace {
-    padding-top: 20px;
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 21px;
+    font-weight: 650;
+    letter-spacing: -0.6px;
+    padding-inline: 12px;
   }
-  h1 {
-    font-size: 23px;
+  .brand svg {
+    color: #36c9ac;
+  }
+  nav {
+    flex: 1;
+  }
+  nav a {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 11px 14px;
+    border-radius: 6px;
+    margin-bottom: 4px;
+  }
+  nav a:is(:hover, [aria-current]) {
+    background: #284756;
+    color: white;
+  }
+  nav a[aria-current] svg {
+    color: #46d8b8;
+  }
+  header,
+  .line,
+  .actions,
+  .toolbar,
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
   }
   header {
-    gap: 4px;
+    height: 60px;
+    padding: 0 4%;
+    background: white;
+    border-bottom: 1px solid #dce5e9;
   }
-  header span {
-    font-size: 11px;
+  header span,
+  .toolbar span,
+  p,
+  label {
+    color: #536877;
   }
-  .dialog,
+  .workspace {
+    padding: 34px 4%;
+    max-width: 1540px;
+    margin: auto;
+  }
+  .line,
+  h2 {
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .actions,
+  p {
+    margin: 15px 0;
+  }
+  h1 {
+    font-size: 28px;
+    letter-spacing: -0.8px;
+    font-weight: 650;
+  }
+  h2 {
+    font-size: 18px;
+    font-weight: 600;
+    margin-top: 20px;
+  }
+  input:not([type="checkbox"]),
+  select,
+  textarea {
+    background: white;
+    border: 1px solid #c9d5db;
+    border-radius: 5px;
+    padding: 9px;
+    max-width: 100%;
+  }
+  input:focus,
+  select:focus,
+  textarea:focus {
+    outline: 2px solid #07806d;
+  }
+  .toolbar {
+    background: white;
+    padding: 10px 18px;
+    border: 1px solid #d8e3e5;
+    border-radius: 9px 9px 0 0;
+    color: #647986;
+  }
+  .toolbar input:not([type="checkbox"]) {
+    flex: 1;
+    border: 0;
+    min-width: 90px;
+  }
+  .scroll,
   article {
-    padding: 16px;
+    overflow: auto;
+    background: white;
+    border: 1px solid #d8e3e5;
+    border-radius: 0 0 9px 9px;
+  }
+  article {
+    padding: 24px;
+    border-radius: 9px;
+  }
+  table {
+    width: 100%;
+    text-align: left;
+    white-space: nowrap;
   }
   td,
   th {
-    padding: 12px;
+    border-bottom: 1px solid #e5ebee;
+    padding: 14px 18px;
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-}
-td:last-child,
-th:last-child {
-  position: sticky;
-  right: 0;
-  background: white;
-  border-left: 1px solid #edf1f2;
-}
-@media (max-width: 767px) {
-  .scroll table,
-  .scroll tbody,
-  .scroll tr {
+  th {
+    background: #f9fbfc;
+    color: #516675;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  tr:hover {
+    background: #f4fbfa;
+  }
+  td:first-child,
+  td a {
+    font-weight: 600;
+  }
+  td a {
+    color: #086c62;
+  }
+  i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    background: #8da2ab;
+    margin-right: 10px;
+    border-radius: 50%;
+  }
+  i.on {
+    background: #058675;
+    box-shadow: 0 0 0 4px #d8f2ea;
+  }
+  .gate,
+  .shade {
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    padding: 20px;
+  }
+  .gate {
+    background: #172c39;
+  }
+  .gate form,
+  .dialog {
+    background: white;
+    width: min(100%, 450px);
+    padding: 32px;
+    border-radius: 12px;
+  }
+  .gate .brand {
+    padding: 0;
+    margin-bottom: 44px;
+  }
+  .shade {
+    position: fixed;
+    inset: 0;
+    background: #10283788;
+    z-index: 2;
+    overflow: auto;
+  }
+  .dialog {
+    width: min(570px, 90vw);
+    max-height: 88dvh;
+    overflow: auto;
+  }
+  .dialog h2 {
+    margin-top: 0;
+  }
+  label {
     display: block;
+    margin: 16px 0;
   }
-  .scroll thead {
-    display: none;
+  label input:not([type="checkbox"]),
+  label select,
+  textarea {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
   }
-  .scroll tr {
-    padding: 12px;
-    border-bottom: 1px solid #dde4e8;
+  input[type="checkbox"] {
+    margin-inline: 12px;
+    accent-color: #08766c;
   }
-  .scroll td {
-    display: flex;
-    max-width: 100%;
-    padding: 5px 0;
-    white-space: normal;
+  textarea,
+  pre {
+    font:
+      13px/1.6 ui-monospace,
+      monospace;
+    min-height: 150px;
+    white-space: pre-wrap;
     overflow-wrap: anywhere;
-    border: 0;
-    align-items: center;
   }
-  .scroll td[data-label]:before {
-    content: attr(data-label);
-    color: #536877;
-    min-width: 76px;
-    font-weight: 400;
+  pre {
+    background: #f3f7f8;
+    padding: 18px;
+    min-height: unset;
+    margin: 16px 0;
   }
-  .scroll td:last-child {
-    justify-content: flex-end;
-    position: static;
-    background: transparent;
+  [role="alert"] {
+    background: #ffefdf;
+    color: #923f15;
+    padding: 10px 14px;
   }
 }

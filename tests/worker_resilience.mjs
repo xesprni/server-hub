@@ -52,6 +52,7 @@ const sample = (host, token, seq, ok, code) =>
 const events = (host) => post("incidents", { host });
 const cases = {
   async rotate() {
+    assert((await control("expireSession")).expired);
     const h = id + "rotate",
       a = randomUUID(),
       b = randomUUID();
@@ -109,6 +110,22 @@ const cases = {
       const h = id + randomUUID().slice(0, 7),
         token = randomUUID();
       await control("set", faults);
+      if (faults.includes("claim")) {
+        const check = await control("testLease");
+        assert(check.denied && check.calls > 0);
+        console.log(
+          "PASS legacy D1 claim actually failed before independent delivery",
+        );
+      }
+      if (faults.includes("all")) {
+        await post(
+          "history",
+          { host: h, from: now() - 60, until: now() },
+          key,
+          503,
+        );
+        await post("incidents", { hosts: [h], after: 0 }, key, 503);
+      }
       await config(h, token, 1);
       await sample(h, token, 1, false);
       await delay(850);

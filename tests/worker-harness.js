@@ -78,6 +78,23 @@ export function faultHarness(base) {
             this.calls = {};
             this.faults = new Set(v.faults || []);
           }
+          if (v.lab === "testLease") {
+            let denied = false;
+            try {
+              await this.monitor.history.claim("lab-legacy", "webhook", 1);
+            } catch {
+              denied = true;
+            }
+            return Response.json({ denied, calls: this.calls.claim });
+          }
+          if (v.lab === "expireSession") {
+            const k = "access:session:expired-lab";
+            await this.context.storage.put(k, { stamp: 3, until: 1 });
+            await this.alarm();
+            return Response.json({
+              expired: !(await this.context.storage.get(k)),
+            });
+          }
           if (v.lab === "tick") {
             const batch = [
               [

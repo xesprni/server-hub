@@ -85,6 +85,7 @@ for directory in [
                 ".ts",
                 ".js",
                 ".py",
+                ".go",
                 ".toml",
                 ".yaml",
                 ".yml",

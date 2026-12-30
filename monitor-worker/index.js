@@ -84,10 +84,10 @@ export class Fleet extends DurableObject {
         )
       )
         return fail();
-      await this.ctx.blockConcurrencyWhile(() =>
+      const applied = await this.ctx.blockConcurrencyWhile(() =>
         this.monitor.configure(changes),
       );
-      return reply({ ok: true });
+      return applied ? reply({ ok: true }) : fail(429);
     }
     if (path === "/history" || path === "/incidents") {
       const hosts = v.hosts ?? [v.host];

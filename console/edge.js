@@ -2,24 +2,25 @@ const route =
   /^\/(?:hosts|upgrades|notifications|quota-events|monitor|releases|artifacts|release-policies|nodes|machines|subscriptions|traffic|roles|grants|audit-events)(?:\/[a-zA-Z0-9_.-]+)?\/?$/;
 function policy(env) {
   const origins = ["'self'"];
-  for (const value of [env.HUB_ORIGIN, env.MONITOR_ORIGIN]) {
-    if (!value) continue;
-    const url = new URL(value);
-    if (
-      value !== url.origin ||
-      !(
-        url.protocol === "https:" ||
-        (url.protocol === "http:" && url.hostname === "127.0.0.1")
+  if (env)
+    for (const value of [env.HUB_ORIGIN, env.MONITOR_ORIGIN]) {
+      if (!value) throw Error("origin is required");
+      const url = new URL(value);
+      if (
+        value !== url.origin ||
+        !(
+          url.protocol === "https:" ||
+          (url.protocol === "http:" && url.hostname === "127.0.0.1")
+        )
       )
-    )
-      throw Error("invalid origin");
-    origins.push(value);
-    if (value === env.MONITOR_ORIGIN)
-      origins.push(value.replace(/^http/, "ws"));
-  }
+        throw Error("invalid origin");
+      origins.push(value);
+      if (value === env.MONITOR_ORIGIN)
+        origins.push(value.replace(/^http/, "ws"));
+    }
   return (
     "default-src 'self'; connect-src " +
-    origins.join(" ") +
+    [...new Set(origins)].join(" ") +
     "; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
   );
 }
@@ -38,7 +39,7 @@ function secure(response, csp, hashed) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
-    let csp = policy({});
+    let csp = policy(null);
     const error = (status, text) =>
       secure(
         new Response(request.method === "HEAD" ? null : text, {

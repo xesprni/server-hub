@@ -2,6 +2,7 @@ import type { Host as HostData } from "./models";
 import type { Run, Form } from "./forms-model";
 import { Input, NativeSelect } from "./ui/controls";
 import { useHost } from "./hooks/useHost";
+import { useConfirmation } from "./ui/confirmation";
 import { Button } from "./ui/button";
 export function Host({
   h,
@@ -14,8 +15,15 @@ export function Host({
   run: Run;
   edit: (f: Form) => void;
 }) {
+  const { ask, dialog } = useConfirmation();
   const {
     host,
+    uncertain,
+    changeTask,
+    inspect,
+    status,
+    listing,
+    openPath,
     cancel,
     loadingError,
     adopt,
@@ -34,9 +42,10 @@ export function Host({
     progress,
     setProgress,
     file,
-  } = useHost(h);
+  } = useHost(h, ask);
   return (
     <>
+      {dialog}
       <div className="actions">
         {[
           ["monitor", "summary", "系统概况"],
@@ -85,7 +94,9 @@ export function Host({
             </Button>
             <Button
               variant="destructive"
-              onClick={() => confirm("撤销主机凭据并断开连接？") && run(revoke)}
+              onClick={async () =>
+                (await ask("撤销主机凭据并断开连接？")) && run(revoke)
+              }
             >
               撤销凭据
             </Button>
@@ -94,6 +105,36 @@ export function Host({
       </div>
       <p>本地上限　{h.caps.join(" / ") || "尚未注册"}</p>
       <p>已开启　{h.policy.join(" / ") || "无"}</p>
+      {(can("control") || (can("write") && can("read"))) && (
+        <details className="my-4">
+          <summary className="cursor-pointer font-medium">
+            核实未确认的写入或启停任务
+          </summary>
+          <div className="actions">
+            <Input
+              type="text"
+              inputMode="numeric"
+              value={uncertain}
+              aria-label="待核实任务编号"
+              placeholder="原任务编号"
+              onChange={(e) =>
+                changeTask(e.target.value.replace(/[^0-9]/g, "").slice(0, 19))
+              }
+            />
+            <Button
+              disabled={!uncertain}
+              variant="outline"
+              onClick={() => run(status)}
+            >
+              查询结果
+            </Button>
+            <Button disabled={!uncertain} onClick={() => run(inspect)}>
+              只读核实
+            </Button>
+          </div>
+          <p>核对当前状态不会再次执行原操作。核实完成前，相关发布保持阻断。</p>
+        </details>
+      )}
       <h2>服务清单</h2>
       <p>
         {Object.entries(h.engines)
@@ -108,7 +149,8 @@ export function Host({
         <div className="line" key={i.id}>
           <b>{i.id}</b>
           <span>
-            {i.info.runtime}　{i.info.status}　{i.adopted ? "已接管" : "只读"}
+            {i.info.runtime}　{i.info.status}　{i.info.blocked || ""}　
+            {i.adopted ? "已接管" : "只读"}
           </span>
           {can("adopt") && (
             <Button variant="outline" onClick={() => run(() => adopt(i))}>
@@ -188,6 +230,21 @@ export function Host({
             <Button variant="destructive" onClick={cancel}>
               取消上传
             </Button>
+          )}
+          {listing.length > 0 && (
+            <section
+              aria-label="目录内容"
+              className="mb-3 rounded-md border border-slate-200 p-2"
+            >
+              <Button variant="outline" onClick={() => openPath("")}>
+                返回根目录
+              </Button>
+              {listing.map((p) => (
+                <Button key={p} variant="ghost" onClick={() => openPath(p)}>
+                  {p}
+                </Button>
+              ))}
+            </section>
           )}
           <p role="status">
             {progress ||

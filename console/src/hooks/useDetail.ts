@@ -1,3 +1,5 @@
+import { useState } from "react";
+import type { Form } from "../forms-model";
 import { monitoring, subscription, releases } from "../client/actions";
 import type { RecordItem } from "../models";
 export function useDetail(
@@ -6,6 +8,7 @@ export function useDetail(
   can: (p: string) => boolean,
   actor: string,
 ) {
+  const [ruleError, fail] = useState("");
   const plan = current.plan,
     own = current.actor === actor,
     exception = !!plan?.exception;
@@ -34,7 +37,43 @@ export function useDetail(
     actions,
     events: () => monitoring.events(id),
     capacity: () => monitoring.capacity(id),
-    save: monitoring.save,
+    ruleError,
+    async editRules(edit: (v: Form) => void) {
+      fail("");
+      if (!can("rules")) return;
+      try {
+        const { rules, revision } = await monitoring.rules(id);
+        const defaults = {
+          idle: 60,
+          fast: 2,
+          offline: 180,
+          failures: 3,
+          recipient: "default",
+          priority: "warning",
+          targets: {},
+          probes: [],
+          resources: [],
+          channels: ["webhook", "smtp", "telegram"],
+          recovery: true,
+          muteUntil: 0,
+        };
+        const values = Object.fromEntries(
+          Object.entries(defaults).map(([key, value]) => [
+            key,
+            rules[key] ?? value,
+          ]),
+        );
+        if (typeof rules.max === "number") values.max = rules.max;
+        edit({
+          title: "配置监控规则",
+          path: "/alert-rules",
+          values,
+          send: (v) => monitoring.save(id, { ...rules, ...v }, revision),
+        });
+      } catch {
+        fail("无法读取当前规则，未打开编辑器。请检查授权或重试。");
+      }
+    },
     subscription,
     decide: (action: string) =>
       releases.decide(

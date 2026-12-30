@@ -195,7 +195,7 @@ def scalar(sql):
         [
             "docker",
             "--context",
-            "desktop-linux",
+            os.environ.get("LAB_CONTEXT", "desktop-linux"),
             "exec",
             db,
             "psql",

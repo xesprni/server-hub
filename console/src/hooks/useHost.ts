@@ -3,8 +3,9 @@ import type { Host, Instance } from "../models";
 import { task } from "../api";
 import { hosts } from "../client/actions";
 import { upload, download } from "../transfer";
-export function useHost(h: Host) {
+export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
   const [items, setItems] = useState<Instance[]>([]),
+    [listing, list] = useState<string[]>([]),
     [service, setService] = useState(""),
     [path, setPath] = useState(""),
     [body, setBody] = useState(""),
@@ -73,6 +74,11 @@ export function useHost(h: Host) {
           ? { path }
           : {},
     );
+    if (op === "list" && Array.isArray(data)) {
+      list(data.filter((s): s is string => typeof s === "string"));
+      setProgress(data.length ? "选择文件或目录" : "此范围内没有可见文件");
+      return;
+    }
     if (op === "read" && data.body != null) {
       setBody(
         new TextDecoder().decode(
@@ -95,7 +101,11 @@ export function useHost(h: Host) {
         setProgress("文件版本冲突。请先保存本地编辑，再重新读取并合并。");
         throw Error("文件版本冲突，未覆盖远端内容");
       }
-      if (/AbortError|cancelled/.test(String(e))) {
+      if (String(e).includes("取消未确认")) {
+        setProgress("取消未确认，请刷新检查传输状态");
+        return;
+      }
+      if (e instanceof DOMException && e.name === "AbortError") {
         setProgress("上传已取消");
         return;
       }
@@ -115,15 +125,40 @@ export function useHost(h: Host) {
     ]
       .filter(Boolean)
       .join("\n");
-    if (confirm(text))
+    if (await ask(text))
       return hosts.adopt(host, i.id, preview.fingerprint, !i.adopted);
   };
+  const [uncertain, changeTask] = useState("");
+  const inspect = async () => {
+    if (!/^[1-9][0-9]{0,18}$/.test(uncertain))
+      throw Error("请输入有效任务编号");
+    if (
+      !(await ask("只读核对任务 " + uncertain + " 的当前文件版本或运行状态？"))
+    )
+      return;
+    return hosts.inspect(uncertain);
+  };
   return {
+    uncertain,
+    changeTask,
+    inspect,
+    status: () => hosts.result(uncertain),
+    listing,
+    openPath: (p: string) => {
+      setPath(p.replace(/\/$/, ""));
+      setBody("");
+      setVersion("");
+      setBinary(undefined);
+      setProgress(p.endsWith("/") ? "点击目录进入此路径" : "");
+    },
     loadingError,
     adopt,
     runTask: (op: string, id?: string) => task(host, op, id),
     revoke: () => hosts.revoke(host),
-    cancel: abort ? () => abort.abort() : undefined,
+    cancel:
+      abort && !progress.startsWith("正在提交")
+        ? () => abort.abort()
+        : undefined,
     host,
     items,
     service,

@@ -32,6 +32,12 @@ export async function request<T = Row>(
 }
 export const sleep = (ms: number) =>
   new Promise((resolve) => setTimeout(resolve, ms));
+export function checkUncertain(state: string, url: string) {
+  if (state === "unknown")
+    throw Error(
+      "任务结果待核实，请勿重复执行。任务编号 " + url.split("/").at(-1),
+    );
+}
 export async function task(
   host: string,
   op: string,
@@ -47,6 +53,7 @@ export async function task(
     await sleep(1000);
     const r = await request<Receipt>(url);
     if (["queued", "sent"].includes(r.state)) continue;
+    checkUncertain(r.state, url);
     if (!r.result?.ok) throw Error(r.result?.error || r.state);
     return r.result.data;
   }

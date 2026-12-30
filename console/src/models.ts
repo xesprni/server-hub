@@ -9,7 +9,12 @@ export interface Account {
 export interface Instance {
   id: string;
   adopted: boolean;
-  info: { runtime?: string; status?: string; version?: string };
+  info: {
+    runtime?: string;
+    status?: string;
+    version?: string;
+    blocked?: string;
+  };
 }
 export interface Host {
   id: string;

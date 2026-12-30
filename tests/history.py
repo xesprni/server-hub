@@ -21,7 +21,7 @@ subprocess.run(
     [
         "docker",
         "--context",
-        "desktop-linux",
+        os.environ.get("LAB_CONTEXT", "desktop-linux"),
         "exec",
         "-i",
         db,

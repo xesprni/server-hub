@@ -2,6 +2,22 @@
 import assert from "node:assert/strict";
 const root = process.env.TEST_EDGE || "http://127.0.0.1:18788";
 assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(root));
+const expectedHub =
+  process.env.EDGE_HUB_ORIGIN || "https://hub.example.invalid";
+const expectedMonitor =
+  process.env.EDGE_MONITOR_ORIGIN || "https://monitor.example.invalid";
+function cspFor(origins) {
+  return (
+    "default-src 'self'; connect-src " +
+    [...new Set(["'self'", ...origins])].join(" ") +
+    "; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
+  );
+}
+const production = cspFor([
+  expectedHub,
+  expectedMonitor,
+  expectedMonitor.replace(/^http/, "ws"),
+]);
 const home = await (await fetch(root)).text();
 const js = home.match(/src="([^"]+\.js)"/)[1],
   css = home.match(/href="([^"]+\.css)"/)[1];
@@ -43,7 +59,7 @@ for (const [path, status, mime, method = "GET"] of checks) {
   if (
     r.status !== status ||
     !type.includes(mime) ||
-    !csp.includes("frame-ancestors 'none'") ||
+    csp !== production ||
     csp.includes("127.0.0.1:*") ||
     nosniff !== "nosniff" ||
     referrer !== "no-referrer" ||
@@ -53,3 +69,49 @@ for (const [path, status, mime, method = "GET"] of checks) {
     failures.push(path);
 }
 assert.deepEqual(failures, []);
+
+const edge = (await import("../console/edge.js")).default;
+for (const origin of [
+  "",
+  "bad",
+  "https://example.invalid/path",
+  "http://example.invalid",
+]) {
+  const response = await edge.fetch(new Request(root + "/hosts"), {
+    HUB_ORIGIN: origin,
+    MONITOR_ORIGIN: expectedMonitor,
+  });
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("content-security-policy"), cspFor([]));
+}
+const same = await edge.fetch(new Request(root + "/assets/test.js"), {
+  HUB_ORIGIN: expectedHub,
+  MONITOR_ORIGIN: expectedHub,
+  ASSETS: { fetch: () => new Response(null, { status: 304 }) },
+});
+assert.equal(same.status, 304);
+assert.equal(
+  same.headers.get("content-security-policy"),
+  cspFor([expectedHub, expectedHub.replace(/^http/, "ws")]),
+);
+const broken = process.env.TEST_EDGE_ERROR;
+if (broken) {
+  assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(broken));
+  const response = await fetch(broken + "/hosts", { redirect: "manual" });
+  assert.equal(response.status, 503);
+  for (const [k, v] of Object.entries({
+    "content-security-policy": cspFor([]),
+    "referrer-policy": "no-referrer",
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "cache-control": "no-store",
+  }))
+    assert.equal(response.headers.get(k), v);
+  assert.match(response.headers.get("content-type"), /^text\/plain/);
+  console.log(
+    "PASS invalid origin real Wrangler 503 and exact security headers",
+  );
+}
+console.log(
+  "PASS exact CSP, deduplicated same-origin 304 and missing or invalid origin 503",
+);

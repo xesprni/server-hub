@@ -20,7 +20,9 @@ for file in src.rglob("*.rs"):
         assert not re.search(r"\baxum\b|\bcontroller::", text), file
     if layer in {"repository", "domain", "integration"}:
         assert not re.search(
-            r"use\s+crate::[^;]*\b(?:service|controller)\b", text, re.S
+            r"(?:use\s+crate::[^;]*\b(?:service|controller)\b|\bcrate::(?:service|controller)::)",
+            text,
+            re.S,
         ), file
     if layer == "domain":
         assert not re.search(r"\b(?:repository|integration|reqwest|tokio)\b", text), (
@@ -44,11 +46,18 @@ assert {p.stem for p in src.rglob("*.sql")} == allowed
 for p in src.rglob("*.sql"):
     assert p.parent == sql and "$1" in p.read_text(), p
 for p in (src / "repository/entity").glob("*.rs"):
-    assert "serde::Serialize" not in p.read_text(), p
+    assert not re.search(r"\bSerialize\b", re.sub(r"//[^\n]*", "", p.read_text())), p
 for p in (root / "agent/src").glob("*.rs"):
     text = p.read_text()
     assert not re.search(r"\b(?:axum|hub_api|sea_orm|sqlx|PgPool)\b", text), p
-    if p.stem not in {"main", "client", "metrics", "policy", "artifacts"}:
+    if p.stem not in {
+        "main",
+        "client",
+        "metrics",
+        "policy",
+        "artifacts",
+        "release_asset",
+    }:
         assert not re.search(r"\b(?:reqwest|client::post|/agent/)", text), p
     assert len(text.splitlines()) <= 350, p
 for file in (root / "console/src").rglob("*.tsx"):
@@ -69,7 +78,8 @@ for file in [
     *worker.glob("domain/*.js"),
 ]:
     assert not re.search(
-        r"\b(?:drizzle|SELECT|INSERT|UPDATE|DELETE)\b|\.prepare\(|\.storage\b|env\.DB\b",
+        r"\b(?:drizzle|select\s+.+\s+from|insert into|update\s+\w+\s+set|delete from)\b|\.prepare\(|\.storage\b|env\.DB\b",
         file.read_text(),
+        re.I,
     ), file
 print("PASS boundaries, SQL isolation, component transport isolation, module size")

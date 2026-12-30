@@ -17,8 +17,14 @@ export class Monitor {
       throw Error("invalid window");
   }
   async configure(changes) {
-    const revoked = await this.state.configure(changes, time());
+    const revoked = await this.state.configure(
+      changes,
+      time(),
+      Math.min(100, Math.max(1, Number(this.env.HOST_LIMIT) || 100)),
+    );
+    if (!revoked) return false;
     for (const h of revoked) this.live.revoke(h);
+    return true;
   }
   async invalidate(events) {
     await this.state.invalidate(events);
@@ -130,7 +136,7 @@ export class Monitor {
   }
   async sample(v, digest) {
     const { host } = v,
-      cfg = await this.state.host(host),
+      cfg = await this.state.host(host, true),
       at = time();
     if (!cfg || !core.same_digest(cfg.digest, digest)) return { error: 401 };
     if (v.seq <= cfg.seq || Math.abs(at - v.at) > 120) return { error: 409 };
@@ -182,7 +188,8 @@ export class Monitor {
     stats.samples = (stats.samples || 0) + 1;
     stats.messages = (stats.messages || 0) + viewers.count;
     stats.eventCount = (stats.eventCount || 0) + events.length;
-    await this.state.saveSample(host, cfg, stats, events);
+    if ((await this.state.saveSample(host, cfg, stats, events)) === false)
+      return { error: 503 };
     viewers.send({ ...v, samples });
     const goal = viewers.count ? rules.fast || 2 : rules.idle || 60;
     return {
@@ -197,11 +204,12 @@ export class Monitor {
       return this.draining;
     }
     this.draining = (async () => {
+      let left = 2;
       try {
         do {
           this.more = false;
           await runQueue(this);
-        } while (this.more);
+        } while (this.more && --left > 0);
       } finally {
         this.draining = null;
       }
@@ -217,7 +225,7 @@ export class Monitor {
     const frames = [];
     for (const [key, raw] of hosts) {
       const host = key.slice(5),
-        cfg = raw.packed ? raw : await this.state.host(host);
+        cfg = raw.packed ? raw : await this.state.host(host, true);
       if (
         at - cfg.last > (cfg.rules?.offline || 180) &&
         !cfg.failures?.offline?.active

@@ -51,20 +51,39 @@ jobs:
           for i in $(seq 1 30); do docker exec "$LAB_DB" pg_isready -h 127.0.0.1 -U postgres && break || sleep 1; done
           docker exec "$LAB_DB" psql -U postgres -d hub -c 'CREATE EXTENSION pg_stat_statements'
           target/debug/hub-api migrate
+          export LAB_OWNER_URL="$DATABASE_URL"
           export APP_KEY=$(openssl rand -hex 32)
           docker exec -i -e APP_KEY "$LAB_DB" psql -v ON_ERROR_STOP=1 -U postgres -d hub <deploy/runtime.sql
           export DATABASE_URL="postgres://hub_app:$APP_KEY@127.0.0.1:55432/hub"
           unset APP_KEY POSTGRES_PASSWORD
-          export NODE_SYNC=1
-          env -u BOOTSTRAP_KEY target/debug/hub-api &
-          api_pid=$!
-          for i in $(seq 1 10); do curl -fsS http://127.0.0.1:19818/ready && break || sleep 1; done
+          export NODE_SYNC=1 SYNC_SECONDS=1800
+          start_api() {
+            env -u BOOTSTRAP_KEY -u LAB_OWNER_URL "$@" target/debug/hub-api &
+            api_pid=$!
+            for i in $(seq 1 30); do curl -fsS http://127.0.0.1:19818/ready && return || sleep 1; done
+            exit 1
+          }
+          stop_api() {
+            kill "$api_pid"
+            wait "$api_pid" || true
+          }
+          start_api
           python3 tests/isolated.py
           python3 tests/schema.py
           python3 tests/query_count.py
           node tests/node_queries.mjs
           node tests/node_identity.mjs
           python3 tests/period.py
+          python3 tests/lock_scope.py
+          python3 tests/permissions.py
+          python3 tests/slow_worker.py
+          sh tests/ci-kernels.sh
+          export MIHOMO="$PWD/.local/check-kernels/mihomo" SINGBOX="$PWD/.local/check-kernels/sing-box"
+          python3 tests/meter_boundary.py
+          python3 tests/agent_boundaries.py
+          python3 tests/quadlet.py
+          docker pull python:3.12.11-slim-bookworm
+          python3 tests/container_flow.py
           python3 tests/persistence.py
           python3 tests/e2e.py
           python3 tests/release.py
@@ -75,9 +94,17 @@ jobs:
           python3 tests/native.py
           sh tests/upgrade.sh
           python3 tests/capacity.py
-          kill "$api_pid"
-          wait "$api_pid" || true
+          python3 tests/capacity_frames.py
+          stop_api
+          start_api TASK_SECONDS=2 UPGRADE_TIMEOUT=1 SYNC_SECONDS=1
+          python3 tests/upgrade_edges.py
+          stop_api
+          start_api RELEASE_SECONDS=3 TASK_SECONDS=3 MAX_FILE_BYTES=262144 SYNC_SECONDS=1
+          for scenario in changed invalid unknown stale transfers timeout denied_back late;do python3 tests/recovery_edges.py "$scenario";done
+          python3 tests/file_recovery.py
+          stop_api
           sh tests/restore.sh
+          cargo build --locked -p hub-api --features lab
           export PATH="$PWD/.local/tools/node_modules/.bin:$PATH"
           export WRANGLER_SEND_METRICS=false
           export MONITOR_URL=http://127.0.0.1:18787 TEST_CONSOLES=http://127.0.0.1:18788
@@ -86,17 +113,43 @@ jobs:
           worker_pid=$!
           (cd console && exec wrangler dev --local --port 18788 --inspector-port 19835) &
           edge_pid=$!
-          export CONFIG_SECONDS=1 SYNC_SECONDS=5 RELEASE_SECONDS=4
-          env -u BOOTSTRAP_KEY target/debug/hub-api &
-          api_pid=$!
+          (cd console && exec wrangler dev --local --port 18789 --inspector-port 19836 --var HUB_ORIGIN:invalid) &
+          error_pid=$!
+          export TEST_EDGE_ERROR=http://127.0.0.1:18789
+          export CONFIG_SECONDS=1 SYNC_SECONDS=3 RECHECK_SECONDS=5 RELEASE_SECONDS=4
+          export LAB_WRANGLER="$(command -v wrangler)" LAB_EDGE_DIR=.local/ci-worker LAB_D1="$PWD/.local/ci-worker/store"
+          export SMTP_TEST_PORT=19830 MAIL_SECONDS=1 SMTP_FROM=from@lab.invalid SMTP_TO=to@lab.invalid
+          export SMTP_ROUTES='{"oncall":"ops@lab.invalid"}'
           for i in $(seq 1 45); do
             curl -fsS "$TEST_CONSOLES" >/dev/null && curl -sS "$MONITOR_URL" >/dev/null && break
             sleep 1
           done
+          node tests/worker_retention.mjs
+          start_api
           python3 tests/paths.py
           node tests/edge.mjs
           node tests/monitor.mjs
+          python3 tests/notices.py
           node tests/monitor_faults.mjs
           python3 tests/monitor_revocation.py
           python3 tests/recovery.py
-          kill "$api_pid" "$edge_pid" "$worker_pid"
+          python3 tests/trial.py
+          python3 tests/monitor_transport.py
+          python3 tests/archive_batch.py
+          python3 tests/archive_volume.py
+          stop_api
+          kill "$edge_pid" "$worker_pid" "$error_pid"
+          export LAB_WORKER_PORT=18794 LAB_INSPECTOR=19837 MONITOR_URL=http://127.0.0.1:18794 LAB_EDGE_DIR=.local/ci-fault
+          sh tests/worker-lab.sh "$LAB_EDGE_DIR" &
+          faults_pid=$!
+          for i in $(seq 1 45); do curl -sS "$MONITOR_URL" >/dev/null && break || sleep 1; done
+          node tests/worker_upgrade.mjs
+          for scenario in alerts rotate disk;do node tests/worker_resilience.mjs "$scenario";done
+          kill "$faults_pid"
+          export LAB_WORKER_PORT=18795 LAB_INSPECTOR=19838 MONITOR_URL=http://127.0.0.1:18795
+          sh tests/worker-lab.sh .local/ci-budget &
+          meter_pid=$!
+          for i in $(seq 1 45); do curl -sS "$MONITOR_URL" >/dev/null && break || sleep 1; done
+          node tests/worker_budget.mjs
+          node tests/worker_capacity.mjs
+          kill "$meter_pid"
