@@ -16,10 +16,12 @@ for arch, cpu in [("aarch64", "arm64"), ("x86_64", "amd64")]:
         json.dumps(
             {
                 "hub": "http://127.0.0.1:19818",
-                "poll": 1,
+                "pollMs": 100,
                 "state": "/tmp/state",
-                "caps": ["monitor", "discover"],
-                "services": {},
+                "caps": ["monitor", "discover", "diagnose"],
+                "services": {
+                    "lab": {"runtime": "local", "name": "lab", "kind": "package"}
+                },
             }
         )
     )
@@ -57,7 +59,7 @@ for arch, cpu in [("aarch64", "arm64"), ("x86_64", "amd64")]:
         image,
         "sh",
         "-c",
-        "umask 077; mkdir /tmp/state; (sleep 1; timeout 12 /agent /policy >&2) & exec timeout 15 python -u /relay.py --guest",
+        "umask 077; mkdir /tmp/state; (sleep 1; timeout 18 /agent /policy >&2) & exec timeout 21 python -u /relay.py --guest",
     ]
     p = subprocess.Popen(
         command,
@@ -76,7 +78,12 @@ for arch, cpu in [("aarch64", "arm64"), ("x86_64", "amd64")]:
             response = task(host, "summary")
             data = response["result"]["data"]
             assert data["os"] == "linux" and data["arch"] == arch
-            assert task(host, "discover")["result"]["ok"]
+            assert (
+                task(host, "discover")["result"]["data"]["instances"][0]["id"] == "lab"
+            )
+            assert task(host, "processes")["result"]["data"]
+            network = task(host, "network")["result"]["data"]
+            assert "listening" in network and "interfaces" in network
             print("PASS", arch, "registration, summary, discovery")
         else:
             raise AssertionError("no registration " + arch)

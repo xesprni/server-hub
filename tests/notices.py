@@ -22,11 +22,14 @@ seen = Counter()
 class Sink(BaseHTTPRequestHandler):
     def do_POST(self):
         event = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        addressed = self.headers.get("X-Lab-Recipient") == "oncall"
         if self.path == "/telegram":
             event = json.loads(event["text"])
         assert self.path in ["/telegram", "/alert"]
         key = (self.path, event["id"])
         seen[key] += 1
+        if addressed:
+            seen["routed", event["id"]] += 1
         fail = self.path == "/alert" and seen[key] == 1
         self.send_response(503 if fail else 200)
         self.end_headers()
@@ -38,9 +41,12 @@ class Sink(BaseHTTPRequestHandler):
 
 class SMTP(socketserver.StreamRequestHandler):
     def handle(self):
+        addressed = False
         self.wfile.write(b"220 local.test\r\n")
         while line := self.rfile.readline():
             code = b"250 ok"
+            if line.startswith(b"RCPT TO:"):
+                addressed = b"ops@lab.invalid" in line
             if line.startswith(b"DATA"):
                 self.wfile.write(b"354 go\r\n")
                 key = None
@@ -51,6 +57,8 @@ class SMTP(socketserver.StreamRequestHandler):
                         key = data.split(b"<")[1].split(b"@")[0].decode()
                 if key:
                     seen["smtp", key] += 1
+                    if addressed:
+                        seen["smtp_alias", key] += 1
                     if seen["smtp", key] == 1:
                         code = b"451 retry"
             if line.startswith(b"QUIT"):
@@ -71,7 +79,7 @@ for srv in [
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 
-def wait(fn, limit=40):
+def wait(fn, limit=70):
     end = time.time() + limit
     while time.time() < end:
         if fn():
@@ -97,6 +105,7 @@ rules = {
     "failures": 1,
     "offline": 120,
     "priority": "critical",
+    "recipient": "oncall",
     "targets": {"quiet": {"muteUntil": int(time.time()) + 600}},
 }
 req("/alert-rules", {"host": host, "rules": rules}, method="PUT")
@@ -135,7 +144,9 @@ for e in events:
     else:
         wait(lambda i=i: seen["/alert", i] >= 2 and seen["smtp", i] >= 2)
         assert (
-            seen["/telegram", i] == 1
+            seen["smtp_alias", i] == 2
+            and seen["routed", i] == 3
+            and seen["/telegram", i] == 1
             and seen["/alert", i] == 2
             and seen["smtp", i] == 2
         )

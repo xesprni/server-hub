@@ -55,11 +55,11 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
                     .any(|p| a.can(p)),
                 DENY,
             )?;
-            tx.artifacts(a).await
+            tx.artifacts(a, before(v)).await
         }
         "policies" => {
             a.require("policy")?;
-            tx.policies(a).await
+            tx.policies(a, after(v)).await
         }
         _ => {
             ensure(
@@ -68,7 +68,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
                     .any(|p| a.can(p)),
                 DENY,
             )?;
-            let rows = tx.releases(a, v["release_id"].as_i64()).await?;
+            let rows = tx.releases(a, v["release_id"].as_i64(), before(v)).await?;
             if op == "detail" {
                 ensure(rows[0].is_object(), DENY)?;
                 Ok(rows[0].clone())

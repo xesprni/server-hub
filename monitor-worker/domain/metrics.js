@@ -1,3 +1,4 @@
+import { resource } from "./resources.js";
 import * as core from "../build/index_bg.js";
 export { core };
 export const time = () => Math.floor(Date.now() / 1000);
@@ -56,7 +57,7 @@ export function eventFor(
         ? 4
         : source === "offline"
           ? 1
-          : source === "host"
+          : resource(source)
             ? 2
             : source.startsWith("svc-")
               ? 3

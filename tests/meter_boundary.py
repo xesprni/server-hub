@@ -1,6 +1,6 @@
 """Real loopback requests. Observe the persisted ordering under two concurrent writers."""
 
-import concurrent.futures, os, time, subprocess, json, base64
+import concurrent.futures, os, time, subprocess, json
 from e2e import req, hub, prefix, work, urlopen, Request, HTTPError
 
 db = os.environ["LAB_DB"]

@@ -4,13 +4,25 @@ use incidents::Column as I;
 use metric_1h::{Column as M, Entity as Hours};
 use sea_orm::sea_query::extension::postgres::PgExpr;
 use std::collections::HashMap;
-fn latest() -> sea_orm::Select<incidents::Entity> {
-    incidents::Entity::find().order_by(
-        Expr::col(I::Data)
-            .cast_json_field("at")
-            .cast_as(Alias::new("bigint")),
-        Order::Desc,
-    )
+fn latest(before: i64, tie: &str) -> sea_orm::Select<incidents::Entity> {
+    let at = Expr::col(I::Data)
+        .cast_json_field("at")
+        .cast_as(Alias::new("bigint"));
+    incidents::Entity::find()
+        .filter(
+            Condition::any().add(Expr::expr(at.clone()).lt(before)).add(
+                Condition::all()
+                    .add(Expr::expr(at).eq(before))
+                    .add(I::Id.lt(tie)),
+            ),
+        )
+        .order_by(
+            Expr::col(I::Data)
+                .cast_json_field("at")
+                .cast_as(Alias::new("bigint")),
+            Order::Desc,
+        )
+        .order_by_desc(I::Id)
 }
 impl Tx {
     pub async fn save_settings(&self, data: &V) -> Result<()> {
@@ -28,8 +40,8 @@ impl Tx {
         .await?;
         Ok(())
     }
-    pub async fn notifications(&self, a: &Actor) -> Result<V> {
-        let mut query = latest();
+    pub async fn notifications(&self, a: &Actor, before: i64, tie: &str) -> Result<V> {
+        let mut query = latest(before, tie);
         if !a.unrestricted() {
             query = query.filter(
                 I::Host.in_subquery(
@@ -55,9 +67,9 @@ impl Tx {
         }
         Ok(V::Array(out))
     }
-    pub async fn incidents(&self, host: &str) -> Result<V> {
+    pub async fn incidents(&self, host: &str, before: i64, tie: &str) -> Result<V> {
         Ok(V::Array(
-            latest()
+            latest(before, tie)
                 .filter(I::Host.eq(host))
                 .limit(200)
                 .all(&self.0)
@@ -68,7 +80,7 @@ impl Tx {
         ))
     }
     pub async fn hourly(&self, host: &str, source: &str, from: i64, until: i64) -> Result<V> {
-        Ok(json!(
+        Ok(V::Array(
             Hours::find()
                 .filter(M::Host.eq(host))
                 .filter(M::Source.eq(source))
@@ -78,6 +90,9 @@ impl Tx {
                 .limit(8800)
                 .all(&self.0)
                 .await?
+                .into_iter()
+                .map(|r| json!({"host":r.host,"source":r.source,"hour":r.hour,"data":r.data}))
+                .collect(),
         ))
     }
     pub async fn timeline(&self, host: &str, source: &str, from: i64, until: i64) -> Result<V> {

@@ -57,10 +57,11 @@ impl Tx {
         }
         q.filter(visible).filter(N::Grp.is_in(&a.groups))
     }
-    pub async fn groups_of_nodes(&self, a: &Actor) -> Result<Vec<String>> {
+    pub async fn groups_of_nodes(&self, a: &Actor, after: &str) -> Result<Vec<String>> {
         Ok(Self::visible_nodes(a)
             .select_only()
             .column(N::Grp)
+            .filter(N::Grp.gt(after))
             .distinct()
             .order_by_asc(N::Grp)
             .limit(500)

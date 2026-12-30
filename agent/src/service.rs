@@ -19,7 +19,7 @@ pub async fn run(program: &str, args: &[&str], limit: u64) -> Result<String> {
     let mut out = child.stdout.take().context("adapter output")?;
     timeout(Duration::from_secs(limit), async {
         let mut data = vec![];
-        let tail = args.iter().any(|a| *a == "logs") || program == "journalctl";
+        let tail = args.contains(&"logs") || program == "journalctl";
         let cap = if matches!(
             args.first().copied(),
             Some("list" | "list-units" | "ps" | "compose")

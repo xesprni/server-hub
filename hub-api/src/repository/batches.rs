@@ -14,7 +14,7 @@ impl From<upgrades::Model> for Batch {
     }
 }
 impl Tx {
-    pub async fn batches(&self, a: &Actor) -> Result<V> {
+    pub async fn batches(&self, a: &Actor, before: i64) -> Result<V> {
         // Exclude any batch containing an inaccessible target, before pagination.
         let mut query = Batches::find();
         if !a.unrestricted() {
@@ -27,9 +27,7 @@ impl Tx {
                 .filter(U::Actor.eq(&a.name))
                 .filter(permitted_targets(a, member))
         }
-        Ok(json!(
-            query.order_by_desc(U::Id).limit(100).all(&self.0).await?
-        ))
+        Ok(V::Array(query.filter(U::Id.lt(before)).order_by_desc(U::Id).limit(100).all(&self.0).await?.into_iter().map(|r|json!({"id":r.id,"actor":r.actor,"version":r.version,"digest":r.digest,"hosts":r.hosts,"step":r.step,"task":r.task,"state":r.state,"results":r.results})).collect()))
     }
     pub async fn overlapping_batch(&self, targets: &[String]) -> Result<bool> {
         Ok(Batches::find()

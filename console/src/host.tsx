@@ -1,6 +1,6 @@
-import { task, type Row } from "./api";
-import { type Run, type Form } from "./client/forms";
-import { hosts } from "./client/actions";
+import type { Host as HostData } from "./models";
+import type { Run, Form } from "./forms-model";
+import { Input, NativeSelect } from "./ui/controls";
 import { useHost } from "./hooks/useHost";
 import { Button } from "./ui/button";
 export function Host({
@@ -9,13 +9,18 @@ export function Host({
   run,
   edit,
 }: {
-  h: Row;
+  h: HostData;
   can: (p: string) => boolean;
   run: Run;
   edit: (f: Form) => void;
 }) {
   const {
     host,
+    cancel,
+    loadingError,
+    adopt,
+    runTask,
+    revoke,
     items,
     service,
     setService,
@@ -44,7 +49,7 @@ export function Host({
               <Button
                 key={k}
                 variant="outline"
-                onClick={() => run(() => task(host, k))}
+                onClick={() => run(() => runTask(k))}
               >
                 {label}
               </Button>
@@ -80,10 +85,7 @@ export function Host({
             </Button>
             <Button
               variant="destructive"
-              onClick={() =>
-                confirm("撤销主机凭据并断开连接？") &&
-                run(() => hosts.revoke(host))
-              }
+              onClick={() => confirm("撤销主机凭据并断开连接？") && run(revoke)}
             >
               撤销凭据
             </Button>
@@ -98,7 +100,8 @@ export function Host({
           .map(([k, v]) => k + " · " + v)
           .join("　")}
       </p>
-      {!items.length && (
+      {loadingError && <p role="alert">{loadingError}</p>}
+      {!loadingError && !items.length && (
         <p>尚无服务记录。可执行服务发现，检查本地可用的运行环境。</p>
       )}
       {items.map((i) => (
@@ -108,28 +111,7 @@ export function Host({
             {i.info.runtime}　{i.info.status}　{i.adopted ? "已接管" : "只读"}
           </span>
           {can("adopt") && (
-            <Button
-              variant="outline"
-              onClick={() =>
-                run(async () => {
-                  const preview = await hosts.preview(host, i.id);
-                  if (
-                    confirm(
-                      JSON.stringify(preview.instance, null, 2) +
-                        "\n确认" +
-                        (i.adopted ? "解除" : "接管") +
-                        "此服务？",
-                    )
-                  )
-                    return hosts.adopt(
-                      host,
-                      i.id,
-                      preview.fingerprint,
-                      !i.adopted,
-                    );
-                })
-              }
-            >
+            <Button variant="outline" onClick={() => run(() => adopt(i))}>
               {i.adopted ? "解除管理" : "预览接管"}
             </Button>
           )}
@@ -140,7 +122,7 @@ export function Host({
                   <Button
                     key={op}
                     variant="ghost"
-                    onClick={() => run(() => task(host, op, i.id))}
+                    onClick={() => run(() => runTask(op, i.id))}
                   >
                     {op}
                   </Button>
@@ -152,7 +134,7 @@ export function Host({
         <>
           <h2>服务文件</h2>
           <div className="actions">
-            <select
+            <NativeSelect
               aria-label="服务"
               onChange={(e) => {
                 setService(e.target.value);
@@ -168,8 +150,8 @@ export function Host({
                 .map((i) => (
                   <option key={i.id}>{i.id}</option>
                 ))}
-            </select>
-            <input
+            </NativeSelect>
+            <Input
               placeholder="文件名"
               value={path}
               onChange={(e) => {
@@ -202,6 +184,11 @@ export function Host({
               </>
             )}
           </div>
+          {cancel && (
+            <Button variant="destructive" onClick={cancel}>
+              取消上传
+            </Button>
+          )}
           <p role="status">
             {progress ||
               "相对路径，最大 32 MiB。上传中断后可在本次会话重新选择原文件继续。"}
@@ -213,7 +200,7 @@ export function Host({
           />
           {can("write") && (
             <div className="actions">
-              <input
+              <Input
                 type="file"
                 onChange={(e) => setBinary(e.target.files?.[0])}
               />

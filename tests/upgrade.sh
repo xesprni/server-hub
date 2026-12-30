@@ -16,7 +16,7 @@ test -s "$STATE/upgrade-failures"
 echo "PASS supervisor restored previous program"
 
 # A stuck candidate ignores TERM. Stop only our own child and resume the prior binary.
-export STATE="$PWD/.local/lab/upgrade-stuck-$"
+export STATE="$PWD/.local/lab/upgrade-stuck-$$"
 export PREFIX="$STATE/install"
 export STOP_WAIT=1 UPGRADE_WAIT=1
 mkdir -p "$PREFIX"

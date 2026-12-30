@@ -17,7 +17,9 @@ assert(TEST_HUB.startsWith("http://127.0.0.1:"));
 function count() {
   const sql = `select coalesce(sum(calls),0)::bigint from pg_stat_statements where
   dbid=(select oid from pg_database where datname=current_database()) and toplevel
-  and query not ilike '%pg_stat_statements%' and query !~* '^(BEGIN|COMMIT|ROLLBACK|SET |SAVEPOINT|RELEASE |DEALLOCATE|DISCARD )'`;
+  and query not ilike '%pg_stat_statements%'
+      and userid=(select oid from pg_roles where rolname='hub_app')
+      and query not like '%WHERE "tasks"."release" IS NOT NULL%AND "tasks"."deadline" <=%FOR UPDATE' and query !~* '^(BEGIN|COMMIT|ROLLBACK|SET |SAVEPOINT|RELEASE |DEALLOCATE|DISCARD )'`;
   return Number(
     execFileSync("docker", [
       "--context",

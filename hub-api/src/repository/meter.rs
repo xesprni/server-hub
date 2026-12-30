@@ -1,7 +1,23 @@
 use super::*;
-use reports::{Column as R, Entity as Reports};
-use subscriptions::Column as S;
+#[derive(FromQueryResult)]
+struct Admission {
+    prior: Option<i64>,
+    digest: Option<String>,
+    fresh: Option<i64>,
+    clock: i64,
+    metered: Vec<i64>,
+    permitted: Option<bool>,
+}
 impl Tx {
+    pub async fn report_list(&self, node: Option<i64>, before: i64) -> Result<V> {
+        use reports::Column as C;
+        let mut q = reports::Entity::find().filter(C::Id.lt(before));
+        if let Some(node) = node {
+            q = q.filter(C::Node.eq(node))
+        }
+        let rows = q.order_by_desc(C::Id).limit(200).all(&self.0).await?;
+        Ok(V::Array(rows.into_iter().map(|r|json!({"id":r.id,"node":r.node,"at":r.at,"received":r.received,"billed_at":r.billed_at.unwrap_or(r.at),"unkeyed":r.event.is_none()})).collect()))
+    }
     pub async fn billing_time(&self) -> Result<i64> {
         let row = self
             .0
@@ -15,59 +31,32 @@ impl Tx {
     }
     pub async fn remember_report(
         &self,
-        node: i64,
+        node: &Server,
         event: Option<&str>,
-        at: i64,
-        received: i64,
-        digest: String,
-    ) -> Result<(i64, bool)> {
-        let value = reports::ActiveModel {
-            node: Set(node),
-            event: Set(event.map(str::to_owned)),
-            at: Set(at),
-            received: Set(received),
-            billed_at: Set(Some(if received.abs_diff(at) <= 30 {
-                received
-            } else {
-                at
-            })),
-            digest: Set(digest.clone()),
-            ..Default::default()
-        };
-        let keys = Reports::insert(value)
-            .on_conflict(
-                OnConflict::columns([R::Node, R::Event])
-                    .do_nothing()
-                    .to_owned(),
-            )
-            .exec_with_returning_keys(&self.0)
-            .await?;
-        if let Some(id) = keys.first() {
-            return Ok((*id, true));
+        at: Option<i64>,
+        digest: &str,
+        ids: Vec<i64>,
+    ) -> Result<(i64, bool, Vec<i64>, i64)> {
+        let row = Admission::find_by_statement(statement(
+            include_str!("sql/charge.sql"),
+            [
+                node.id.into(),
+                event.into(),
+                ids.into(),
+                node.group.clone().into(),
+                at.into(),
+                digest.into(),
+            ],
+        ))
+        .one(&self.0)
+        .await?
+        .ok_or(DOWN)?;
+        if let Some(id) = row.prior {
+            ensure(row.digest.as_deref() == Some(digest), CONFLICT)?;
+            return Ok((id, false, vec![], row.clock));
         }
-        let r = Reports::find()
-            .filter(R::Node.eq(node))
-            .filter(R::Event.eq(event.ok_or(BAD)?))
-            .one(&self.0)
-            .await?
-            .ok_or(CONFLICT)?;
-        ensure(r.digest == digest, CONFLICT)?;
-        Ok((r.id, false))
-    }
-    pub async fn billing_grants(
-        &self,
-        ids: &[i64],
-    ) -> Result<Vec<(i64, Vec<i64>, Vec<String>, i64)>> {
-        // Keep the same row lock order for concurrent multi-subscription reports.
-        Ok(subscriptions::Entity::find()
-            .select_only()
-            .columns([S::Id, S::Nodes, S::Groups, S::Quota])
-            .filter(S::Id.is_in(ids.iter().copied()))
-            .order_by_asc(S::Id)
-            .lock_exclusive()
-            .into_tuple()
-            .all(&self.0)
-            .await?)
+        ensure(row.permitted == Some(true), DENY)?;
+        Ok((row.fresh.ok_or(BAD)?, true, row.metered, row.clock))
     }
     pub async fn charge(
         &self,
@@ -103,19 +92,33 @@ impl Tx {
         node: Option<i64>,
         from: i64,
         until: i64,
+        cursor: (i64, i64),
     ) -> Result<V> {
         Ok(V::Array(
             projection(
                 &self.0,
                 include_str!("sql/traffic.sql"),
-                [subscription.into(), node.into(), from.into(), until.into()],
+                [
+                    subscription.into(),
+                    node.into(),
+                    from.into(),
+                    until.into(),
+                    cursor.0.into(),
+                    cursor.1.into(),
+                ],
             )
             .await?,
         ))
     }
-    pub async fn quota_events(&self) -> Result<V> {
+    pub async fn quota_events(&self, before: i64, tie: i64, reset: i64) -> Result<V> {
         let rows = quota_events::Entity::find()
+            .filter(Expr::cust_with_values(
+                "(at,subscription,reset_report) < ($1,$2,$3)",
+                [before, tie, reset],
+            ))
             .order_by_desc(quota_events::Column::At)
+            .order_by_desc(quota_events::Column::Subscription)
+            .order_by_desc(quota_events::Column::ResetReport)
             .limit(500)
             .all(&self.0)
             .await?;

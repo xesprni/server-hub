@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createServer as secureServer } from "node:https";
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  chmodSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 const { BOOTSTRAP_KEY, MONITOR_URL, OPENSSL = "openssl" } = process.env;
@@ -91,6 +97,9 @@ const probes = {
     warnSeconds: 7 * 86400,
   },
 };
+const driver = lab + "/health";
+writeFileSync(driver, "#!/bin/sh\necho healthy\n");
+chmodSync(driver, 0o700);
 const config = lab + "/policy.json";
 writeFileSync(
   config,
@@ -101,7 +110,9 @@ writeFileSync(
     pollMs: 200,
     probeInterval: 1,
     probes,
-    caps: ["monitor", "probe"],
+    caps: ["monitor", "probe", "discover"],
+    serviceMetrics: true,
+    services: { demo: { runtime: "local", name: "demo", driver } },
   }),
 );
 const p = spawn("target/debug/agent", [config], {
@@ -137,13 +148,20 @@ try {
   );
   const frames = [];
   ws.onmessage = (ev) => frames.push(JSON.parse(ev.data));
-  for (let i = 0; i < 80 && !frames.some((f) => f.samples.length > 1); i++)
+  for (
+    let i = 0;
+    i < 80 && !frames.some((f) => f.samples.some((s) => s.source === "web"));
+    i++
+  )
     await sleep(500);
   const results =
-    frames.find((f) => f.samples.length > 1)?.samples?.slice(1) || [];
+    frames
+      .find((f) => f.samples.some((s) => s.source === "web"))
+      ?.samples?.slice(1) || [];
   const got = Object.fromEntries(results.map((s) => [s.source, s.ok]));
   console.log(got);
   assert.deepEqual(got, {
+    "svc-demo": true,
     web: true,
     bad: false,
     secure: true,
@@ -152,8 +170,27 @@ try {
     tls: true,
     expiring: false,
   });
-  assert.equal(results.find((s) => s.source === "icmp").detail.loss, 0);
-  const sample = frames.find((f) => f.samples.length > 1).samples[0];
+  const line = results.find((s) => s.source === "icmp").detail;
+  assert.equal(line.loss, 0);
+  assert.equal(line.carrier, "lab");
+  assert.equal(line.attempts, 2);
+  writeFileSync(driver, "#!/bin/sh\nexit 1\n");
+  for (
+    let n = 0;
+    n < 40 &&
+    !frames.some((f) =>
+      f.samples.some((s) => s.source === "svc-demo" && s.ok === false),
+    );
+    n++
+  )
+    await sleep(250);
+  assert(
+    frames.some((f) =>
+      f.samples.some((s) => s.source === "svc-demo" && s.ok === false),
+    ),
+  );
+  const sample = frames.find((f) => f.samples.some((s) => s.source === "web"))
+    .samples[0];
   assert(
     sample.detail.memory > 0 &&
       sample.detail.ram > 0 &&
@@ -181,3 +218,6 @@ try {
   server.close();
   tls.close();
 }
+
+// Wrangler can leave a closing TCP tunnel behind the close frame.
+process.exit(0);

@@ -9,6 +9,17 @@ use std::{env, time::Duration};
 use tower_http::{cors::CorsLayer, timeout::TimeoutLayer};
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    if env::args().nth(1).as_deref() == Some("health") {
+        reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(2))
+            .build()?
+            .get("http://127.0.0.1:8080/ready")
+            .send()
+            .await?
+            .error_for_status()?;
+        return Ok(());
+    }
     let bootstrap = if env::args().nth(1).as_deref() == Some("migrate") {
         Some(env::var("BOOTSTRAP_KEY")?)
     } else {
@@ -40,6 +51,7 @@ async fn main() -> anyhow::Result<()> {
     let limit = std::sync::Arc::new(tokio::sync::Semaphore::new(
         setting("MAX_REQUESTS", 96) as usize
     ));
+    let rate = std::sync::Arc::new(controller::rate::Limiter::default());
     let app = controller::routes()
         .with_state(hub)
         .layer(DefaultBodyLimit::max(512 * 1024))
@@ -52,7 +64,12 @@ async fn main() -> anyhow::Result<()> {
             move |req: axum::extract::Request, next: Next| {
                 let origin = origin.clone();
                 let limit = limit.clone();
+                let rate = rate.clone();
                 async move {
+                    if !rate.admit(&req) {
+                        return domain::Error(domain::Failure::Busy, "request limit")
+                            .into_response();
+                    }
                     let subscription =
                         req.method() == Method::GET && req.uri().path().starts_with("/subscribe/");
                     if !subscription
@@ -67,6 +84,9 @@ async fn main() -> anyhow::Result<()> {
                         return domain::DOWN.into_response();
                     };
                     let mut res = next.run(req).await;
+                    if res.status() == StatusCode::UNAUTHORIZED {
+                        rate.unauthorized()
+                    }
                     res.headers_mut()
                         .entry(header::CACHE_CONTROL)
                         .or_insert(HeaderValue::from_static("private, no-store"));
@@ -81,6 +101,10 @@ async fn main() -> anyhow::Result<()> {
     let listener =
         tokio::net::TcpListener::bind(env::var("BIND").unwrap_or("127.0.0.1:8080".into())).await?;
     println!("Hub ready on {}", listener.local_addr()?);
-    axum::serve(listener, app).await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }

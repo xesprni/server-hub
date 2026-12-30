@@ -1,13 +1,14 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { request, sleep, type Row } from "./api";
+import type { Task, Transfer, Receipt } from "./models";
+import { request, sleep } from "./api";
 const part = 128 * 1024;
 const digest = (b: Uint8Array) => bytesToHex(sha256(b));
 const decode = (s: string) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0));
-async function receipt(task: Row) {
+async function receipt(task: Task) {
   for (let i = 0; i < 240; i++) {
     await sleep(250);
-    const r = await request(task.url);
+    const r = await request<Receipt>(task.url);
     if (["queued", "sent"].includes(r.state)) continue;
     if (!r.result?.ok) throw Error(r.result?.error || r.state);
     return r.result.data;
@@ -29,11 +30,12 @@ export async function upload(
   path: string,
   version: string,
   progress: (s: string) => void,
+  signal: AbortSignal,
 ) {
   if (file.size > 32 * 1024 * 1024) throw Error("单个文件不能超过 32 MiB");
   const hash = await checksum(file);
   const key = "upload:" + JSON.stringify([host, service, path, hash, version]);
-  let info: Row | undefined;
+  let info: Transfer | undefined;
   const id = sessionStorage.getItem(key);
   if (id) {
     try {
@@ -59,19 +61,32 @@ export async function upload(
       sha256: hash,
     });
   const url = "/transfers/" + info!.transfer;
+  const cancel = () => {
+    void request(url + "/cancel", {})
+      .then(() => sessionStorage.removeItem(key))
+      .catch(() => progress("取消未确认，请刷新检查状态"));
+  };
+  if (signal.aborted) {
+    cancel();
+    signal.throwIfAborted();
+  }
+  signal.addEventListener("abort", cancel, { once: true });
   sessionStorage.setItem(key, info!.transfer);
   const pending: Promise<unknown>[] = [];
   for (let i = 0; i < info!.parts; i++) {
-    if (info!.steps.some((r: Row) => r.part === i && r.state === "success"))
+    signal.throwIfAborted();
+    if (info!.steps.some((r) => r.part === i && r.state === "success"))
       continue;
     const b = new Uint8Array(
       await file.slice(i * part, (i + 1) * part).arrayBuffer(),
     );
     const body = btoa(Array.from(b, (x) => String.fromCharCode(x)).join(""));
     pending.push(
-      request(url + "/parts/" + i, { sha256: digest(b), body }, "PUT").then(
-        receipt,
-      ),
+      request<Task>(
+        url + "/parts/" + i,
+        { sha256: digest(b), body },
+        "PUT",
+      ).then(receipt),
     );
     if (pending.length >= 4 || i === info!.parts - 1) {
       await Promise.all(pending.splice(0));
@@ -79,7 +94,9 @@ export async function upload(
     }
   }
   await Promise.all(pending);
-  const result = await receipt(await request(url + "/complete", {}));
+  signal.throwIfAborted();
+  signal.removeEventListener("abort", cancel);
+  const result = await receipt(await request<Task>(url + "/complete", {}));
   if (result.version !== hash) throw Error("整文件校验失败");
   sessionStorage.removeItem(key);
   return result;
@@ -90,7 +107,7 @@ export async function download(
   path: string,
   progress: (s: string) => void,
 ) {
-  const task = await request("/transfers", {
+  const task = await request<Task>("/transfers", {
     host,
     service,
     path,
@@ -109,7 +126,7 @@ export async function download(
         controller.close();
         return;
       }
-      const data = await receipt(await request(url + "/parts/" + i, {}));
+      const data = await receipt(await request<Task>(url + "/parts/" + i, {}));
       const bytes = decode(data.body);
       if (data.version !== meta.version || digest(bytes) !== data.sha256)
         throw Error("版本冲突或分片损坏");

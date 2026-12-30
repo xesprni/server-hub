@@ -88,6 +88,60 @@ for (const body of [
   });
   assert.equal(r.status, 413);
 }
+const failureHost = "savefault" + randomUUID();
+await post("/configure", {
+  host: failureHost,
+  digest,
+  rules: { failures: 1, channels: [], offline: 900 },
+});
+const failInput = {
+  host: failureHost,
+  seq: 1,
+  at: now(),
+  samples: [{ source: "host", value: 1, ok: false }],
+};
+await post("/sample", failInput, token, 503);
+await sleep(250);
+assert.equal((await post("/incidents", { host: failureHost })).length, 0);
+await post("/sample", { ...failInput, seq: 2 }, token);
+await sleep(500);
+assert.equal((await post("/incidents", { host: failureHost })).length, 1);
+console.log(
+  "PASS injected storage failure produced no incident before state commit",
+);
+const resourceHost = "metrics" + randomUUID();
+await post("/configure", {
+  host: resourceHost,
+  digest,
+  rules: {
+    resources: ["memory", "rx", "gpu"],
+    targets: { "resource-memory": { max: 60, failures: 1 } },
+    channels: [],
+    offline: 900,
+  },
+});
+await post(
+  "/sample",
+  {
+    host: resourceHost,
+    seq: 1,
+    at: now(),
+    samples: [
+      {
+        source: "host",
+        value: 25,
+        detail: { ram: 75, memory: 100, rx: 500, system: { gpu: null } },
+      },
+    ],
+  },
+  token,
+);
+await sleep(500);
+const resourceRows = await post("/incidents", { host: resourceHost });
+assert.equal(resourceRows[0].source, "resource-memory");
+assert.equal(resourceRows[0].status, "resource");
+assert.equal((await post("/usage", { host: resourceHost })).streams, 4);
+console.log("PASS resource threshold and optional metric estimates");
 const pending = {};
 enqueue(pending, { id: "once" });
 const persisted = new Map();

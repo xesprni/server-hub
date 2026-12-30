@@ -32,9 +32,11 @@ jobs:
           cargo test --workspace --locked
           cargo build --workspace --locked
           cargo build -p monitor-worker --target wasm32-unknown-unknown --release --locked
+          cargo install worker-build --version 0.10.0 --locked
+          npm install --prefix .local/tools --ignore-scripts --no-audit --no-fund wrangler@4.177.0
       - run: npm ci && npm run build
         working-directory: console
-      - run: npm ci --ignore-scripts && node --check index.js
+      - run: npm ci --ignore-scripts && node --check index.js && worker-build --release --no-opt
         working-directory: monitor-worker
       - run: python3 tests/layers.py
       - name: Migrate empty database and check HTTP contracts
@@ -49,11 +51,19 @@ jobs:
           for i in $(seq 1 30); do docker exec "$LAB_DB" pg_isready -h 127.0.0.1 -U postgres && break || sleep 1; done
           docker exec "$LAB_DB" psql -U postgres -d hub -c 'CREATE EXTENSION pg_stat_statements'
           target/debug/hub-api migrate
-          target/debug/hub-api &
+          export APP_KEY=$(openssl rand -hex 32)
+          docker exec -i -e APP_KEY "$LAB_DB" psql -v ON_ERROR_STOP=1 -U postgres -d hub <deploy/runtime.sql
+          export DATABASE_URL="postgres://hub_app:$APP_KEY@127.0.0.1:55432/hub"
+          unset APP_KEY POSTGRES_PASSWORD
+          export NODE_SYNC=1
+          env -u BOOTSTRAP_KEY target/debug/hub-api &
+          api_pid=$!
           for i in $(seq 1 10); do curl -fsS http://127.0.0.1:19818/ready && break || sleep 1; done
-          python3 tests/paths.py
+          python3 tests/isolated.py
           python3 tests/query_count.py
           node tests/node_queries.mjs
+          node tests/node_identity.mjs
+          python3 tests/period.py
           python3 tests/persistence.py
           python3 tests/e2e.py
           python3 tests/release.py
@@ -64,3 +74,28 @@ jobs:
           python3 tests/native.py
           sh tests/upgrade.sh
           python3 tests/capacity.py
+          kill "$api_pid"
+          wait "$api_pid" || true
+          sh tests/restore.sh
+          export PATH="$PWD/.local/tools/node_modules/.bin:$PATH"
+          export WRANGLER_SEND_METRICS=false
+          export MONITOR_URL=http://127.0.0.1:18787 TEST_CONSOLES=http://127.0.0.1:18788
+          export CONTROL_KEY=$(openssl rand -hex 32)
+          sh tests/worker-lab.sh .local/ci-worker &
+          worker_pid=$!
+          (cd console && exec wrangler dev --local --port 18788 --inspector-port 19835) &
+          edge_pid=$!
+          export CONFIG_SECONDS=1 SYNC_SECONDS=5 RELEASE_SECONDS=4
+          env -u BOOTSTRAP_KEY target/debug/hub-api &
+          api_pid=$!
+          for i in $(seq 1 45); do
+            curl -fsS "$TEST_CONSOLES" >/dev/null && curl -sS "$MONITOR_URL" >/dev/null && break
+            sleep 1
+          done
+          python3 tests/paths.py
+          node tests/edge.mjs
+          node tests/monitor.mjs
+          node tests/monitor_faults.mjs
+          python3 tests/monitor_revocation.py
+          python3 tests/recovery.py
+          kill "$api_pid" "$edge_pid" "$worker_pid"

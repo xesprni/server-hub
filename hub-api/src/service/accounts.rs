@@ -30,8 +30,8 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V, digest: &str) ->
         _ => a.require("admin")?,
     }
     match op {
-        "roles" => tx.roles().await,
-        "grants" => tx.accounts().await,
+        "roles" => tx.roles(after(v)).await,
+        "grants" => tx.accounts(after(v)).await,
         "role" => {
             let role = key(v, "name")?;
             ensure(role != "root", DENY)?;

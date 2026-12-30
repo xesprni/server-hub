@@ -1,5 +1,5 @@
 use sea_orm::entity::prelude::*;
-#[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
 #[sea_orm(table_name = "usage")]
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]

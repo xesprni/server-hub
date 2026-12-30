@@ -1,5 +1,8 @@
 import { useMonitor } from "./hooks/useMonitor";
-import { time } from "./api";
+import { time } from "./models";
+import { trace } from "./chart";
+import { NativeSelect, Table } from "./ui/controls";
+import { Fields } from "./ui/fields";
 export function Monitor({
   host,
   targets,
@@ -9,28 +12,14 @@ export function Monitor({
 }) {
   const { range, setRange, source, select, series, info, samples } =
     useMonitor(host);
-  const max =
-    source === "host" ? 100 : Math.max(1, ...series.map((x) => x.value || 0));
-  const path = series
-    .map((r, i) =>
-      r.value == null
-        ? ""
-        : (i && series[i - 1].value != null ? "L" : "M") +
-          [
-            (i * 600) / Math.max(1, series.length - 1),
-            110 - (r.value * 100) / max,
-          ].join(","),
-    )
-    .join(" ");
+  const { path, label } = trace(series, source, range);
   return (
     <>
       <div className="line">
         <b>
-          {source === "host" ? "CPU 使用率" : source}　
-          {series.at(-1)?.value?.toFixed(1) ?? "—"}
-          {source === "host" ? "%" : " ms"}
+          {source === "host" ? "CPU 使用率" : source}　{label}
         </b>
-        <select
+        <NativeSelect
           aria-label="指标来源"
           value={source}
           onChange={(e) => select(e.target.value)}
@@ -45,8 +34,8 @@ export function Monitor({
           ].map((s) => (
             <option key={s}>{s}</option>
           ))}
-        </select>
-        <select
+        </NativeSelect>
+        <NativeSelect
           aria-label="历史范围"
           value={range}
           onChange={(e) => setRange(e.target.value)}
@@ -57,7 +46,7 @@ export function Monitor({
           <option value="31">31 天</option>
           <option value="45">45 天</option>
           <option value="365">一年</option>
-        </select>
+        </NativeSelect>
       </div>
       <p>{info}</p>
       {series.length > 0 && (
@@ -76,7 +65,7 @@ export function Monitor({
       )}
       {samples.length > 0 && (
         <section className="scroll">
-          <table>
+          <Table>
             <thead>
               <tr>
                 <th>来源</th>
@@ -89,20 +78,22 @@ export function Monitor({
               {samples.map((s) => (
                 <tr key={s.source}>
                   <td data-label="来源">{s.source}</td>
-                  <td data-label="数值">{s.value}</td>
+                  <td data-label="数值">
+                    {trace([{ value: s.value, at: 0 }], s.source, "live").label}
+                  </td>
                   <td data-label="状态">{s.ok === false ? "异常" : "正常"}</td>
                   <td>
                     {s.detail && (
                       <details>
                         <summary>指标</summary>
-                        <pre>{JSON.stringify(s.detail, null, 2)}</pre>
+                        <Fields value={s.detail} />
                       </details>
                     )}
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </section>
       )}
     </>

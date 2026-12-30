@@ -20,7 +20,7 @@ async fn schedule(tx: &Tx, a: &Actor, j: &Batch, rev: i64) -> Result<()> {
 pub(super) async fn manage(tx: &Tx, a: &Actor, v: &V, create: bool) -> Result<V> {
     a.require("upgrade")?;
     if !create {
-        return tx.batches(a).await;
+        return tx.batches(a, before(v)).await;
     }
     let hosts = names(v, "hosts")?;
     ensure(

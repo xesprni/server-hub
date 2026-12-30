@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useConsole } from "./hooks/useConsole";
 import { Editor, Output } from "./forms";
-import { forms } from "./client/forms";
+import { forms } from "./forms-model";
 import { Detail } from "./detail";
 import { Records } from "./records";
 import { Button } from "./ui/button";
@@ -46,6 +46,7 @@ function App() {
     current,
     refresh,
     run,
+    next,
     login,
     logout,
   } = useConsole();
@@ -149,12 +150,7 @@ function App() {
               </Button>
             )}
             {page === "nodes" && can("nodes") && (
-              <Button
-                variant="outline"
-                onClick={() =>
-                  edit({ title: "签发机器凭据", path: "/machines", values: {} })
-                }
-              >
+              <Button variant="outline" onClick={() => edit(forms.machines)}>
                 签发机器凭据
               </Button>
             )}
@@ -163,9 +159,11 @@ function App() {
               can(
                 page === "hosts"
                   ? "admin"
-                  : page === "releases"
-                    ? "deploy"
-                    : pages.find((x) => x[0] === page)?.[2] || "admin",
+                  : page === "artifacts"
+                    ? "register"
+                    : page === "releases"
+                      ? "deploy"
+                      : pages.find((x) => x[0] === page)?.[2] || "admin",
               ) && (
                 <Button disabled={busy} onClick={() => edit(add)}>
                   <Plus />
@@ -178,6 +176,7 @@ function App() {
             <p>此账号尚未分配菜单权限。</p>
           ) : selected && current ? (
             <Detail
+              actor={me.name}
               {...{ page, detail, current, busy, can, run, edit, path }}
             />
           ) : (
@@ -196,6 +195,18 @@ function App() {
                     show,
                   }}
                 />
+                <div className="actions">
+                  {!!location.search && (
+                    <Button variant="outline" onClick={() => history.back()}>
+                      返回上一页
+                    </Button>
+                  )}
+                  {rows.length > 0 && (
+                    <Button variant="ghost" onClick={next}>
+                      下一页
+                    </Button>
+                  )}
+                </div>
               </>
             )
           )}

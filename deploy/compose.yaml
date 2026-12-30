@@ -37,6 +37,13 @@ services:
     image: ${HUB_IMAGE:-server-hub:local}
     build: *build
     read_only: true
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD","hub-api","health"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
     cap_drop: ["ALL"]
     depends_on:
       grant:

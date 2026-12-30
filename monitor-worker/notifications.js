@@ -81,10 +81,16 @@ export async function notify(db, env, event, send = http) {
   if (complete) await db.complete(event.id);
 }
 export async function retry(db, env, send) {
-  for (const event of await db.due(now()))
-    try {
-      await notify(db, env, event, send);
-    } catch {
-      console.warn("channel settlement pending");
+  const queue = await db.due(now());
+  const worker = async () => {
+    while (queue.length) {
+      const event = queue.shift();
+      try {
+        await notify(db, env, event, send);
+      } catch {
+        console.warn("channel settlement pending");
+      }
     }
+  };
+  await Promise.all(Array.from({ length: 4 }, worker));
 }

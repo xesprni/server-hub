@@ -95,6 +95,47 @@ def decide(path, action, actor, status=200):
 
 
 full = role("full", ["register", "deploy", "approve"])
+old = submit("previous", full)
+new = submit("newer", full)
+decide(new, "approve", review)
+decide(old, "approve", review, 409)
+decide(old, "reject", review)
+current = poll()
+req(
+    "/agent/result",
+    {
+        "protocol": 1,
+        "id": current["id"],
+        "result": {
+            "ok": True,
+            "data": {"healthy": True, "version": current["args"]["info"]["digest"]},
+        },
+    },
+    k,
+)
+manual = {**policy, "mode": "manual"}
+req("/release-policies", manual, method="PUT")
+event = {**body, "event": "manual", "digest": "a" * 64}
+registered = req("/artifacts", event, ci)
+assert registered == req("/artifacts", event, ci)
+req("/artifacts", {**event, "config": "other"}, ci, status=409)
+assert poll() is None
+launched = req("/releases", {"artifact": registered["artifact"]}, deploy)
+assert launched["state"] == "running"
+current = poll()
+req(
+    "/agent/result",
+    {
+        "protocol": 1,
+        "id": current["id"],
+        "result": {"ok": True, "data": {"healthy": True, "version": "a" * 64}},
+    },
+    k,
+)
+configure()
+print(
+    "PASS newer execution supersedes stale approval, manual CI idempotency, conflict and deployment"
+)
 path = submit("one", full)
 decide(path, "approve", full, 403)
 configure()

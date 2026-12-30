@@ -1,24 +1,41 @@
 import { useState, useEffect } from "react";
-import { type Row, task } from "../api";
+import type { Host, Instance } from "../models";
+import { task } from "../api";
 import { hosts } from "../client/actions";
 import { upload, download } from "../transfer";
-export function useHost(h: Row) {
-  const [items, setItems] = useState<Row[]>([]),
+export function useHost(h: Host) {
+  const [items, setItems] = useState<Instance[]>([]),
     [service, setService] = useState(""),
     [path, setPath] = useState(""),
     [body, setBody] = useState(""),
     [version, setVersion] = useState(""),
     [binary, setBinary] = useState<File>(),
-    [progress, setProgress] = useState("");
+    [progress, setProgress] = useState(""),
+    [loadingError, setError] = useState(""),
+    [abort, change] = useState<AbortController>();
   const host = h.id;
   useEffect(() => {
+    setError("");
+    let active = true;
     hosts
       .instances(host)
-      .then(setItems)
-      .catch(() => setItems([]));
+      .then((rows) => {
+        if (active) setItems(rows);
+      })
+      .catch((e) => {
+        if (active) {
+          setItems([]);
+          setError(String(e));
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [h]);
-  const file = async (op: string) => {
+  const transfer = async (op: string) => {
     if (op === "write" && binary) {
+      const controller = new AbortController();
+      change(controller);
       const result = await upload(
         binary,
         host,
@@ -26,6 +43,7 @@ export function useHost(h: Row) {
         path,
         version,
         setProgress,
+        controller.signal,
       );
       setVersion(result.version);
       setProgress("上传已核验");
@@ -51,7 +69,9 @@ export function useHost(h: Row) {
               Array.from(bytes, (x) => String.fromCharCode(x)).join(""),
             ),
           }
-        : { path },
+        : path
+          ? { path }
+          : {},
     );
     if (op === "read" && data.body != null) {
       setBody(
@@ -67,7 +87,43 @@ export function useHost(h: Row) {
     return data;
   };
 
+  const file = async (op: string) => {
+    try {
+      return await transfer(op);
+    } catch (e) {
+      if (/edit conflict|state changed|source changed/.test(String(e))) {
+        setProgress("文件版本冲突。请先保存本地编辑，再重新读取并合并。");
+        throw Error("文件版本冲突，未覆盖远端内容");
+      }
+      if (/AbortError|cancelled/.test(String(e))) {
+        setProgress("上传已取消");
+        return;
+      }
+      throw e;
+    } finally {
+      change(undefined);
+    }
+  };
+  const adopt = async (i: Instance) => {
+    const preview = await hosts.preview(host, i.id);
+    const text = [
+      host + " / " + i.id,
+      preview.instance.info.runtime,
+      preview.instance.info.version,
+      "关联节点 " + (preview.instance.nodes.join("、") || "无"),
+      i.adopted ? "确认解除管理？" : "确认接管？",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    if (confirm(text))
+      return hosts.adopt(host, i.id, preview.fingerprint, !i.adopted);
+  };
   return {
+    loadingError,
+    adopt,
+    runTask: (op: string, id?: string) => task(host, op, id),
+    revoke: () => hosts.revoke(host),
+    cancel: abort ? () => abort.abort() : undefined,
     host,
     items,
     service,

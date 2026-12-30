@@ -3,14 +3,16 @@
 set -eu
 umask 077
 : "${LAB_DB:?local test container name required}"
-case "$LAB_DB" in hub-lab-*) ;; *) exit 2;; esac
-inside() { docker --context desktop-linux exec -i "$LAB_DB" "$@"; }
+python3 tests/isolated.py
+case "$LAB_DB" in hub-lab-layer-*) ;; *) exit 2;; esac
+inside() { docker --context "${LAB_CONTEXT:-desktop-linux}" exec -i "$LAB_DB" "$@"; }
 saved=restore_$$
+python3 tests/restore_event.py hub ".local/lab/$saved.event"
 mkdir -p .local/lab
 inside pg_dump -U postgres -Fc hub >".local/lab/$saved.dump"
 inside createdb -U postgres "$saved"
 inside pg_restore --exit-on-error --no-owner -U postgres -d "$saved" <".local/lab/$saved.dump"
-for table in principals roles sessions audit hosts instances tasks artifacts releases subscriptions nodes reports usage metric_1h archive_cursors machines resets policies locks file_transfers transfer_steps upgrades incidents command_keys monitor_settings quota_events; do
+for table in principals roles sessions audit hosts instances tasks artifacts releases subscriptions nodes reports usage metric_1h archive_cursors machines resets policies locks file_transfers transfer_steps upgrades incidents command_keys monitor_settings quota_events live_events; do
  query="select count(*),md5(string_agg(md5(row_to_json(t)::text),',' order by md5(row_to_json(t)::text))) from $table t"
  original=$(inside psql -U postgres -d hub -Atc "$query")
  copy=$(inside psql -U postgres -d "$saved" -Atc "$query")
@@ -18,3 +20,4 @@ for table in principals roles sessions audit hosts instances tasks artifacts rel
  echo "verified $table ${copy%%|*}"
 done
 echo "$saved restored"
+python3 tests/restore_event.py "$saved" ".local/lab/$saved.event"

@@ -80,3 +80,10 @@ pub fn after_id(v: &V) -> Result<i64> {
             .ok_or(BAD),
     }
 }
+
+pub fn before(v: &V) -> i64 {
+    v["before"].as_i64().unwrap_or(i64::MAX)
+}
+pub fn after(v: &V) -> &str {
+    v["after"].as_str().unwrap_or("")
+}

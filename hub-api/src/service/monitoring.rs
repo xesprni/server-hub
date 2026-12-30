@@ -9,7 +9,7 @@ use crate::{
 pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     if op == "notifications" {
         a.require("monitor")?;
-        return tx.notifications(a).await;
+        return tx.notifications(a, before(v), after(v)).await;
     }
     let host = key(v, "host")?;
     let h = hosts::check(
@@ -45,6 +45,26 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
                 rules["probes"] = v["probes"].clone();
             }
             validate_rule(&rules)?;
+            if rules.get("resources").is_some() {
+                let resources = names(&rules, "resources")?;
+                ensure(
+                    resources.len() <= 8
+                        && resources.iter().all(|s| {
+                            matches!(
+                                s.as_str(),
+                                "memory"
+                                    | "gpu"
+                                    | "rx"
+                                    | "tx"
+                                    | "load"
+                                    | "disk"
+                                    | "processes"
+                                    | "connections"
+                            )
+                        }),
+                    BAD,
+                )?;
+            }
             if let Some(targets) = rules.get("targets") {
                 let entries = targets.as_object().ok_or(BAD)?;
                 ensure(entries.len() <= 40, BAD)?;
@@ -54,7 +74,21 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
                 }
             }
             if rules.get("probes").is_some() {
-                ensure(names(&rules, "probes")?.len() <= 39, BAD)?;
+                let probes = names(&rules, "probes")?;
+                ensure(
+                    probes.len() <= 27
+                        && probes.iter().all(|p| {
+                            !matches!(p.as_str(), "host" | "offline")
+                                && !p.starts_with("svc-")
+                                && !p.starts_with("resource-")
+                        })
+                        && probes
+                            .iter()
+                            .collect::<std::collections::HashSet<_>>()
+                            .len()
+                            == probes.len(),
+                    BAD,
+                )?;
             }
             ensure(rules.to_string().len() < 32000, BAD)?;
             tx.set_rules(host, rules).await?;
@@ -74,7 +108,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             )
         }
         "metrics" => tx.hourly(host, source, from, until).await,
-        "incidents" => tx.incidents(host).await,
+        "incidents" => tx.incidents(host, before(v), after(v)).await,
         _ => Err(MISSING),
     }
 }

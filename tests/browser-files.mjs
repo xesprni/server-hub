@@ -67,13 +67,11 @@ try {
   await p.getByLabel("服务", { exact: true }).selectOption("web");
   await p.getByPlaceholder("文件名").fill("demo.bin");
   const buffer = randomBytes(420123);
-  await p
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "demo.bin",
-      mimeType: "application/octet-stream",
-      buffer,
-    });
+  await p.locator("input[type=file]").setInputFiles({
+    name: "demo.bin",
+    mimeType: "application/octet-stream",
+    buffer,
+  });
   await p.getByRole("button", { name: "上传", exact: true }).click();
   await p.getByRole("button", { name: "关闭", exact: true }).click();
   assert.deepEqual(readFileSync(files + "/demo.bin"), buffer);
@@ -81,6 +79,27 @@ try {
   await p.getByRole("button", { name: "下载", exact: true }).click();
   const file = await received;
   assert.deepEqual(readFileSync(await file.path()), buffer);
+  // Re-select a larger file, wait until its first chunk is queued and cancel in flight.
+  await p
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "demo.bin",
+      mimeType: "application/octet-stream",
+      buffer: randomBytes(5 * 1024 * 1024),
+    });
+  const staged = p.waitForRequest(
+    (r) => r.method() === "PUT" && r.url().includes("/parts/"),
+  );
+  const cancelled = p.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/cancel"),
+  );
+  await p.getByRole("button", { name: "上传", exact: true }).click();
+  await staged;
+  await p.getByRole("button", { name: "取消上传" }).click();
+  assert.equal((await cancelled).status(), 200);
+  await p.getByText("上传已取消", { exact: true }).waitFor();
+  assert.deepEqual(readFileSync(files + "/demo.bin"), buffer);
+  console.log("PASS browser cancelled after first PUT, prior file unchanged");
   await call("/roles", {
     name: host,
     groups: [host],

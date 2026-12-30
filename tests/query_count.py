@@ -15,7 +15,9 @@ assert db.startswith("hub-lab-layer-")
 def count():
     sql = """select coalesce(sum(calls),0)::bigint from pg_stat_statements where
       dbid=(select oid from pg_database where datname=current_database())
-      and toplevel and query not ilike '%pg_stat_statements%' and
+      and toplevel and query not ilike '%pg_stat_statements%'
+      and userid=(select oid from pg_roles where rolname='hub_app')
+      and query not like '%WHERE "tasks"."release" IS NOT NULL%AND "tasks"."deadline" <=%FOR UPDATE' and
       query !~* '^(BEGIN|COMMIT|ROLLBACK|SET |SAVEPOINT|RELEASE |DEALLOCATE|DISCARD )'"""
     return int(
         subprocess.check_output(

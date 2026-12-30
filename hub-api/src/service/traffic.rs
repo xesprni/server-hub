@@ -1,14 +1,35 @@
 use super::*;
 pub(super) async fn list(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     a.require("traffic")?;
+    if op == "reports" {
+        return tx.report_list(v["node"].as_i64(), before(v)).await;
+    }
     if op == "quotaEvents" {
-        return tx.quota_events().await;
+        return tx
+            .quota_events(
+                before(v),
+                if after(v).is_empty() { 0 } else { after_id(v)? },
+                v["reset"]
+                    .as_str()
+                    .unwrap_or("0")
+                    .parse()
+                    .map_err(|_| BAD)?,
+            )
+            .await;
     }
     tx.traffic(
         v["subscription"].as_i64(),
         v["node"].as_i64(),
         v["from"].as_i64().unwrap_or(0),
         v["until"].as_i64().unwrap_or(i64::MAX),
+        (
+            after_id(v)?,
+            v["after_node"]
+                .as_str()
+                .unwrap_or("0")
+                .parse()
+                .map_err(|_| BAD)?,
+        ),
     )
     .await
 }
@@ -60,8 +81,7 @@ pub(super) async fn report(tx: &Tx, node: &Server, v: &V, legacy: bool) -> Resul
     }
     ensure(node.enabled && node.ready, DENY)?;
     let ids = entries.iter().map(|r| r.subscription).collect::<Vec<_>>();
-    let grants = tx.billing_grants(&ids).await?;
-    let received = tx.billing_time().await?;
+
     let event = v["event"].as_str();
     if let Some(k) = event {
         ensure(id(k), BAD)?
@@ -70,24 +90,11 @@ pub(super) async fn report(tx: &Tx, node: &Server, v: &V, legacy: bool) -> Resul
         v.get("at").is_none_or(V::is_i64) && v.get("event").is_none_or(V::is_string),
         BAD,
     )?;
-    let at = v["at"].as_i64().unwrap_or(received);
-    ensure((0..=received + 30).contains(&at), BAD)?;
     let digest = hash(json!([data, v["at"]]).to_string());
-    let (report, fresh) = tx
-        .remember_report(node.id, event, at, received, digest)
+    let (report, fresh, metered, received) = tx
+        .remember_report(node, event, v["at"].as_i64(), &digest, ids)
         .await?;
     if fresh {
-        ensure(grants.len() == entries.len(), DENY)?;
-        let mut metered = vec![];
-        for (sub, nodes, groups, quota) in grants {
-            ensure(
-                nodes.contains(&node.id) || groups.contains(&node.group),
-                DENY,
-            )?;
-            if quota > 0 {
-                metered.push(sub)
-            }
-        }
         tx.charge(report, entries, metered, received).await?;
     }
     Ok(json!({"report":report,"duplicate":!fresh,"unkeyed":event.is_none()}))

@@ -143,6 +143,11 @@ try:
     wait(done)
     assert req(url + "/complete", {}) == done
     assert (files / "dir/file").read_bytes() == data
+    listing = req(
+        "/hosts/" + name + "/files",
+        {"op": "list", "service": "web", "args": {"path": "dir"}},
+    )
+    assert wait(listing) == ["dir/file"]
     print(
         "PASS interrupted multipart",
         len(data),
@@ -170,7 +175,7 @@ try:
         for n in range(len(parts)):
             wait(req(link + "/parts/" + str(n), {}))
         assert req(link)["meta"]["state"] == "complete"
-    for _ in range(18):
+    for _ in range(20):
         t = req(
             "/transfers",
             {**options, "path": "checksum", "size": 3, "sha256": sha(b"xyz")},
@@ -181,7 +186,7 @@ try:
     time.sleep(0.5)
     assert not list((state / "parts").glob("*"))
     print(
-        "PASS 5 repeated reads, 18 sequential stage/cancel cycles, zero occupied spool slots"
+        "PASS 5 repeated reads, 20 sequential stage/cancel cycles, zero occupied spool slots"
     )
     for corrupt in [True, False]:
         args = {

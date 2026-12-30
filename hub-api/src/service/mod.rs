@@ -78,7 +78,16 @@ impl Hub {
             ) && std::env::var("MONITOR_URL").is_ok()
             {
                 let s = self.clone();
+                let revoked = cmd.operation == "revoke";
                 tokio::spawn(async move {
+                    if revoked {
+                        let cfg = s.clone();
+                        tokio::spawn(async move {
+                            if let Err(e) = cfg.push_monitor().await {
+                                eprintln!("credential revocation retry: {e}")
+                            }
+                        });
+                    }
                     if let Err(e) = s.flush_access().await {
                         eprintln!("monitor revocation retry: {e}")
                     }
@@ -155,7 +164,7 @@ async fn dispatch(tx: &Tx, a: &Actor, op: &str, v: &V, digest: &str) -> Result<V
         }
         "subscription" | "subscriptions" | "editSub" | "sub" | "credential" | "rotate"
         | "reset" => subscriptions::manage(tx, a, op, v).await,
-        "quotaEvents" | "traffic" => traffic::list(tx, a, op, v).await,
+        "quotaEvents" | "traffic" | "reports" => traffic::list(tx, a, op, v).await,
         "summary" | "monitorSettings" | "notifications" | "probes" | "setProbes" | "channels"
         | "ticket" | "metrics" | "incidents" | "rules" | "ruleList" | "capacity" => {
             monitoring::manage(tx, a, op, v).await

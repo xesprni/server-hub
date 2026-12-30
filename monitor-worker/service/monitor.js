@@ -1,3 +1,4 @@
+import { resource, enrich, estimate } from "../domain/resources.js";
 import { Live } from "../integration/live.js";
 import { History } from "../repository/history.js";
 import { State } from "../repository/state.js";
@@ -95,25 +96,11 @@ export class Monitor {
     const active = global
       ? Array.from((await this.state.hosts()).values())
       : [await this.state.host(host)].filter(Boolean);
-    const writes =
-      (86400 / step) *
-      active.reduce((n, h) => n + 1 + (h.probes?.length || 0), 0) *
-      4;
-    const limit = Number(this.env.WRITE_BUDGET || 100000);
     return {
       time: time(),
       window: step,
       settings,
-      estimatedRollingWrites: writes,
-      writeBudget: limit,
-      level:
-        writes >= limit
-          ? "critical"
-          : writes / limit >= Number(this.env.WARN_RATIO || 0.8)
-            ? "warning"
-            : "normal",
-      basis:
-        "host and assigned probe rows, index, expiry; excludes services and incidents",
+      ...estimate(active, step, this.env),
       viewers: this.live.count(global ? undefined : host),
       ...(global ? await this.state.stats() : {}),
     };
@@ -125,12 +112,13 @@ export class Monitor {
     return this.history.incidents(hosts);
   }
   async sample(v, digest) {
-    const { host, samples } = v,
+    const { host } = v,
       latest = await this.state.host(host);
     if (!latest || !core.same_digest(latest.digest, digest))
       return { error: 401 };
     if (v.seq <= latest.seq || Math.abs(time() - v.at) > 120)
       return { error: 409 };
+    const samples = enrich(v.samples, latest.rules || {});
     const labels = samples.map((s) => s.source),
       sources = new Set([...(latest.sources || []), ...labels]);
     if (sources.size > 96) return { error: 400 };
@@ -138,7 +126,11 @@ export class Monitor {
       step = windowFor(v.at, await this.state.settings(), this.step),
       at = core.bucket(v.at, step);
     const buckets = await this.state.buckets(host, labels, at),
-      previous = await this.state.failures(host, [...labels, "offline"]),
+      previous = await this.state.failures(host, [
+        ...labels,
+        "offline",
+        ...labels.map((k) => "interrupted:" + k),
+      ]),
       changes = {};
     const group = { cfg: latest };
     for (const s of samples) {
@@ -158,6 +150,18 @@ export class Monitor {
         changes,
         group,
       );
+      const interrupted = "failure:" + host + ":interrupted:" + s.source;
+      if (signal === 1 && previous.get(interrupted)) {
+        changes[interrupted] = false;
+        // A host heartbeat alone cannot close a target incident.
+        if (
+          !prior(
+            previous.get("failure:" + host + ":" + s.source),
+            threshold(rule, s.source),
+          ).active
+        )
+          enqueue(changes, eventFor(host, s.source, true, rule, 0, 1, true));
+      }
       changes[buckets.key(s.source)] = bucket(
         buckets.previous(s.source),
         host,
@@ -182,7 +186,7 @@ export class Monitor {
       stats,
       changes,
     );
-    viewers.send(v);
+    viewers.send({ ...v, samples });
     return {
       interval: viewers.count ? rules.fast || 2 : rules.idle || 60,
       targets: latest.probes || [],
@@ -203,7 +207,7 @@ export class Monitor {
       points = 0;
     if (
       source === "offline" ||
-      !(source === "host" || source.startsWith("svc-"))
+      !(resource(source) || source.startsWith("svc-"))
     ) {
       group.entries ??= Array.from(await this.state.hosts(), ([k, c]) => [
         k.slice(5),
@@ -211,21 +215,24 @@ export class Monitor {
       ]);
       const peers = group.entries.filter(([id]) => id !== host);
       if (source === "offline") {
-        for (const probe of group.cfg.probes || []) {
-          if (!peers.some(([, cfg]) => watch(cfg, probe)))
-            enqueue(
-              changes,
-              eventFor(
-                host,
-                probe,
-                !active,
-                { ...rule, ...rule.targets?.[probe] },
-                level,
-                1,
-                true,
-              ),
-            );
-        }
+        if (active)
+          for (const probe of group.cfg.probes || []) {
+            if (!peers.some(([, cfg]) => watch(cfg, probe))) {
+              changes["failure:" + host + ":interrupted:" + probe] = true;
+              enqueue(
+                changes,
+                eventFor(
+                  host,
+                  probe,
+                  !active,
+                  { ...rule, ...rule.targets?.[probe] },
+                  level,
+                  1,
+                  true,
+                ),
+              );
+            }
+          }
       } else {
         const others = peers.filter(([, c]) => watch(c, source));
         points = 1 + others.length;

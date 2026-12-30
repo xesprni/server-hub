@@ -5,6 +5,7 @@ mod formats;
 mod input;
 mod node;
 mod output;
+pub mod rate;
 use crate::{
     domain::*,
     service::{Command, Hub},
@@ -98,6 +99,7 @@ pub fn routes() -> Router<Hub> {
         ("post", "/subscriptions/{sub_id}/rotate-link", "rotate"),
         ("post", "/subscriptions/{sub_id}/reset", "reset"),
         ("get", "/traffic", "traffic"),
+        ("get", "/traffic/reports", "reports"),
     ] {
         let r = match method {
             "get" => get(admin),

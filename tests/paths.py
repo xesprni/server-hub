@@ -40,7 +40,7 @@ for method, path in methods:
     real = re.sub(r"\{[^}]+\}", "1", path)
     variants = ["/v1" + real, "/v2" + real, "/api/v1" + real]
     if real.startswith("/api/"):
-        variants.append(real.replace("/api/", "/api/v2/"))
+        variants.extend(real.replace("/api/", f"/api/v{i}/", 1) for i in [1, 2])
     for endpoint in variants:
         req(
             endpoint,
@@ -50,7 +50,18 @@ for method, path in methods:
             status=404,
         )
         negative += 1
+for path in (
+    "/api/v1/client/subscribe",
+    "/api/v2/client/subscribe",
+    "/api/v1/server/UniProxy/user",
+    "/api/v1/server/config",
+    "/api/v1/server/ws",
+):
+    req(path, key=None, status=404)
+    print("GET", path, "404")
+    negative += 1
 for directory in [
+    "hub-api/migrations",
     "hub-api/src",
     "agent/src",
     "console/src",
@@ -60,24 +71,31 @@ for directory in [
     "shared/src",
 ]:
     for file in (root / directory).glob("**/*"):
-        if {"node_modules", ".wrangler", "target", "dist"}.intersection(file.parts):
+        if {"node_modules", ".wrangler", "target", "dist", "build"}.intersection(
+            file.parts
+        ):
             continue
-        if file.is_file() and file.suffix in {
-            ".rs",
-            ".sql",
-            ".tsx",
-            ".ts",
-            ".js",
-            ".py",
-            ".toml",
-            ".yaml",
-            ".sh",
-            ".json",
-            ".md",
-            ".example",
-        }:
+        if file.is_file() and (
+            file.name == "Dockerfile"
+            or file.suffix
+            in {
+                ".rs",
+                ".sql",
+                ".tsx",
+                ".ts",
+                ".js",
+                ".py",
+                ".toml",
+                ".yaml",
+                ".yml",
+                ".sh",
+                ".json",
+                ".md",
+                ".example",
+            }
+        ):
             for line in file.read_text().splitlines():
-                if re.search(r"/v\d+(?=/|$|[?#\s\x60\x22])", line):
+                if re.search(r"/v\d+(?=/|$|[?#\s\x60\x22\x27])", line):
                     assert file.suffix == ".md" and ("404" in line or "负例" in line), (
                         file
                     )
@@ -116,7 +134,7 @@ print(
 
 
 def status(url, method, expected):
-    assert url.startswith("http://127.0.0.1:")
+    assert re.fullmatch(r"http://127\.0\.0\.1:\d+/[^@]*", url)
     try:
         r = urlopen(
             Request(
@@ -133,8 +151,9 @@ def status(url, method, expected):
 
 
 if os.environ.get("MONITOR_URL"):
-    src = (root / "monitor-worker/index.js").read_text()
-    paths = re.findall(r'"(/[^"]+)"', src.split("const paths = [")[1].split("];")[0])
+    src = (root / "monitor-worker/src/ingress.rs").read_text()
+    paths = re.findall(r'"(/[^"]+)"', src.split("const ROUTES:")[1].split("];")[0])
+    assert len(paths) >= 9
     for path in paths:
         for prefix in ["/v1", "/v2", "/api/v1"]:
             status(

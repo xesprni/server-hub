@@ -175,26 +175,40 @@ export class History {
       .select({ id: d.id })
       .from(d)
       .where(and(eq(d.id, i.id), isNull(d.sent), lte(d.retry_at, now)));
-    const rows = await this.db
-      .select({ data: i.data })
-      .from(i)
-      .where(
-        and(
-          eq(i.delivered, 0),
-          or(
-            notExists(ids),
-            exists(due),
-            notExists(
-              this.db
-                .select({ id: d.id })
-                .from(d)
-                .where(and(eq(d.id, i.id), isNull(d.sent))),
+    const pending = () =>
+      this.db
+        .select({ id: i.id, data: i.data })
+        .from(i)
+        .where(
+          and(
+            eq(i.delivered, 0),
+            or(
+              notExists(ids),
+              exists(due),
+              notExists(
+                this.db
+                  .select({ id: d.id })
+                  .from(d)
+                  .where(and(eq(d.id, i.id), isNull(d.sent))),
+              ),
             ),
           ),
-        ),
-      )
-      .orderBy(i.at)
-      .limit(8);
-    return rows.map((row) => JSON.parse(row.data));
+        );
+    // Reserve half the batch for the oldest, so persistent errors cannot starve
+    // first retries or be starved themselves by new arrivals.
+    const [oldest, fresh] = await Promise.all([
+      pending().orderBy(i.at, i.id).limit(4),
+      pending()
+        .orderBy(
+          sql`coalesce((SELECT min(attempts) FROM notification_deliveries WHERE id=incidents.id AND sent IS NULL),0)`,
+          sql`${i.at} DESC`,
+        )
+        .limit(8),
+    ]);
+    return Array.from(
+      new Map([...oldest, ...fresh].map((row) => [row.id, row])).values(),
+    )
+      .slice(0, 8)
+      .map((row) => JSON.parse(row.data));
   }
 }

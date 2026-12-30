@@ -55,14 +55,22 @@ impl Tx {
             .await?;
         Ok(())
     }
-    pub async fn policies(&self, a: &Actor) -> Result<V> {
+    pub async fn policies(&self, a: &Actor, after: &str) -> Result<V> {
         let mut query = Policies::find();
         if !a.unrestricted() {
             let ids = Expr::col((Policies, P::Settings)).get_json_field("hosts");
             query = query.filter(permitted_targets(a, json_membership(ids)));
         }
-        Ok(json!(
-            query.order_by_asc(P::Scope).limit(200).all(&self.0).await?
+        Ok(V::Array(
+            query
+                .filter(P::Scope.gt(after))
+                .order_by_asc(P::Scope)
+                .limit(200)
+                .all(&self.0)
+                .await?
+                .into_iter()
+                .map(|r| json!({"scope":r.scope,"settings":r.settings,"rev":r.rev}))
+                .collect(),
         ))
     }
     pub async fn register_asset(
@@ -110,7 +118,7 @@ impl Tx {
             info: r.info,
         })
     }
-    pub async fn artifacts(&self, a: &Actor) -> Result<V> {
+    pub async fn artifacts(&self, a: &Actor, before: i64) -> Result<V> {
         let mut q = Assets::find();
         if !a.unrestricted() {
             let ids = Expr::col((Policies, P::Settings)).get_json_field("hosts");
@@ -124,7 +132,7 @@ impl Tx {
         if !a.scope.is_empty() {
             q = q.filter(A::Scope.eq(&a.scope));
         }
-        Ok(json!(q.order_by_desc(A::Id).limit(100).all(&self.0).await?))
+        Ok(V::Array(q.filter(A::Id.lt(before)).order_by_desc(A::Id).limit(100).all(&self.0).await?.into_iter().map(|r|json!({"id":r.id,"actor":r.actor,"scope":r.scope,"info":r.info,"event":r.event})).collect()))
     }
     pub async fn prior_release(&self, artifact: i64) -> Result<Option<(i64, String)>> {
         Ok(Releases::find()
@@ -136,7 +144,7 @@ impl Tx {
             .one(&self.0)
             .await?)
     }
-    pub async fn releases(&self, a: &Actor, id: Option<i64>) -> Result<V> {
+    pub async fn releases(&self, a: &Actor, id: Option<i64>, before: i64) -> Result<V> {
         let mut query = Releases::find();
         if !a.unrestricted() {
             let ids = Expr::col((Releases, R::Plan))
@@ -150,9 +158,7 @@ impl Tx {
         if !a.scope.is_empty() {
             query = query.filter(R::Scope.eq(&a.scope))
         }
-        Ok(json!(
-            query.order_by_desc(R::Id).limit(100).all(&self.0).await?
-        ))
+        Ok(V::Array(query.filter(R::Id.lt(before)).order_by_desc(R::Id).limit(100).all(&self.0).await?.into_iter().map(|r|json!({"id":r.id,"scope":r.scope,"actor":r.actor,"artifact":r.artifact,"plan":r.plan,"state":r.state,"approvals":r.approvals,"cursor":r.cursor,"history":r.history})).collect()))
     }
     pub async fn release(&self, id: i64, exclusive: bool) -> Result<Release> {
         let q = Releases::find_by_id(id);

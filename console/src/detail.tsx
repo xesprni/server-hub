@@ -1,11 +1,12 @@
-import { type Row } from "./api";
-import { monitoring, subscription, releases } from "./client/actions";
+import type { Host as HostData, RecordItem } from "./models";
+import { useDetail } from "./hooks/useDetail";
+import { forms, type Form, type Run } from "./forms-model";
 import { Button } from "./ui/button";
-import { forms, type Form } from "./client/forms";
-import { type Run } from "./client/forms";
+import { Fields } from "./ui/fields";
 import { Host } from "./host";
 import { Monitor } from "./monitor";
 export function Detail({
+  actor,
   page,
   detail,
   current,
@@ -15,33 +16,39 @@ export function Detail({
   edit,
   path,
 }: {
+  actor: string;
   page: string;
   detail: string;
-  current: Row;
+  current: RecordItem;
   busy: boolean;
   can: (p: string) => boolean;
   run: Run;
   edit: (f: Form) => void;
   path: string;
 }) {
+  const { actions, events, capacity, save, subscription, decide } = useDetail(
+    detail,
+    current,
+    can,
+    actor,
+  );
   return (
     <article>
       {page === "hosts" ? (
-        <Host h={current} can={can} run={run} edit={edit} />
+        <Host
+          h={current as unknown as HostData}
+          can={can}
+          run={run}
+          edit={edit}
+        />
       ) : page === "monitor" ? (
         <>
-          <Monitor host={detail} targets={current.rules.probes || []} />
+          <Monitor host={detail} targets={current.rules?.probes || []} />
           <div className="actions">
-            <Button
-              variant="outline"
-              onClick={() => run(() => monitoring.events(detail))}
-            >
+            <Button variant="outline" onClick={() => run(events)}>
               告警事件
             </Button>
-            <Button
-              variant="outline"
-              onClick={() => run(() => monitoring.capacity(detail))}
-            >
+            <Button variant="outline" onClick={() => run(capacity)}>
               监控用量
             </Button>
             {can("rules") && (
@@ -59,12 +66,13 @@ export function Detail({
                       priority: "warning",
                       targets: {},
                       probes: [],
+                      resources: [],
                       channels: ["webhook", "smtp", "telegram"],
                       recovery: true,
                       muteUntil: 0,
                       ...current.rules,
                     },
-                    send: (v) => monitoring.save(detail, v),
+                    send: (v) => save(detail, v),
                   })
                 }
               >
@@ -77,27 +85,20 @@ export function Detail({
         <>
           <div className="actions">
             {page === "releases" ? (
-              (current.state === "pending"
-                ? [
-                    "approve",
-                    "reject",
-                    ...(current.plan.exception ? ["exception"] : []),
-                  ]
-                : ["paused", "blocked"].includes(current.state)
-                  ? ["retry", "skip", "rollback", "abort"]
-                  : []
-              ).map((action) => (
+              actions.map((action) => (
                 <Button
                   key={action}
                   disabled={busy}
                   onClick={() =>
                     confirm("确认执行 " + action + "？") &&
-                    run(() => releases.decide(detail, action))
+                    run(() => decide(action))
                   }
                 >
                   {
                     (
                       {
+                        start: "执行已批准发布",
+                        inspect: "核验实际版本",
                         approve: "批准",
                         reject: "拒绝",
                         exception: "批准恢复例外",
@@ -105,7 +106,7 @@ export function Detail({
                         skip: "跳过",
                         rollback: "回滚",
                         abort: "终止",
-                      } as Row
+                      } as Record<string, string>
                     )[action]
                   }
                 </Button>
@@ -165,7 +166,7 @@ export function Detail({
               </>
             )}
           </div>
-          <pre>{JSON.stringify(current, null, 2)}</pre>
+          <Fields value={current} />
         </>
       )}
     </article>

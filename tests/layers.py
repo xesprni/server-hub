@@ -10,21 +10,53 @@ for file in src.rglob("*.rs"):
     text = file.read_text()
     if layer != "repository":
         assert not re.search(
-            r"\b(?:sqlx|sea_orm|PgPool|PgRow|DatabaseConnection)\b|\b(?:SELECT|INSERT INTO|UPDATE [a-z_]+ SET|DELETE FROM)\b",
+            r"\b(?:sqlx|sea_orm|PgPool|PgRow|DatabaseConnection)\b|\b(?:select\s+\S+\s+from|insert into|update [a-z_]+ set|delete from)\b",
             text,
+            re.I,
         ), file
-    if layer == "controller":
+    if layer in {"controller", "main.rs"}:
         assert not re.search(r"\brepository\b|\.begin\(|\.commit\(", text), file
     if layer in {"service", "repository", "domain", "integration"}:
         assert not re.search(r"\baxum\b|\bcontroller::", text), file
     if layer in {"repository", "domain", "integration"}:
-        assert not re.search(r"crate::(service|controller)", text), file
+        assert not re.search(
+            r"use\s+crate::[^;]*\b(?:service|controller)\b", text, re.S
+        ), file
     if layer == "domain":
         assert not re.search(r"\b(?:repository|integration|reqwest|tokio)\b", text), (
             file
         )
     assert len(text.splitlines()) <= 350, file
+sql = src / "repository/sql"
+allowed = {
+    "activate",
+    "claim_mail",
+    "charge",
+    "download",
+    "inventory",
+    "mail_results",
+    "quota",
+    "subscriptions",
+    "timeline",
+    "traffic",
+}
+assert {p.stem for p in src.rglob("*.sql")} == allowed
+for p in src.rglob("*.sql"):
+    assert p.parent == sql and "$1" in p.read_text(), p
+for p in (src / "repository/entity").glob("*.rs"):
+    assert "serde::Serialize" not in p.read_text(), p
+for p in (root / "agent/src").glob("*.rs"):
+    text = p.read_text()
+    assert not re.search(r"\b(?:axum|hub_api|sea_orm|sqlx|PgPool)\b", text), p
+    if p.stem not in {"main", "client", "metrics", "policy", "artifacts"}:
+        assert not re.search(r"\b(?:reqwest|client::post|/agent/)", text), p
+    assert len(text.splitlines()) <= 350, p
 for file in (root / "console/src").rglob("*.tsx"):
+    assert not re.search(
+        r"""import\s+(?!type\s+)[^;]*?from\s+["'][^"']*(?:/api|/client/[^"']+|/transfer)["']""",
+        file.read_text(),
+        re.S,
+    ), file
     assert not re.search(
         r"\b(?:fetch|request)\(|new WebSocket|sessionStorage", file.read_text()
     ), file

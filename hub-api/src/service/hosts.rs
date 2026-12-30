@@ -22,7 +22,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     match op {
         "groups" => {
             a.require("hosts")?;
-            return tx.groups(a).await;
+            return tx.groups(a, after(v)).await;
         }
         "enroll" => {
             a.require("admin")?;
@@ -58,6 +58,10 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     }
     let host = key(v, "host")?;
     match op {
+        "host" if !a.can("hosts") => {
+            let h = check(tx, a, host, "monitor").await?;
+            return Ok(json!({"id":h.id,"grp":h.grp,"rules":{"probes":h.rules["probes"]}}));
+        }
         "host" => return Ok(present(check(tx, a, host, "hosts").await?)),
         "policy" => {
             let h = check(tx, a, host, "admin").await?;
@@ -76,7 +80,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         }
         "instances" => {
             check(tx, a, host, "hosts").await?;
-            return Ok(json!(tx.instances(host).await?));
+            return Ok(json!(tx.instances(host, after(v)).await?));
         }
         "preview" | "adopt" => {
             check(tx, a, host, "adopt").await?;
@@ -138,6 +142,9 @@ async fn enqueue(tx: &Tx, a: &Actor, host: &str, op: &str, v: &V) -> Result<V> {
         if matches!(action, "read" | "write") {
             ensure(shared::relative_file(string(&args, "path")?), BAD)?
         }
+        if matches!(cap, "write" | "control") {
+            ensure(!tx.locked(host, service).await?, CONFLICT)?;
+        }
         if action == "write" {
             ensure(
                 args["body"].as_str().is_some_and(|s| s.len() <= 349528),
@@ -148,9 +155,7 @@ async fn enqueue(tx: &Tx, a: &Actor, host: &str, op: &str, v: &V) -> Result<V> {
             args = json!({})
         }
         args["binding"] = i.info["source"].clone();
-        if matches!(cap, "write" | "control") {
-            ensure(!tx.locked(host, service).await?, CONFLICT)?;
-        }
+
         i.rev
     } else {
         0

@@ -1,9 +1,15 @@
+import type { Account, RecordItem, Instance } from "../models";
 import { request, type Row, monitor } from "../api";
 export const account = {
   active: () => !!sessionStorage.getItem("session"),
-  current: () => request("/me"),
+  current: () => request<Account>("/me"),
   async login(key: string) {
-    const session = await request("/sessions", {}, "POST", key);
+    const session = await request<{ session: string }>(
+      "/sessions",
+      {},
+      "POST",
+      key,
+    );
     sessionStorage.setItem("session", session.session);
     return this.current();
   },
@@ -17,13 +23,18 @@ export const account = {
   },
 };
 export function resource(path: string, detail: string, query: string) {
-  return request(path + (detail ? "/" + detail : query));
+  return detail
+    ? request<RecordItem>(path + "/" + detail).then((r) => [r])
+    : request<RecordItem[]>(path + query);
 }
 export const hosts = {
-  instances: (id: string) => request("/hosts/" + id + "/instances"),
+  instances: (id: string) => request<Instance[]>("/hosts/" + id + "/instances"),
   revoke: (id: string) => request("/hosts/" + id + "/revoke", {}),
   preview: (host: string, id: string) =>
-    request("/instances/" + id + "/adoption-preview", { host }),
+    request<{ instance: Instance & { nodes: string[] }; fingerprint: string }>(
+      "/instances/" + id + "/adoption-preview",
+      { host },
+    ),
   adopt: (host: string, id: string, fingerprint: string, adopted: boolean) =>
     request("/instances/" + id + "/adoptions", { host, fingerprint, adopted }),
 };
@@ -32,10 +43,12 @@ export const monitoring = {
   capacity: (id: string) => request("/usage?host=" + id),
   save: (host: string, rules: Row) =>
     request("/alert-rules", { host, rules }, "PUT"),
-  history: (recent: boolean, params: URLSearchParams) =>
-    request((recent ? "/metrics?step=5m&" : "/metrics/summary?") + params),
+  history: <T>(recent: boolean, params: URLSearchParams) =>
+    request<T>((recent ? "/metrics?step=5m&" : "/metrics/summary?") + params),
   async ticket(host: string) {
-    const { ticket } = await request("/monitor-ticket", { host });
+    const { ticket } = await request<{ ticket: string }>("/monitor-ticket", {
+      host,
+    });
     return (
       monitor.replace(/^http/, "ws") +
       "/live?ticket=" +
@@ -44,8 +57,8 @@ export const monitoring = {
   },
 };
 export const releases = {
-  decide: (id: string, action: string) =>
-    request("/releases/" + id + "/decisions", { action }),
+  decide: (id: string, action: string, task?: number) =>
+    request("/releases/" + id + "/decisions", { action, task }),
   submit: (plan: Row, recovery: Row) =>
     request(plan.node_id ? "/nodes/" + plan.node_id + "/deploy" : "/releases", {
       artifact: plan.artifact,

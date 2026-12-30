@@ -1,5 +1,4 @@
 use super::*;
-use command_keys as c;
 use principals as p;
 use roles as r;
 use sessions as s;
@@ -170,17 +169,12 @@ impl Tx {
             .await?;
         Ok(())
     }
-    pub async fn roles(&self) -> Result<V> {
-        Ok(json!(
-            r::Entity::find()
-                .order_by_asc(r::Column::Name)
-                .limit(500)
-                .all(&self.0)
-                .await?
-        ))
+    pub async fn roles(&self, after: &str) -> Result<V> {
+        Ok(V::Array(r::Entity::find().filter(r::Column::Name.gt(after)).order_by_asc(r::Column::Name).limit(500).all(&self.0).await?.into_iter().map(|r|json!({"name":r.name,"permissions":r.permissions,"groups":r.groups,"menus":r.menus})).collect()))
     }
-    pub async fn accounts(&self) -> Result<V> {
+    pub async fn accounts(&self, after: &str) -> Result<V> {
         let rows = p::Entity::find()
+            .filter(p::Column::Name.gt(after))
             .select_only()
             .columns([
                 p::Column::Name,
@@ -194,68 +188,5 @@ impl Tx {
             .all(&self.0)
             .await?;
         Ok(V::Array(rows.into_iter().map(|(name,role,scope,enabled)|json!({"name":name,"role":role,"scope":scope,"enabled":enabled})).collect()))
-    }
-    pub async fn audit_list(&self, before: i64) -> Result<V> {
-        Ok(json!(
-            audit::Entity::find()
-                .filter(audit::Column::Id.lt(before))
-                .order_by_desc(audit::Column::Id)
-                .limit(100)
-                .all(&self.0)
-                .await?
-        ))
-    }
-    pub async fn audit(&self, v: Audit<'_>) -> Result<()> {
-        write_audit(&self.0, v).await
-    }
-    pub async fn command(&self, key: &CommandKey<'_>) -> Result<Option<(String, String, V)>> {
-        let row = c::Entity::find_by_id((key.actor.into(), key.op.into(), key.key_hash.clone()))
-            .filter(c::Column::Expires.gt(now()))
-            .one(&self.0)
-            .await?;
-        Ok(row.map(|r| (r.body_hash, r.grant_hash, r.result)))
-    }
-    pub async fn remember(&self, key: CommandKey<'_>, result: V, expires: i64) -> Result<()> {
-        let record = c::ActiveModel {
-            actor: Set(key.actor.into()),
-            operation: Set(key.op.into()),
-            key_hash: Set(key.key_hash),
-            body_hash: Set(key.body_hash),
-            grant_hash: Set(key.grant_hash),
-            result: Set(result),
-            expires: Set(expires),
-        };
-        c::Entity::insert(record)
-            .on_conflict(
-                OnConflict::columns([c::Column::Actor, c::Column::Operation, c::Column::KeyHash])
-                    .update_columns([
-                        c::Column::Result,
-                        c::Column::Expires,
-                        c::Column::GrantHash,
-                        c::Column::BodyHash,
-                    ])
-                    .to_owned(),
-            )
-            .exec_without_returning(&self.0)
-            .await?;
-        Ok(())
-    }
-}
-pub(super) async fn write_audit(db: &impl ConnectionTrait, v: Audit<'_>) -> Result<()> {
-    audit::Entity::insert(audit::ActiveModel {
-        actor: Set(v.actor.into()),
-        action: Set(v.action.into()),
-        target: Set(v.target.into()),
-        result: Set(v.result),
-        request_id: Set(v.request_id.map(str::to_owned)),
-        ..Default::default()
-    })
-    .exec_without_returning(db)
-    .await?;
-    Ok(())
-}
-impl Store {
-    pub async fn audit(&self, entry: Audit<'_>) -> Result<()> {
-        write_audit(&self.0, entry).await
     }
 }

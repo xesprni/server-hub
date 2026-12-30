@@ -12,6 +12,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
                     v["sub_id"].as_i64(),
                     now() - setting("NODE_OFFLINE_SECONDS", 180),
                     a.can("traffic"),
+                    before(v),
                 )
                 .await?;
             if op == "sub" {

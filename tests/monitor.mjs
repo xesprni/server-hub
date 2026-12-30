@@ -5,6 +5,17 @@ import { setTimeout as sleep } from "node:timers/promises";
 const { CONTROL_KEY, MONITOR_URL } = process.env;
 assert(MONITOR_URL.startsWith("http://127.0.0.1:"));
 const alerts = [];
+const { estimate } = await import("../monitor-worker/domain/resources.js");
+const estimate30 = estimate(
+  Array.from({ length: 30 }, (_, i) => ({
+    probes: i < 3 ? Array.from({ length: 10 }, (_, n) => "probe" + n) : [],
+  })),
+  300,
+  {},
+);
+assert.equal(estimate30.records, 17280);
+assert.equal(estimate30.estimatedRollingWrites, 103680);
+assert.equal(estimate30.level, "critical");
 const server = createServer((req, res) => {
   let text = "";
   req.on("data", (b) => (text += b));
@@ -123,15 +134,67 @@ await post("/configure", {
   host: silent,
   digest,
   region: "west",
+  probes: [host + "solo", host + "regional"],
   rules: { offline: 5, channels: ["webhook"] },
 });
-const until = Date.now() + 22000;
+for (const peer of ["east", "north"])
+  await post("/configure", {
+    host: host + peer,
+    digest,
+    region: peer,
+    probes: [host + "regional"],
+    rules: { offline: 900 },
+  });
+const until = Date.now() + 23000;
 while (
   Date.now() < until &&
-  !alerts.some((e) => e.host === silent && e.status === "offline")
+  !(
+    alerts.some((e) => e.host === silent && e.status === "offline") &&
+    alerts.some((e) => e.host === silent && e.status === "interrupted")
+  )
 )
   await sleep(500);
 assert(alerts.some((e) => e.host === silent && e.status === "offline"));
+assert(
+  alerts.some(
+    (e) =>
+      e.host === silent &&
+      e.status === "interrupted" &&
+      e.source === host + "solo",
+  ),
+);
+for (const [peer, ok] of [
+  ["east", true],
+  ["north", false],
+]) {
+  const id = host + peer;
+  await post("/configure", {
+    host: id,
+    digest,
+    region: peer,
+    probes: [host + "regional"],
+    rules: { failures: 1, offline: 900, channels: ["webhook"] },
+  });
+  await post(
+    "/sample",
+    {
+      host: id,
+      seq: 1,
+      at: now(),
+      samples: [{ source: host + "regional", ok, value: ok ? 2 : null }],
+    },
+    key,
+  );
+}
+await sleep(500);
+const regional = alerts.find(
+  (e) => e.source === host + "regional" && e.host === host + "north",
+);
+assert.equal(regional.status, "regional");
+assert.equal(regional.points, 3);
+console.log(
+  "PASS single interruption and three regions (one offline, one healthy, one timeout), no false escalation",
+);
 await post(
   "/sample",
   { host: silent, seq: 1, at: now(), samples: [{ source: "host", value: 1 }] },
@@ -139,9 +202,28 @@ await post(
 );
 await sleep(800);
 assert.deepEqual(
-  alerts.filter((e) => e.host === silent).map((e) => e.status),
+  alerts
+    .filter((e) => e.host === silent && e.source === "offline")
+    .map((e) => e.status),
   ["offline", "recovered"],
 );
+const quietEvents = () =>
+  alerts
+    .filter((e) => e.host === silent && e.source === host + "solo")
+    .map((e) => e.status);
+assert.deepEqual(quietEvents(), ["interrupted"]);
+await post(
+  "/sample",
+  {
+    host: silent,
+    seq: 2,
+    at: now(),
+    samples: [{ source: host + "solo", value: 1, ok: true }],
+  },
+  key,
+);
+await sleep(700);
+assert.deepEqual(quietEvents(), ["interrupted", "recovered"]);
 await post("/configure", { host: silent, digest: null });
 await post(
   "/sample",

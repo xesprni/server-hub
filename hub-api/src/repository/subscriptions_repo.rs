@@ -22,12 +22,18 @@ impl Tx {
         id: Option<i64>,
         online_after: i64,
         traffic: bool,
+        before: i64,
     ) -> Result<V> {
         Ok(V::Array(
             projection(
                 &self.0,
                 include_str!("sql/subscriptions.sql"),
-                [id.into(), online_after.into(), traffic.into()],
+                [
+                    id.into(),
+                    online_after.into(),
+                    traffic.into(),
+                    before.into(),
+                ],
             )
             .await?,
         ))

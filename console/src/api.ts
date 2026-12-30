@@ -1,12 +1,13 @@
-export type Row = Record<string, any>;
+import type { Row, Receipt } from "./models";
+export type { Row } from "./models";
 export const base = import.meta.env.VITE_HUB || "http://127.0.0.1:8080";
 export const monitor = import.meta.env.VITE_MONITOR || "http://127.0.0.1:8787";
-export async function request(
+export async function request<T = Row>(
   path: string,
   body?: Row,
   method = body ? "POST" : "GET",
   token = sessionStorage.getItem("session"),
-) {
+): Promise<T> {
   const response = await fetch(base + path, {
     method,
     headers: {
@@ -29,8 +30,6 @@ export async function request(
     );
   return response.json();
 }
-export const time = (n: number) =>
-  n ? new Date(n * 1000).toLocaleString() : "—";
 export const sleep = (ms: number) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 export async function task(
@@ -39,17 +38,17 @@ export async function task(
   service = "",
   args: Row = {},
 ) {
-  const { url } = await request("/hosts/" + host + "/tasks", {
+  const { url } = await request<{ url: string }>("/hosts/" + host + "/tasks", {
     op,
     service,
     args,
   });
   for (let i = 0; i < 30; i++) {
     await sleep(1000);
-    const r = await request(url);
+    const r = await request<Receipt>(url);
     if (["queued", "sent"].includes(r.state)) continue;
     if (!r.result?.ok) throw Error(r.result?.error || r.state);
     return r.result.data;
   }
-  return { pending: url };
+  throw Error("任务仍在执行，可通过 " + url + " 查询结果");
 }

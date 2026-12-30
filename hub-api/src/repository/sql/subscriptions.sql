@@ -10,4 +10,4 @@ SELECT jsonb_build_object(
        (b.active AND NOT n.revoked AND n.enabled AND n.ready AND (n.id=ANY(b.nodes) OR n.grp=ANY(b.groups))))
    ORDER BY n.id))
  || CASE WHEN $3 THEN jsonb_build_object('up',b.up,'down',b.down) ELSE '{}'::jsonb END
-FROM balances b WHERE ($1::bigint IS NULL OR b.id=$1) ORDER BY id DESC LIMIT 500
+FROM balances b WHERE ($1::bigint IS NULL OR b.id=$1) AND b.id<$4 ORDER BY id DESC LIMIT 500

@@ -1,4 +1,4 @@
-FROM rust:1.100-bookworm AS build
+FROM rust:1.100-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY shared shared
@@ -7,7 +7,7 @@ COPY agent agent
 COPY monitor-worker/Cargo.toml monitor-worker/
 COPY monitor-worker/src monitor-worker/src
 RUN cargo build --locked --release -p hub-api
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 COPY --from=build /src/target/release/hub-api /usr/local/bin/hub-api
 USER 65534:65534
 ENTRYPOINT ["hub-api"]

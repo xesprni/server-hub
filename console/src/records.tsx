@@ -1,8 +1,12 @@
-import { type Row, time } from "./api";
+import { type Row, type RecordItem, time } from "./models";
+import { Table, Input, Badge } from "./ui/controls";
 import { Button } from "./ui/button";
-import { forms, type Form } from "./client/forms";
+import { forms, type Form } from "./forms-model";
 import { Search } from "lucide-react";
-const labels: Row = {
+const labels: Record<string, string> = {
+  owner: "所有者",
+  revoked: "已撤销",
+  generation: "凭据版本",
   id: "编号",
   source: "目标",
   host: "主机",
@@ -50,7 +54,7 @@ const labels: Row = {
   target: "目标",
   result: "结果",
 };
-const display = (k: string, v: any) =>
+const display = (k: string, v: unknown) =>
   v == null
     ? "—"
     : k === "seen" ||
@@ -58,9 +62,9 @@ const display = (k: string, v: any) =>
         k === "delivered" ||
         k === "period_start" ||
         (k === "at" && typeof v === "number")
-      ? time(v)
+      ? time(Number(v))
       : k === "at"
-        ? new Date(v).toLocaleString()
+        ? new Date(String(v)).toLocaleString()
         : Array.isArray(v)
           ? v.join(" · ")
           : typeof v === "boolean"
@@ -85,7 +89,7 @@ export function Records({
   title: string;
   q: string;
   filter: (s: string) => void;
-  visible: Row[];
+  visible: RecordItem[];
   columns: string;
   can: (p: string) => boolean;
   edit: (f: Form) => void;
@@ -95,10 +99,10 @@ export function Records({
     <>
       {page === "traffic" && (
         <form className="actions">
-          <input name="subscription" placeholder="订阅编号" />
-          <input name="node" placeholder="节点编号" />
-          <input name="from" placeholder="开始时间（Unix 秒）" />
-          <input name="until" placeholder="结束时间（Unix 秒）" />
+          <Input name="subscription" placeholder="订阅编号" />
+          <Input name="node" placeholder="节点编号" />
+          <Input name="from" placeholder="开始时间（Unix 秒）" />
+          <Input name="until" placeholder="结束时间（Unix 秒）" />
           <Button
             onClick={(e) => {
               e.preventDefault();
@@ -115,7 +119,7 @@ export function Records({
       )}
       <div className="toolbar">
         <Search size={17} />
-        <input
+        <Input
           aria-label="搜索"
           value={q}
           onChange={(e) => filter(e.target.value)}
@@ -124,7 +128,7 @@ export function Records({
         <span>{visible.length} 条记录</span>
       </div>
       <section className="scroll">
-        <table>
+        <Table>
           <thead>
             <tr>
               {columns.split(" ").map((k) => (
@@ -148,10 +152,55 @@ export function Records({
                         title={r.online ? "在线" : "离线"}
                       />
                     )}
-                    {display(k, r[k])}
+                    {[
+                      "state",
+                      "status",
+                      "enabled",
+                      "active",
+                      "revoked",
+                    ].includes(k) ? (
+                      <Badge
+                        bad={
+                          [
+                            "failed",
+                            "unknown",
+                            "blocked",
+                            "offline",
+                            "stalled",
+                          ].includes(String(r[k])) ||
+                          (k === "revoked" && r[k] === true)
+                        }
+                      >
+                        {display(k, r[k])}
+                      </Badge>
+                    ) : (
+                      display(k, r[k])
+                    )}
                   </td>
                 ))}
                 <td>
+                  {["nodes", "machines"].includes(page) && (
+                    <div className="flex gap-2">
+                      {["rotate-key", "revoke"].map((action) => (
+                        <Button
+                          key={action}
+                          variant="ghost"
+                          onClick={() =>
+                            edit({
+                              title:
+                                action === "revoke"
+                                  ? "确认撤销凭据"
+                                  : "确认轮换密钥",
+                              path: "/" + page + "/" + r.id + "/" + action,
+                              values: {},
+                            })
+                          }
+                        >
+                          {action === "revoke" ? "撤销" : "轮换"}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                   {["hosts", "monitor", "subscriptions", "releases"].includes(
                     page,
                   ) ? (
@@ -181,7 +230,7 @@ export function Records({
                       >
                         编辑
                       </Button>
-                      {can("deploy") && r.host && (
+                      {can("deploy") && !!r.host && (
                         <Button
                           onClick={() =>
                             edit({
@@ -203,7 +252,7 @@ export function Records({
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
         {!visible.length && (
           <p className="p-12 text-center">
             {q ? "没有匹配的记录" : "尚无记录"}

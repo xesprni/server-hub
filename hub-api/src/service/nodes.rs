@@ -61,7 +61,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
                 )
                 .await;
         }
-        "nodeGroups" => return Ok(json!(tx.groups_of_nodes(a).await?)),
+        "nodeGroups" => return Ok(json!(tx.groups_of_nodes(a, after(v)).await?)),
         _ => (),
     }
     let mut prior = None;

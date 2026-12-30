@@ -36,8 +36,15 @@ export const nav = [
     Workflow,
     "id scope actor artifact state cursor",
   ],
-  ["artifacts", "制品", "register", Archive, "id scope actor event"],
+  [
+    "artifacts",
+    "制品",
+    "register deploy approve exception",
+    Archive,
+    "id scope actor event",
+  ],
   ["release-policies", "发布策略", "policy", Boxes, "scope rev settings"],
+  ["machines", "机器凭据", "nodes", Server, "id owner grp revoked generation"],
   [
     "nodes",
     "节点",

@@ -1,8 +1,9 @@
-import { useState } from "react";
 import { Button } from "./ui/button";
-import { base, type Row } from "./api";
-import { submit, type Form } from "./client/forms";
-import { releases } from "./client/actions";
+import { Dialog, Input, NativeSelect } from "./ui/controls";
+import { Fields } from "./ui/fields";
+import { useEditor, useOutput } from "./hooks/useForms";
+import type { Form } from "./forms-model";
+import type { Row } from "./models";
 import { Copy, X } from "lucide-react";
 const fields: Record<string, string> = {
   host: "主机标识",
@@ -50,6 +51,8 @@ const fields: Record<string, string> = {
   failures: "连续失败次数",
   offline: "失联阈值（秒）",
   probes: "本地探测目标",
+  resources:
+    "额外趋势和告警指标（memory、gpu、rx、tx、disk、load、processes、connections）",
   max: "告警上限",
   channels: "通知渠道",
   recovery: "恢复通知",
@@ -58,7 +61,7 @@ const fields: Record<string, string> = {
   steps: "恢复步骤",
   verify: "验证方式",
 };
-const selects: Row = {
+const selects: Record<string, string[]> = {
   mode: ["manual", "auto", "approval"],
   strategy: ["pause", "all", "continue", "manual"],
   kind: ["package", "docker", "compose", "podman", "github"],
@@ -74,23 +77,14 @@ export function Editor({
   done: (r: Row) => void;
   close: () => void;
 }) {
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+  const { save, error, busy } = useEditor(form, done);
   return (
-    <div className="shade">
+    <Dialog title={form.title} close={close}>
       <form
         className="dialog"
         onSubmit={async (e) => {
           e.preventDefault();
-          const fd = new FormData(e.currentTarget);
-          setBusy(true);
-          try {
-            done(await submit(form, fd));
-          } catch (e) {
-            setError(String(e));
-          } finally {
-            setBusy(false);
-          }
+          await save(new FormData(e.currentTarget));
         }}
       >
         <h2>
@@ -110,15 +104,15 @@ export function Editor({
             {k === "targets" || k === "routes" ? (
               <textarea name={k} defaultValue={JSON.stringify(v, null, 2)} />
             ) : selects[k] ? (
-              <select name={k} defaultValue={v}>
+              <NativeSelect name={k} defaultValue={String(v)}>
                 {selects[k].map((x: string) => (
                   <option key={x}>{x}</option>
                 ))}
-              </select>
+              </NativeSelect>
             ) : typeof v === "boolean" ? (
-              <input name={k} type="checkbox" defaultChecked={v} />
+              <Input name={k} type="checkbox" defaultChecked={v} />
             ) : (
-              <input
+              <Input
                 name={k}
                 required={
                   !Array.isArray(v) &&
@@ -128,7 +122,7 @@ export function Editor({
                     ["host", "service", "machine"].includes(k)
                   )
                 }
-                defaultValue={Array.isArray(v) ? v.join(",") : v}
+                defaultValue={Array.isArray(v) ? v.join(",") : String(v ?? "")}
                 placeholder={Array.isArray(v) ? "多项用逗号隔开" : ""}
                 type={typeof v === "number" ? "number" : "text"}
               />
@@ -138,7 +132,7 @@ export function Editor({
         {error && <p role="alert">{error}</p>}
         <Button disabled={busy}>{form.title}</Button>
       </form>
-    </div>
+    </Dialog>
   );
 }
 export function Output({
@@ -150,9 +144,9 @@ export function Output({
   close: () => void;
   edit: (f: Form) => void;
 }) {
-  const secret = data.link ? base + data.link : data.enrollment || data.key;
+  const { secret, notice, copy, send } = useOutput(data);
   return (
-    <div className="shade">
+    <Dialog title={secret ? "请保存凭据" : "操作结果"} close={close}>
       <section className="dialog">
         <h2>
           {secret ? "请保存凭据" : "操作结果"}
@@ -163,16 +157,24 @@ export function Output({
         {secret ? (
           <>
             <p>此凭据只显示一次，请存放到安全位置。</p>
-            <pre>{secret}</pre>
-            <Button onClick={() => navigator.clipboard.writeText(secret)}>
+            {data.id != null && (
+              <p>
+                编号 <strong>{String(data.id)}</strong>
+              </p>
+            )}
+            <p className="select-all break-all rounded-lg bg-slate-100 p-3 font-mono">
+              {secret}
+            </p>
+            <p role="status">{notice}</p>
+            <Button onClick={copy}>
               <Copy />
               复制
             </Button>
           </>
         ) : (
-          <pre>{JSON.stringify(data, null, 2)}</pre>
+          <Fields value={data} />
         )}
-        {data.settings && data.targets && (
+        {Boolean(data.settings && data.targets) && (
           <Button
             onClick={() =>
               edit({
@@ -183,7 +185,7 @@ export function Output({
                   ? { owner: "", steps: "", verify: "" }
                   : {},
                 path: "/releases",
-                send: (v) => releases.submit(data, v),
+                send,
               })
             }
           >
@@ -191,6 +193,6 @@ export function Output({
           </Button>
         )}
       </section>
-    </div>
+    </Dialog>
   );
 }

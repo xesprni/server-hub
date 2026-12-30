@@ -1,14 +1,19 @@
 import { useState, useEffect } from "react";
-import { type Row } from "../api";
+import {
+  output as result,
+  type Account,
+  type Row,
+  type RecordItem,
+} from "../models";
 import { account, resource } from "../client/actions";
 import { nav } from "../navigation";
-import { type Run } from "../client/forms";
-import { type Form } from "../client/forms";
+import { type Run } from "../forms-model";
+import { type Form } from "../forms-model";
 export function useConsole() {
-  const [me, setMe] = useState<Row>(),
+  const [me, setMe] = useState<Account>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [rows, setRows] = useState<Row[]>([]),
+    [rows, setRows] = useState<RecordItem[]>([]),
     [q, filter] = useState(""),
     [form, edit] = useState<Form>(),
     [output, show] = useState<Row>(),
@@ -36,9 +41,9 @@ export function useConsole() {
       const data = await resource(
         path,
         selected ? detail : "",
-        page === "traffic" ? location.search : "",
+        location.search,
       );
-      setRows(selected ? [data] : data);
+      setRows(data);
       setLast(Date.now());
     } catch (e) {
       setError(String(e));
@@ -51,7 +56,7 @@ export function useConsole() {
     setError("");
     try {
       const r = await fn();
-      if (r) show(r);
+      if (r) show(result(r));
       await refresh();
     } catch (e) {
       setError(String(e));
@@ -111,6 +116,31 @@ export function useConsole() {
     current,
     refresh,
     run,
+    next: () => {
+      const last = rows.at(-1);
+      if (!last) return;
+      const query = new URLSearchParams(location.search);
+      const asc = [
+        "roles",
+        "grants",
+        "hosts",
+        "monitor",
+        "machines",
+        "nodes",
+        "release-policies",
+        "traffic",
+      ].includes(page);
+      const tuple = page === "quota-events" || page === "notifications";
+      if (tuple) query.set("before", String(last.at));
+      query.set(
+        asc || tuple ? "after" : "before",
+        String(last.id ?? last.subscription ?? last.scope ?? last.name),
+      );
+      if (page === "quota-events")
+        query.set("reset", String(last.reset_report));
+      if (page === "traffic") query.set("after_node", String(last.node));
+      location.search = query.toString();
+    },
     login,
     logout: account.logout,
   };
