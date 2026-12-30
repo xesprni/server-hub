@@ -68,8 +68,18 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     } else {
         key(v, "transfer")?.to_owned()
     };
+    let host = tx.transfer_host(&tid, &a.name).await?;
+    let h = tx.host(&host).await?;
     let t = tx.transfer(&tid, &a.name).await?;
-    let h = hosts::check(tx, a, &t.host, &t.mode).await?;
+    if op == "cancelTransfer" {
+        ensure(
+            t.state != "committing" && (t.mode == "read" || t.state != "complete"),
+            CONFLICT,
+        )?;
+        tx.cancel_parts(&tid).await?;
+        return Ok(json!({"state":"cancelled"}));
+    }
+    a.authorize_host(&h, &t.mode)?;
     let i = hosts::managed(tx, &t.host, &t.service).await?;
     ensure(
         t.expires > now() && t.rev == h.rev && t.instance_rev == i.rev,
@@ -79,14 +89,6 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     if op == "transferStatus" || op == "transfer" && t.mode == "write" {
         let steps = tx.progress(&tid).await?;
         return Ok(json!({"transfer":tid,"chunk":PART,"parts":parts,"meta":t,"steps":steps}));
-    }
-    if op == "cancelTransfer" {
-        ensure(
-            !matches!(t.state.as_str(), "committing" | "complete"),
-            CONFLICT,
-        )?;
-        tx.state_of_transfer(&tid, "cancelled").await?;
-        return Ok(json!({"state":"cancelled"}));
     }
     ensure(t.state != "cancelled", CONFLICT)?;
     let mut args = json!(t);
@@ -131,6 +133,11 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         ensure(tx.completed_parts(&tid).await? == parts as u64, CONFLICT)?;
         tx.state_of_transfer(&tid, "committing").await?;
     }
+    tx.serialize(&t.host).await?;
+    ensure(
+        tx.pending(&t.host).await? < setting("MAX_PENDING_TASKS", 128) as u64,
+        Error(Failure::Busy, "host queue full"),
+    )?;
     let task = tx
         .enqueue(Job {
             host: &t.host,
@@ -154,10 +161,22 @@ pub(super) async fn receipt(tx: &Tx, t: &Task, result: &V) -> Result<()> {
     if t.op == "file_meta" && ok {
         let size = num(data, "size")?;
         let version = string(data, "version")?;
-        ensure(size <= MAX_FILE && digest(version), BAD)?;
-        tx.transfer_result(t.id, "open", Some((size, version)))
-            .await?;
-    } else if matches!(t.op.as_str(), "file_meta" | "file_finish") {
+        ensure(
+            size <= setting("MAX_FILE_BYTES", MAX_FILE).min(MAX_FILE) && digest(version),
+            BAD,
+        )?;
+        tx.transfer_result(
+            t.id,
+            if size == 0 { "complete" } else { "open" },
+            Some((size, version)),
+        )
+        .await?;
+    } else if t.op == "file_chunk" && ok {
+        let parts = (num(&t.args, "size")? + PART - 1) / PART;
+        if tx.completed_parts(key(&t.args, "id")?).await? == parts as u64 {
+            tx.transfer_result(t.id, "complete", None).await?
+        }
+    } else if !ok || matches!(t.op.as_str(), "file_meta" | "file_finish") {
         tx.transfer_result(t.id, if ok { "complete" } else { "failed" }, None)
             .await?;
     }

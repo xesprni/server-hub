@@ -4,6 +4,83 @@ use sea_orm::PaginatorTrait;
 use tasks::Column as T;
 use transfer_steps::{Column as S, Entity as Steps};
 impl Tx {
+    pub async fn active_parts(&self, host: &str) -> Result<Vec<String>> {
+        Ok(Files::find()
+            .select_only()
+            .column(F::Id)
+            .filter(F::Host.eq(host))
+            .filter(F::Mode.eq("write"))
+            .filter(F::State.is_in(["open", "committing"]))
+            .filter(F::Expires.gt(now()))
+            .limit(16)
+            .into_tuple()
+            .all(&self.0)
+            .await?)
+    }
+    pub async fn cancel_parts(&self, id: &str) -> Result<()> {
+        self.state_of_transfer(id, "cancelled").await?;
+        let keys = Steps::find()
+            .select_only()
+            .column(S::Task)
+            .filter(S::Transfer.eq(id));
+        tasks::Entity::update_many()
+            .filter(T::Id.in_subquery(keys.into_query()))
+            .set(tasks::ActiveModel {
+                args: Set(json!({})),
+                result: Set(None),
+                state: Set("cancelled".into()),
+                ..Default::default()
+            })
+            .exec(&self.0)
+            .await?;
+        Ok(())
+    }
+    pub async fn transfer_host(&self, id: &str, owner: &str) -> Result<String> {
+        Files::find_by_id(id)
+            .select_only()
+            .column(F::Host)
+            .filter(F::Actor.eq(owner))
+            .into_tuple()
+            .one(&self.0)
+            .await?
+            .ok_or(MISSING)
+    }
+    pub async fn cancel_host_parts(&self, host: &str) -> Result<()> {
+        let ids = Files::find()
+            .select_only()
+            .column(F::Id)
+            .filter(F::Host.eq(host))
+            .filter(F::State.is_in(["open", "inspecting"]))
+            .filter(F::Expires.gt(now()))
+            .order_by_asc(F::Id)
+            .lock_exclusive()
+            .into_tuple::<String>()
+            .all(&self.0)
+            .await?;
+        if ids.is_empty() {
+            return Ok(());
+        }
+        Files::update_many()
+            .filter(F::Id.is_in(&ids))
+            .col_expr(F::State, Expr::value("cancelled"))
+            .exec(&self.0)
+            .await?;
+        let keys = Steps::find()
+            .select_only()
+            .column(S::Task)
+            .filter(S::Transfer.is_in(ids));
+        tasks::Entity::update_many()
+            .filter(T::Id.in_subquery(keys.into_query()))
+            .set(tasks::ActiveModel {
+                args: Set(json!({})),
+                result: Set(None),
+                state: Set("cancelled".into()),
+                ..Default::default()
+            })
+            .exec(&self.0)
+            .await?;
+        Ok(())
+    }
     pub async fn active_transfers(&self, host: &str) -> Result<u64> {
         Ok(Files::find()
             .filter(F::Host.eq(host))

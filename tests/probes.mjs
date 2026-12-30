@@ -127,6 +127,10 @@ try {
     },
     "PUT",
   );
+  for (let i = 0; i < 100; i++) {
+    if ((await post("/alert-rules?host=" + host, null, "GET")).synced) break;
+    await sleep(150);
+  }
   const { ticket } = await post("/monitor-ticket", { host });
   ws = new WebSocket(
     MONITOR_URL.replace(/^http/, "ws") + "/live?ticket=" + ticket,
@@ -149,7 +153,23 @@ try {
     expiring: false,
   });
   assert.equal(results.find((s) => s.source === "icmp").detail.loss, 0);
+  const sample = frames.find((f) => f.samples.length > 1).samples[0];
+  assert(
+    sample.detail.memory > 0 &&
+      sample.detail.ram > 0 &&
+      sample.value >= 0 &&
+      sample.detail.rx >= 0 &&
+      sample.detail.disk.length > 0,
+  );
+  assert.equal(results.find((s) => s.source === "bad").value, null);
   await post("/hosts/" + host + "/policy", { policy: ["monitor"] }, "PUT");
+  await sleep(1500);
+  assert(ws.readyState >= 2);
+  const renewed = await post("/monitor-ticket", { host });
+  ws = new WebSocket(
+    MONITOR_URL.replace(/^http/, "ws") + "/live?ticket=" + renewed.ticket,
+  );
+  ws.onmessage = (ev) => frames.push(JSON.parse(ev.data));
   await sleep(6000);
   assert.equal(frames.at(-1).samples.length, 1);
   console.log(

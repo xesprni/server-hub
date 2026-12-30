@@ -21,7 +21,15 @@ pub fn read(path: &Path) -> Result<(V, PathBuf, Vec<String>)> {
     let config: V = serde_json::from_slice(&fs::read(path)?)?;
     let state = PathBuf::from(field(&config, "state")?);
     ensure!(state.is_absolute(), "use absolute state directory");
-    fs::create_dir_all(&state)?;
+    use std::os::unix::fs::DirBuilderExt;
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(&state)?;
+    ensure!(
+        !state.symlink_metadata()?.file_type().is_symlink(),
+        "unsafe state"
+    );
     ensure!(
         state.metadata()?.permissions().mode() & 0o077 == 0,
         "private state directory required"
@@ -52,7 +60,9 @@ pub fn read(path: &Path) -> Result<(V, PathBuf, Vec<String>)> {
                         && !services
                             .values()
                             .filter_map(|x| x["driver"].as_str())
-                            .any(|d| Path::new(d).starts_with(&p)),
+                            .any(|d| Path::new(d)
+                                .canonicalize()
+                                .map_or(true, |driver| driver.starts_with(&p))),
                     "unsafe file root"
                 );
                 roots.push(p);

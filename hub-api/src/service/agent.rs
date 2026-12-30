@@ -37,6 +37,9 @@ impl Hub {
             }
         }
         let mut out = json!({"policy":h.policy});
+        if v["spooled"] == true {
+            out["active_transfers"] = json!(tx.active_parts(&h.id).await?);
+        }
         if v["upgrade"].is_object() {
             upgrades::ack(&tx, &h.id, v).await?
         }
@@ -67,6 +70,9 @@ impl Hub {
                         if tx.last_step(rid).await?.id == t.id {
                             tx.transition(rid,if unknown{"unknown"}else{"paused"},r.cursor,json!({"host":h.id,"task":t.id,"unknown":unknown,"reason":message,"at":now()})).await?;
                         }
+                    }
+                    if t.op.starts_with("file_") {
+                        tx.transfer_result(t.id, "failed", None).await?;
                     }
                     if !unknown && t.op == "upgrade" {
                         tx.upgrade_state(t.id, "denied").await?;

@@ -6,10 +6,13 @@ use client::post;
 use journal::atomic;
 use policy::{endpoint, field, seconds};
 mod artifacts;
+mod discovery;
 mod files;
 mod inventory;
+mod lifecycle;
 mod metrics;
 mod service;
+mod spool;
 use anyhow::{Context, Result, ensure};
 use reqwest::Client;
 use serde_json::{Value as V, json};
@@ -53,7 +56,9 @@ async fn main() -> Result<()> {
         } else if env::var_os("HUB_SUPERVISED").is_some() {
             atomic(&agent.state.join("online"), VERSION.as_bytes(), 0o600)?
         };
-        let delay = if connected && agent.state.join("receipt.json").exists() {
+        let delay = if env::var_os("HUB_CANDIDATE").is_some() {
+            Duration::from_secs(1)
+        } else if connected && agent.state.join("receipt.json").exists() {
             Duration::from_millis(25)
         } else {
             agent.config["pollMs"]

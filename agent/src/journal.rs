@@ -14,6 +14,9 @@ pub(crate) fn atomic(path: &Path, bytes: &[u8], mode: u32) -> Result<()> {
     f.write_all(bytes)?;
     f.sync_all()?;
     fs::rename(tmp, path)?;
+    if let Some(parent) = path.parent() {
+        fs::File::open(parent)?.sync_all()?;
+    }
     Ok(())
 }
 
@@ -29,6 +32,7 @@ pub fn save(root: &Path, file: &str, value: &Value) -> Result<()> {
 }
 pub fn acknowledged(root: &Path, file: &str) -> Result<()> {
     fs::remove_file(root.join(file))?;
+    fs::File::open(root)?.sync_all()?;
     Ok(())
 }
 #[cfg(test)]

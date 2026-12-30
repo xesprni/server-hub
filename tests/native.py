@@ -85,8 +85,13 @@ def serve():
 threading.Thread(target=serve, daemon=True).start()
 driver = work / "driver.sh"
 shutil.copy2(root / "deploy/driver.sh", driver)
+shim = work / "systemctl"
+shim.write_text(
+    '#!/bin/sh\ncase "$1" in is-active) exec ./control status ;; *) exec ./control "$1" ;; esac\n'
+)
+shim.chmod(0o700)
 (work / "service.conf").write_text(
-    f'BASE="{work}"\nNAME=demo\nRUNTIME=local\nCONTROL="{controller}"\nCONFIGURED=yes\n'
+    f'BASE="{work}"\nNAME=demo\nRUNTIME=systemd\nCONFIGURED=yes\n'
 )
 approved = {
     d: {"config": "cfg" + str(v), "file": str(art / d)} for v, d in digests.items()
@@ -119,7 +124,7 @@ enr = req("/enrollments", {"host": name, "group": prefix})["enrollment"]
 def start():
     return subprocess.Popen(
         [root / "target/debug/agent", policy],
-        env={"PATH": os.environ["PATH"], "ENROLLMENT": enr},
+        env={"PATH": str(work) + os.pathsep + os.environ["PATH"], "ENROLLMENT": enr},
     )
 
 

@@ -2,7 +2,7 @@
 //! The task supplies an approved digest and configuration revision.
 use super::*;
 use sha2::{Digest, Sha256};
-use std::io::Write;
+use tokio::io::AsyncWriteExt;
 const LIMIT: u64 = 256 * 1024 * 1024;
 pub fn verify(path: &Path, digest: &str) -> Result<()> {
     let mut file = fs::File::open(path)?;
@@ -18,6 +18,11 @@ pub fn verify(path: &Path, digest: &str) -> Result<()> {
     );
     Ok(())
 }
+pub async fn verified(path: &Path, digest: &str) -> Result<()> {
+    let path = path.to_owned();
+    let digest = digest.to_owned();
+    tokio::task::spawn_blocking(move || verify(&path, &digest)).await?
+}
 pub async fn prepare(agent: &Agent, artifact: &V, digest: &str) -> Result<()> {
     let Some(file) = artifact["file"].as_str() else {
         return Ok(());
@@ -30,8 +35,12 @@ pub async fn prepare(agent: &Agent, artifact: &V, digest: &str) -> Result<()> {
         endpoint(url)?;
         let tmp = path.with_file_name(uuid::Uuid::new_v4().to_string());
         let result = async {
-            let mut response = agent
-                .client
+            let mut response = Client::builder()
+                .connect_timeout(Duration::from_secs(10))
+                .read_timeout(Duration::from_secs(30))
+                .timeout(seconds(&agent.config, "downloadTimeout", 300))
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?
                 .get(url)
                 .send()
                 .await
@@ -40,26 +49,29 @@ pub async fn prepare(agent: &Agent, artifact: &V, digest: &str) -> Result<()> {
                 response.status().is_success() && response.content_length().unwrap_or(0) <= LIMIT,
                 "asset unavailable or too large"
             );
-            let mut out = fs::OpenOptions::new()
+            let mut out = tokio::fs::OpenOptions::new()
+                .mode(0o600)
                 .write(true)
                 .create_new(true)
-                .open(&tmp)?;
+                .open(&tmp)
+                .await?;
             let mut bytes = 0;
             while let Some(chunk) = response.chunk().await.context("asset stream interrupted")? {
                 bytes += chunk.len() as u64;
                 ensure!(bytes <= LIMIT, "asset too large");
-                out.write_all(&chunk)?;
+                out.write_all(&chunk).await?;
             }
-            out.sync_all()?;
-            verify(&tmp, digest)?;
-            fs::hard_link(&tmp, path)?;
+            out.sync_all().await?;
+            drop(out);
+            verified(&tmp, digest).await?;
+            tokio::fs::hard_link(&tmp, path).await?;
             Ok::<_, anyhow::Error>(())
         }
         .await;
         let _ = fs::remove_file(tmp);
         result?;
     }
-    verify(path, digest)
+    verified(path, digest).await
 }
 pub fn binding(s: &V) -> Result<String> {
     let mut inputs = vec![shared::hash(s.to_string())];
@@ -92,4 +104,54 @@ pub fn binding(s: &V) -> Result<String> {
         }
     }
     Ok(shared::hash(inputs.join("/")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn slow_local_download_is_separate_from_control_timeout() {
+        use tokio::io::AsyncReadExt;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/file", listener.local_addr().unwrap());
+        let path = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::create_dir(&path).unwrap();
+        let dest = path.join("artifact");
+        let bytes = vec![18u8; 8 * 1024 * 1024];
+        let digest = shared::hash(&bytes);
+        let sender = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut buffer = [0; 2048];
+            stream.readable().await.unwrap();
+            let n = stream.read(&mut buffer).await.unwrap();
+            assert!(n > 0);
+            stream
+                .write_all(
+                    format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", bytes.len())
+                        .as_bytes(),
+                )
+                .await
+                .unwrap();
+            for chunk in bytes.chunks(1024 * 1024) {
+                sleep(Duration::from_millis(1350)).await;
+                stream.write_all(chunk).await.unwrap()
+            }
+        });
+        let agent = Agent {
+            state: path,
+            config: json!({}),
+            identity: V::Null,
+            caps: vec![],
+            client: Client::builder()
+                .timeout(Duration::from_secs(10))
+                .build()
+                .unwrap(),
+            enabled: Default::default(),
+        };
+        prepare(&agent, &json!({"url":url,"file":dest}), &digest)
+            .await
+            .unwrap();
+        sender.await.unwrap();
+        assert_eq!(fs::metadata(dest).unwrap().len(), 8388608);
+    }
 }

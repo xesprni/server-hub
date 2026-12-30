@@ -49,7 +49,7 @@ impl Agent {
     }
 
     pub async fn poll(&self) -> Result<()> {
-        files::expire(&self.state);
+        spool::expire(&self.state, None);
         if let Some(receipt) = journal::read(&self.state, "receipt.json")? {
             self.send("result", &receipt).await?;
             journal::acknowledged(&self.state, "receipt.json")?;
@@ -61,7 +61,10 @@ impl Agent {
         }
         let result = journal::read(&self.state, "upgrade-result")?;
         let trial = env::var_os("HUB_CANDIDATE").is_some();
-        let v=self.send("poll",&json!({"protocol":shared::PROTOCOL,"version":VERSION,"caps":self.caps,"upgrade":result,"trial":trial})).await?;
+        let v=self.send("poll",&json!({"protocol":shared::PROTOCOL,"version":VERSION,"caps":self.caps,"upgrade":result,"trial":trial,"spooled":self.state.join("parts").exists()})).await?;
+        if let Some(list) = v["active_transfers"].as_array() {
+            spool::expire(&self.state, Some(list))
+        }
         if let Some(policy) = v.get("policy") {
             *self.enabled.write().await = serde_json::from_value(policy.clone())?;
         }
@@ -69,9 +72,10 @@ impl Agent {
             journal::acknowledged(&self.state, "upgrade-result")?;
         }
         if trial {
-            let monitor = v["policy"]
-                .as_array()
-                .is_some_and(|c| c.contains(&json!("monitor")))
+            let monitor = self.caps.iter().any(|c| c == "monitor")
+                && v["policy"]
+                    .as_array()
+                    .is_some_and(|c| c.contains(&json!("monitor")))
                 && self.config["monitor"].is_string();
             if monitor && !self.state.join("monitor-online").exists() {
                 anyhow::bail!("waiting for monitor")

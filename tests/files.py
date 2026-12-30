@@ -161,7 +161,28 @@ try:
         assert sha(value) == part["sha256"]
         actual.extend(value)
     assert data == actual
+    assert req(url)["meta"]["state"] == "complete"
     req(url + "/cancel", {})
+    for _ in range(5):
+        info = req("/transfers", {**options, "mode": "read", "path": "dir/file"})
+        wait(info)
+        link = "/transfers/" + info["transfer"]
+        for n in range(len(parts)):
+            wait(req(link + "/parts/" + str(n), {}))
+        assert req(link)["meta"]["state"] == "complete"
+    for _ in range(18):
+        t = req(
+            "/transfers",
+            {**options, "path": "checksum", "size": 3, "sha256": sha(b"xyz")},
+        )
+        link = "/transfers/" + t["transfer"]
+        wait(send(link, 0, b"xyz"))
+        req(link + "/cancel", {})
+    time.sleep(0.5)
+    assert not list((state / "parts").glob("*"))
+    print(
+        "PASS 5 repeated reads, 18 sequential stage/cancel cycles, zero occupied spool slots"
+    )
     for corrupt in [True, False]:
         args = {
             **options,
@@ -183,6 +204,7 @@ try:
     req(live[1] + "/parts/0", chunk(parts[0]), method="PUT", status=409)
     req("/hosts/" + name + "/policy", {"policy": ["read"]}, method="PUT")
     req(live[0], status=403)
+    req(live[0] + "/cancel", {})
     print(
         "PASS read, CAS collision, total digest failure, cancellation, concurrent limits and policy revocation"
     )

@@ -31,7 +31,6 @@ manager() {
         start|restart) launchctl kickstart -k "$DOMAIN/$NAME" ;;
         *) exit 2 ;;
       esac ;;
-    local) "$CONTROL" "$1" ;;
     *) exit 2 ;;
   esac
 }
@@ -44,7 +43,7 @@ status() {
     case "$RUNTIME" in
       docker|podman) engine info >/dev/null || return 1; ! container_id "$NAME" >/dev/null 2>&1 || return 1 ;;
       compose) id=$(compose "absent" ps -aq "$NAME") || return 1; [[ -z "$id" ]] || return 1 ;;
-      systemd|launchd|local) [[ ! -e "$BASE/program" && ! -e "$BASE/runtime.conf" ]] || return 1
+      systemd|launchd) [[ ! -e "$BASE/program" && ! -e "$BASE/runtime.conf" ]] || return 1
         if manager status >/dev/null 2>&1; then return 1; fi ;;
       *) return 1 ;;
     esac
@@ -78,7 +77,7 @@ if (v.get("image")!=sys.argv[2] or any(k in v for k in ("build","extends","volum
  any(str(v.get(k,"")).startswith(("service:","container:")) for k in ("network_mode","pid","ipc"))):
     raise SystemExit(2)' "$NAME" "$(image_ref "$1")"
       fi ;;
-    systemd|launchd|local) verify "$BASE/artifacts/$1" "$1" ;;
+    systemd|launchd) verify "$BASE/artifacts/$1" "$1" ;;
     *) exit 2 ;;
   esac
 }
@@ -99,14 +98,25 @@ apply_version() {
   local new=$1 old=$2 cfg=$3 id previous
   precheck "$new" "$old" "$cfg"
   if [[ "${CONFIGURED:-no}" = yes && "$old" != absent ]]; then cp "$BASE/runtime.conf" "$BASE/prior.conf"; fi
-  if [[ "$old" != absent && -f "$BASE/active-id" ]]; then cp "$BASE/active-id" "$BASE/previous-id"; fi
+  if [[ "$old" != absent && -f "$BASE/active-id" ]]; then
+    # Only retire a previously recorded, stopped predecessor on the next change.
+    # Never infer ownership from a prefix or remove the current rollback target.
+    if [[ "$RUNTIME" != compose && "${RETAIN_PREVIOUS:-one}" = one && -f "$BASE/previous-id" ]]; then
+      previous=$(cat "$BASE/previous-id"); valid "$previous"
+      if [[ "$previous" != "$(cat "$BASE/active-id")" && "$(container_id "$NAME.previous.$previous" 2>/dev/null || true)" = "$previous" ]]; then
+        [[ "$(engine inspect -f '{{.State.Running}}' "$previous")" = false ]] || exit 2
+        engine rm "$previous" >/dev/null
+      fi
+    fi
+    cp "$BASE/active-id" "$BASE/previous-id"
+  fi
   write_marker journal "$new $old"
   write_marker staged-id pending
   if [[ "${CONFIGURED:-no}" = yes ]]; then install -m 600 "$BASE/configs/$cfg" "$BASE/runtime.conf.new"; mv "$BASE/runtime.conf.new" "$BASE/runtime.conf"; fi
   case "$RUNTIME" in
     docker|podman)
       # Stage first. The prior container retains its exact local flags, mounts and image.
-      id=$(engine create --pull=never --name "$NAME.stage.$new" --read-only --cap-drop ALL --security-opt no-new-privileges "${EXTRA[@]}" "$(image_ref "$new")" "${COMMAND[@]}")
+      id=$(engine create --pull=never --name "$NAME.stage.$new" --read-only --cap-drop ALL --security-opt no-new-privileges ${EXTRA[@]+"${EXTRA[@]}"} "$(image_ref "$new")" ${COMMAND[@]+"${COMMAND[@]}"})
       write_marker staged-id "$id"
       if [[ "$old" != absent ]]; then
         previous=$(cat "$BASE/previous-id")
@@ -138,6 +148,12 @@ restore_version() {
   case "$RUNTIME" in
     docker|podman)
       id=$(cat "$BASE/staged-id")
+      if [[ "$id" = pending ]]; then
+        # No confirmed new ID. Never guess a container by name or delete it.
+        [[ "$(status)" = "$old" ]] || exit 2
+        mv "$BASE/journal" "$BASE/last-rollback"
+        return
+      fi
       valid "$id"
       [[ "$(engine inspect -f '{{.Image}}' "$id")" = "$(engine image inspect -f '{{.Id}}' "$(image_ref "$new")")" ]] || exit 2
       engine rm -f "$id" >/dev/null
@@ -176,7 +192,11 @@ case "$1" in
  check) precheck "$2" "$3" "$4" ;;
  apply) apply_version "$2" "$3" "$4" ;;
  restore) restore_version "$2" "$3" ;;
- logs) tail -n 100 "$BASE/service.log" ;;
+ logs)
+   case "$RUNTIME" in
+     compose) compose "$(cat "$BASE/current")" logs --no-color --tail 100 "$NAME" ;;
+     *) tail -n 100 "$BASE/service.log" ;;
+   esac ;;
  start|stop|restart)
    case "$RUNTIME" in
      compose) compose "$(cat "$BASE/current")" "$1" "$NAME" ;;

@@ -6,7 +6,17 @@ umask 077
 export HUB_SUPERVISED=1
 current=$PREFIX/agent
 if test -s "$STATE/current"; then current=$(cat "$STATE/current"); fi
-trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; exit 0' TERM INT
+stop_child(){
+  kill -TERM "$pid" 2>/dev/null || true
+  left=${STOP_WAIT:-5}
+  while kill -0 "$pid" 2>/dev/null && test "$left" -gt 0; do
+    sleep 1
+    left=$((left-1))
+  done
+  if kill -0 "$pid" 2>/dev/null; then kill -KILL "$pid" 2>/dev/null || true; fi
+  wait "$pid" 2>/dev/null || true
+}
+trap 'stop_child; exit 0' TERM INT
 ack() {
   printf '{"task":%s,"state":"%s"}\n' "$task" "$1" > "$STATE/upgrade-result.tmp"
   mv "$STATE/upgrade-result.tmp" "$STATE/upgrade-result"
@@ -44,7 +54,6 @@ while :; do
     date -u >> "$STATE/upgrade-failures"
     result=failed
   fi
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" || true
+  stop_child
   ack "$result"
 done

@@ -4,14 +4,41 @@ use std::time::Instant;
 use sysinfo::{Disks, Networks, System};
 use tokio::{net::TcpStream, time::timeout};
 pub async fn diagnose(op: &str) -> Result<V> {
+    let request = op.to_string();
+    let mut info = tokio::task::spawn_blocking(move || diagnostic(&request)).await??;
     if op == "network" {
-        let names = Networks::new_with_refreshed_list();
-        return Ok(json!(
-            names
-                .values()
-                .map(|n| json!({"rx":n.total_received(),"tx":n.total_transmitted()}))
-                .collect::<Vec<_>>()
-        ));
+        let ports = if cfg!(target_os = "linux") {
+            service::run("ss", &["-lntuH"], 4).await
+        } else {
+            service::run("netstat", &["-an", "-p", "tcp"], 4).await
+        };
+        info["listening"] = ports
+            .ok()
+            .map(|s| {
+                json!(
+                    s.lines()
+                        .filter(|l| l.contains("LISTEN") || l.contains("UNCONN"))
+                        .take(512)
+                        .map(|l| l.chars().take(220).collect::<String>())
+                        .collect::<Vec<_>>()
+                )
+            })
+            .unwrap_or(V::Null);
+    }
+    Ok(info)
+}
+fn external(name: &str) -> bool {
+    ![
+        "lo", "docker", "veth", "virbr", "br-", "cni", "flannel", "utun", "bridge", "awdl", "llw",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix))
+}
+fn diagnostic(op: &str) -> Result<V> {
+    if op == "network" {
+        return Ok(
+            json!({"interfaces":Networks::new_with_refreshed_list().iter().filter(|(k,_)|external(k)).map(|(name,n)|json!({"name":name,"rx":n.total_received(),"tx":n.total_transmitted()})).take(128).collect::<Vec<_>>()}),
+        );
     }
     if op == "processes" {
         return Ok(json!(System::new_all().processes().iter().take(300).map(|(pid,p)|json!({"pid":pid.as_u32(),"name":p.name().to_string_lossy(),"memory":p.memory()})).collect::<Vec<_>>()));
@@ -22,7 +49,8 @@ pub async fn diagnose(op: &str) -> Result<V> {
         json!({"os":env::consts::OS,"arch":env::consts::ARCH,"ram":sys.total_memory(),"uptime":System::uptime(),"source":"agent","collected":shared::now()}),
     )
 }
-pub async fn probe(client: &Client, p: &V) -> Result<()> {
+pub async fn probe(client: &Client, p: &V) -> Result<f64> {
+    let mut start = Instant::now();
     let target = field(p, "target")?;
     match field(p, "kind")? {
         "http" | "https" => {
@@ -38,6 +66,7 @@ pub async fn probe(client: &Client, p: &V) -> Result<()> {
             } else {
                 None
             };
+            start = Instant::now();
             ensure!(
                 custom
                     .as_ref()
@@ -54,7 +83,12 @@ pub async fn probe(client: &Client, p: &V) -> Result<()> {
         }
         "icmp" => {
             ensure!(!target.starts_with('-'));
-            service::run("ping", &["-c", "1", target], 5).await?;
+            let output = service::run("ping", &["-c", "1", target], 5).await?;
+            let ms = output
+                .split_whitespace()
+                .find_map(|s| s.strip_prefix("time=").or_else(|| s.strip_prefix("time<")))
+                .context("no ICMP timing")?;
+            return Ok(ms.parse()?);
         }
         "tls" => {
             let name = field(p, "name")?;
@@ -73,6 +107,7 @@ pub async fn probe(client: &Client, p: &V) -> Result<()> {
                 options.extend(["-CAfile", ca]);
             }
             let output = service::run(tool, &options, 6).await?;
+            let elapsed = start.elapsed().as_secs_f64() * 1000.;
             use tokio::io::AsyncWriteExt;
             let mut cmd = tokio::process::Command::new(tool)
                 .args([
@@ -89,14 +124,15 @@ pub async fn probe(client: &Client, p: &V) -> Result<()> {
                 .spawn()?;
             cmd.stdin
                 .take()
-                .unwrap()
+                .context("certificate input")?
                 .write_all(output.as_bytes())
                 .await?;
-            ensure!(cmd.wait().await?.success())
+            ensure!(cmd.wait().await?.success());
+            return Ok(elapsed);
         }
         _ => anyhow::bail!("unsupported probe"),
     }
-    Ok(())
+    Ok(start.elapsed().as_secs_f64() * 1000.)
 }
 async fn optional_metrics() -> V {
     let gpu = service::run(
@@ -111,7 +147,8 @@ async fn optional_metrics() -> V {
     .ok()
     .and_then(|s| s.lines().next()?.parse::<u32>().ok());
     let connections = if cfg!(target_os = "linux") {
-        fs::read_to_string("/proc/net/tcp")
+        tokio::fs::read_to_string("/proc/net/tcp")
+            .await
             .ok()
             .map(|s| s.lines().skip(1).count())
     } else {
@@ -120,13 +157,18 @@ async fn optional_metrics() -> V {
             .ok()
             .map(|s| s.lines().filter(|s| s.starts_with("tcp")).count())
     };
-    let mut sys = System::new();
-    sys.refresh_processes_specifics(
-        sysinfo::ProcessesToUpdate::All,
-        true,
-        sysinfo::ProcessRefreshKind::nothing(),
-    );
-    json!({"gpu":gpu,"gpu_status":if gpu.is_none(){"no readable NVIDIA sensor"}else{"ok"},"connections":connections,"processes":sys.processes().len()})
+    let processes = tokio::task::spawn_blocking(|| {
+        let mut sys = System::new();
+        sys.refresh_processes_specifics(
+            sysinfo::ProcessesToUpdate::All,
+            true,
+            sysinfo::ProcessRefreshKind::nothing(),
+        );
+        sys.processes().len()
+    })
+    .await
+    .ok();
+    json!({"gpu":gpu,"gpu_status":if gpu.is_none(){"no readable NVIDIA sensor"}else{"ok"},"connections":connections,"processes":processes})
 }
 pub async fn run(agent: Arc<Agent>) {
     let mut nets = Networks::new_with_refreshed_list();
@@ -135,7 +177,10 @@ pub async fn run(agent: Arc<Agent>) {
     let mut last = Instant::now();
     let mut targets: Vec<String> = vec![];
     let mut next_probe = Instant::now();
-    let url = format!("{}/sample", agent.config["monitor"].as_str().unwrap());
+    let Some(host) = agent.config["monitor"].as_str() else {
+        return;
+    };
+    let url = format!("{host}/sample");
     let mut seq = 0;
     let mut extras = json!({});
     loop {
@@ -144,16 +189,22 @@ pub async fn run(agent: Arc<Agent>) {
             sleep(Duration::from_millis(400)).await;
             continue;
         }
+        let allowed = agent.config["interfaces"].as_array().cloned();
+        let Ok((new_sys,new_nets,rx,tx,disk))=tokio::task::spawn_blocking(move||{
         sys.refresh_cpu_all();
         sys.refresh_memory();
         nets.refresh(true);
-        let (rx, tx) = nets.iter().fold((0, 0), |(a, b), (_, n)| {
+        let (rx, tx) = nets.iter().filter(|(name,_)|allowed.as_ref().map_or_else(||external(name),|l|l.iter().any(|v|v==*name))).fold((0, 0), |(a, b), (_, n)| {
             (a + n.received(), b + n.transmitted())
         });
-        let elapsed = last.elapsed().as_secs_f64().max(1.);
-        last = Instant::now();
+
         let disks = Disks::new_with_refreshed_list();
         let disk=disks.iter().map(|d|json!({"size":d.total_space(),"free":d.available_space(),"read":d.usage().total_read_bytes,"written":d.usage().total_written_bytes})).take(8).collect::<Vec<_>>();
+(sys,nets,rx,tx,disk)}).await else{return};
+        sys = new_sys;
+        nets = new_nets;
+        let elapsed = last.elapsed().as_secs_f64().max(1.);
+        last = Instant::now();
         let mut samples = vec![
             json!({"source":"host","value":sys.global_cpu_usage(),"bytes":rx+tx,"detail":{"ram":sys.used_memory(),"memory":sys.total_memory(),"rx":rx as f64/elapsed,"tx":tx as f64/elapsed,"disk":disk,"load":System::load_average().one,"system":extras}}),
         ];
@@ -183,18 +234,19 @@ pub async fn run(agent: Arc<Agent>) {
                     let client = agent.client.clone();
                     let name = name.clone();
                     pending.spawn(async move{
-                        let _permit=permits.acquire().await.expect("probe budget open");
+                        let Ok(_permit)=permits.acquire().await else{return V::Null};
                         let tries=p["attempts"].as_u64().unwrap_or(1).clamp(1,5);
                         let mut successes=0;let mut millis=0.;
                         for _ in 0..tries{
-                            let start=Instant::now();
-                            if matches!(timeout(Duration::from_secs(8),probe(&client,&p)).await,Ok(Ok(()))){successes+=1;millis+=start.elapsed().as_secs_f64()*1000.;}
+                            if let Ok(Ok(ms))=timeout(Duration::from_secs(8),probe(&client,&p)).await{successes+=1;millis+=ms;}
                         }
-                        json!({"source":name,"value":millis/successes.max(1) as f64,"ok":successes>0,"detail":{"carrier":p["carrier"],"attempts":tries,"loss":1.-successes as f64/tries as f64}})
+                        json!({"source":name,"value":if successes>0{Some(millis/successes as f64)}else{None},"ok":successes>0,"detail":{"metric":match p["kind"].as_str(){Some("icmp")=>"rtt",Some("tls")=>"openssl_handshake",_=>"request"},"carrier":p["carrier"],"attempts":tries,"loss":1.-successes as f64/tries as f64}})
                     });
                 }
                 while let Some(Ok(value)) = pending.join_next().await {
-                    samples.push(value)
+                    if !value.is_null() {
+                        samples.push(value)
+                    }
                 }
             }
             next_probe = Instant::now() + seconds(&agent.config, "probeInterval", 60);
@@ -227,5 +279,18 @@ pub async fn run(agent: Arc<Agent>) {
             Err(_) => Duration::from_secs(5),
         };
         sleep(delay).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn network_scope() {
+        for n in ["lo", "lo0", "docker0", "br-abc", "veth291"] {
+            assert!(!external(n))
+        }
+        assert!(external("en0"));
+        assert!(external("eth0"))
     }
 }

@@ -85,6 +85,20 @@ for runtime in ["docker", "compose"]:
     driver("apply", a, "absent", "first")
     assert driver("status") == a
     prior = (base / "active-id").read_text().strip()
+    if runtime == "docker":
+        (base / "runtime.conf").write_text("original")
+        (base / "configs").mkdir()
+        (base / "configs" / "second").write_text("candidate")
+        config.write_text(conf + "CONFIGURED=yes\nEXTRA=(--invalid-local-option)\n")
+        driver("apply", b, a, "second", success=False)
+        driver("restore", b, a)
+        assert (base / "runtime.conf").read_text() == "original" and driver(
+            "status"
+        ) == a
+        config.write_text(conf)
+        print("PASS create failure and exact predecessor config")
+    else:
+        driver("logs")
     try:
         driver("apply", b, a, "second")
         assert driver("status") == b
@@ -112,7 +126,7 @@ for runtime in ["docker", "compose"]:
 base = work / "new"
 base.mkdir()
 config.write_text(
-    f'BASE="{base}"\nNAME={name}fresh\nPLATFORM=linux/arm64\nRUNTIME=docker\nIMAGE=""\nEXTRA=(--network none)\nCOMMAND=(sleep 120)\n'
+    f'BASE="{base}"\nNAME={name}fresh\nPLATFORM=linux/arm64\nRUNTIME=docker\nIMAGE=""\nEXTRA=(--network none)\nCOMMAND=()\n'
 )
 driver("apply", b, "absent", "fresh")
 driver("restore", b, "absent")

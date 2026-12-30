@@ -1,4 +1,5 @@
 use super::*;
+use crate::lifecycle::lifecycle;
 use std::process::Stdio;
 use tokio::{
     io::AsyncReadExt,
@@ -15,117 +16,39 @@ pub async fn run(program: &str, args: &[&str], limit: u64) -> Result<String> {
         .kill_on_drop(true)
         .spawn()
         .context("adapter unavailable")?;
-    let out = child.stdout.take().context("adapter output")?;
+    let mut out = child.stdout.take().context("adapter output")?;
     timeout(Duration::from_secs(limit), async {
         let mut data = vec![];
-        out.take(65537).read_to_end(&mut data).await?;
-        ensure!(data.len() <= 65536, "adapter output too large");
+        let tail = args.iter().any(|a| *a == "logs") || program == "journalctl";
+        let cap = if matches!(
+            args.first().copied(),
+            Some("list" | "list-units" | "ps" | "compose")
+        ) || program == "netstat"
+        {
+            1_048_576
+        } else {
+            65536
+        };
+        let mut buffer = [0u8; 8192];
+        loop {
+            let n = out.read(&mut buffer).await?;
+            if n == 0 {
+                break;
+            }
+            data.extend_from_slice(&buffer[..n]);
+            if data.len() > cap {
+                ensure!(tail, "adapter output too large");
+                data.drain(..data.len() - cap);
+            }
+        }
         ensure!(child.wait().await?.success(), "adapter check failed");
         Ok(String::from_utf8_lossy(&data).trim().to_string())
     })
     .await
     .context("adapter timeout")?
 }
-async fn scan(runtime: &str) -> Result<String> {
-    match runtime {
-        "docker" | "podman" => run(runtime, &["ps","-a","--format",r#"{{.Names}}|{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.Label "PODMAN_SYSTEMD_UNIT"}}|{{.Status}}|{{.Image}}"#],5).await,
-        "systemd" => {
-            run(
-                "systemctl",
-                &["list-units", "--type=service", "--no-pager", "--no-legend"],
-                5,
-            )
-            .await
-        }
-        "launchd" => run("launchctl", &["list"], 5).await,
-        "compose" => run("docker", &["compose", "ls", "--format", "json"], 5).await,
-        _ => anyhow::bail!("unsupported runtime"),
-    }
-}
-pub async fn discover(config: &V) -> Result<V> {
-    let mut engines = json!({});
-    let mut instances = vec![];
-    for rt in config["engines"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(V::as_str)
-    {
-        match scan(rt).await {
-            Ok(output) => {
-                engines[rt] = json!("ready");
-                if rt == "compose" {
-                    if let Ok(list) = serde_json::from_str::<Vec<V>>(&output) {
-                        for item in list {
-                            if let Some(name) = item["Name"].as_str().filter(|s| id(s)) {
-                                instances.push(json!({"id":name,"source":rt,"status":item["Status"],"ready":false}))
-                            }
-                        }
-                    }
-                    continue;
-                }
-                for line in output.lines().take(160) {
-                    if matches!(rt, "docker" | "podman") {
-                        if let Some(c) = inventory::record(rt, line) {
-                            instances.push(c);
-                        }
-                        continue;
-                    }
-                    let name = if rt == "launchd" {
-                        line.split_whitespace().nth(2)
-                    } else {
-                        line.split_whitespace().next()
-                    };
-                    if let Some(name) = name.filter(|n| id(n) && *n != "Label") {
-                        if let Some(link) = instances.iter_mut().find(|x| x["unit"] == name) {
-                            link["manager"] = json!(rt);
-                        } else {
-                            instances.push(json!({"id":name,"source":rt,"status":line.chars().take(180).collect::<String>(),"ready":false}))
-                        }
-                    }
-                }
-            }
-            Err(e) => engines[rt] = json!(e.to_string()),
-        }
-    }
-    if let Some(services) = config["services"].as_object() {
-        for (name, s) in services {
-            let rt = field(s, "runtime")?;
-            let engine_ready = rt == "local" || engines[rt] == "ready";
-            let status = status(s).await.unwrap_or_default();
-            let version = status.split_whitespace().next().unwrap_or("unknown");
-            let ready = engine_ready && !status.is_empty() && id(version);
-            let mut approved = json!({});
-            if let Some(entries) = s["artifacts"].as_object() {
-                for (sha, entry) in entries.iter().take(80) {
-                    if shared::digest(sha) {
-                        approved[sha] = entry["config"].clone();
-                    }
-                }
-            }
-            instances.retain(|i| i["id"] != *name);
-            instances.push(json!({"id":name,"source":artifacts::binding(s)?,"approved":approved,"runtime":rt,"kind":s["kind"],"ready":ready,"version":version,"user":s["user"],"status":if status.is_empty(){"unknown"}else if version=="absent"{"absent"}else{"running"},"recoverable":s["recoverable"]==true&&s["driver"].is_string()&&!status.is_empty()}))
-        }
-    }
-    Ok(json!({"engines":engines,"instances":instances}))
-}
-async fn status(s: &V) -> Result<String> {
+pub(super) async fn status(s: &V) -> Result<String> {
     run(field(s, "driver")?, &["status"], 6).await
-}
-async fn lifecycle(s: &V, action: &str) -> Result<String> {
-    let name = field(s, "name")?;
-    ensure!(id(name));
-    let rt = field(s, "runtime")?;
-    match (rt, action) {
-        ("docker" | "podman", "logs") => run(rt, &["logs", "--tail", "100", name], 10).await,
-        ("docker" | "podman", _) => run(rt, &[action, name], 30).await,
-        ("systemd", "logs") => {
-            run("journalctl", &["--no-pager", "-n", "100", "-u", name], 10).await
-        }
-        ("systemd", _) => run("systemctl", &[action, name], 30).await,
-        ("launchd", "start" | "stop") => run("launchctl", &[action, name], 30).await,
-        _ => run(field(s, "driver")?, &[action], 30).await,
-    }
 }
 async fn health(agent: &Agent, s: &V, expected: &str) -> Result<()> {
     ensure!(status(s).await? == expected, "version mismatch");
@@ -252,7 +175,7 @@ pub async fn upgrade(agent: &Agent, t: &Task) -> Result<V> {
         Path::new(path).is_absolute() && !path.contains(['\r', '\n']),
         "invalid candidate path"
     );
-    artifacts::verify(Path::new(path), digest)?;
+    artifacts::verified(Path::new(path), digest).await?;
     let version = run(path, &["--version"], 10).await?;
     ensure!(
         version == field(&t.args, "version")?,

@@ -170,6 +170,7 @@ impl Tx {
                 .rows_affected,
         )?;
         self.invalidate("host", key).await?;
+        self.cancel_host_parts(key).await?;
         Ok(())
     }
     pub async fn set_policy(
@@ -303,7 +304,7 @@ impl Tx {
     }
     pub async fn inventory(&self, key: &str, engines: V, items: &[V]) -> Result<()> {
         Hosts::update_many()
-            .col_expr(H::Engines, Expr::value(engines))
+            .col_expr(H::Engines, Expr::value(engines.clone()))
             .filter(H::Id.eq(key))
             .exec(&self.0)
             .await?;
@@ -311,7 +312,7 @@ impl Tx {
         self.0
             .execute(statement(
                 include_str!("sql/inventory.sql"),
-                [key.into(), json!(items).into()],
+                [key.into(), json!(items).into(), engines.into()],
             ))
             .await?;
         Ok(())

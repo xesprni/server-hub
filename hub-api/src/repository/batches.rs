@@ -33,7 +33,7 @@ impl Tx {
     }
     pub async fn overlapping_batch(&self, targets: &[String]) -> Result<bool> {
         Ok(Batches::find()
-            .filter(U::State.eq("running"))
+            .filter(U::State.is_in(["running", "stalled"]))
             .filter(Expr::col(U::Hosts).binary(
                 sea_orm::sea_query::extension::postgres::PgBinOper::Overlap,
                 Expr::value(targets.to_vec()),
@@ -87,7 +87,7 @@ impl Tx {
             .filter(tasks::Column::State.eq("success"))
             .into_query();
         Ok(Batches::find()
-            .filter(U::State.eq("running"))
+            .filter(U::State.is_in(["running", "stalled"]))
             .filter(U::Task.eq(task))
             .filter(U::Task.in_subquery(valid))
             .lock_exclusive()

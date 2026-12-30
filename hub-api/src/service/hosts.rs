@@ -132,8 +132,17 @@ async fn enqueue(tx: &Tx, a: &Actor, host: &str, op: &str, v: &V) -> Result<V> {
     let mut args = v["args"].clone();
     let instance_rev = if matches!(cap, "read" | "write" | "control" | "logs") {
         let i = managed(tx, host, service).await?;
+        if action == "list" && args.get("path").is_some() {
+            ensure(shared::relative_file(string(&args, "path")?), BAD)?;
+        }
         if matches!(action, "read" | "write") {
             ensure(shared::relative_file(string(&args, "path")?), BAD)?
+        }
+        if action == "write" {
+            ensure(
+                args["body"].as_str().is_some_and(|s| s.len() <= 349528),
+                BAD,
+            )?;
         }
         if !args.is_object() {
             args = json!({})

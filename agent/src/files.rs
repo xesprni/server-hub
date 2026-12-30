@@ -12,7 +12,7 @@ use std::{
     os::unix::fs::MetadataExt,
 };
 const SMALL: u64 = 256 * 1024;
-fn target(s: &V, path: &str) -> Result<(File, String)> {
+pub(super) fn target(s: &V, path: &str) -> Result<(File, String)> {
     ensure!(
         relative_file(path)
             && s["allowed"]
@@ -64,13 +64,13 @@ fn checksum(f: &mut File) -> Result<String> {
     ensure!(size <= MAX_FILE as u64, "file too large");
     Ok(format!("{:x}", ctx.finalize()))
 }
-fn version(dir: &File, name: &str) -> Result<String> {
+pub(super) fn version(dir: &File, name: &str) -> Result<String> {
     match inspect(dir, name)? {
         Some(mut f) => checksum(&mut f),
         None => Ok(String::new()),
     }
 }
-fn publish(
+pub(super) fn publish(
     dir: &File,
     name: &str,
     old: &str,
@@ -81,12 +81,23 @@ fn publish(
     let mut f = File::from(openat(
         dir,
         &temp,
-        OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW,
+        OFlags::CLOEXEC | OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW,
         Mode::from_raw_mode(0o600),
     )?);
     let result = (|| {
         write(&mut f)?;
         ensure!(checksum(&mut f)? == expected, "file checksum mismatch");
+        if let Some(mut prior) = inspect(dir, name)? {
+            let meta = prior.metadata()?;
+            ensure!(checksum(&mut prior)? == old, "edit conflict");
+            let target = f.metadata()?;
+            if meta.uid() != target.uid() || meta.gid() != target.gid() {
+                std::os::unix::fs::fchown(&f, Some(meta.uid()), Some(meta.gid()))?;
+            }
+            f.set_permissions(fs::Permissions::from_mode(meta.mode() & 0o777))?;
+        } else {
+            ensure!(old.is_empty(), "edit conflict")
+        }
         f.sync_all()?;
         ensure!(version(dir, name)? == old, "edit conflict");
         renameat(dir, &temp, dir, name)?;
@@ -101,10 +112,15 @@ fn publish(
 pub fn handle(s: &V, t: &Task) -> Result<V> {
     if t.op == "list" {
         let paths = s["allowed"].as_array().context("missing allowlist")?;
+        let prefix = t.args["path"]
+            .as_str()
+            .map(|s| format!("{s}/"))
+            .unwrap_or_default();
         return Ok(json!(
             paths
                 .iter()
                 .filter_map(V::as_str)
+                .filter(|p| p.starts_with(&prefix))
                 .filter(|p| target(s, p)
                     .and_then(|(dir, name)| inspect(&dir, &name))
                     .is_ok_and(|v| v.is_some()))
@@ -114,7 +130,12 @@ pub fn handle(s: &V, t: &Task) -> Result<V> {
     }
     let (dir, name) = target(s, field(&t.args, "path")?)?;
     if t.op == "write" {
-        let data = STANDARD.decode(field(&t.args, "body")?)?;
+        let body = field(&t.args, "body")?;
+        ensure!(
+            body.len() <= SMALL.div_ceil(3) as usize * 4,
+            "use a transfer"
+        );
+        let data = STANDARD.decode(body)?;
         ensure!(data.len() as u64 <= SMALL, "use a transfer");
         return publish(&dir, &name, field(&t.args, "version")?, &hash(&data), |f| {
             Ok(f.write_all(&data)?)
@@ -146,93 +167,6 @@ pub fn handle(s: &V, t: &Task) -> Result<V> {
     f.read_exact(&mut data)?;
     Ok(json!({"body":STANDARD.encode(&data),"version":version,"sha256":hash(&data),"size":size}))
 }
-pub fn expire(state: &Path) {
-    let Ok(files) = fs::read_dir(state.join("parts")) else {
-        return;
-    };
-    for file in files.flatten() {
-        let name = file.file_name();
-        let Some((when, key)) = name.to_str().and_then(|s| s.split_once('-')) else {
-            continue;
-        };
-        if shared::digest(key)
-            && when.parse::<i64>().is_ok_and(|n| n <= shared::now())
-            && file.file_type().is_ok_and(|t| t.is_file())
-        {
-            let _ = fs::remove_file(file.path());
-        }
-    }
-}
-pub fn stage(state: &Path, s: &V, t: &Task) -> Result<V> {
-    let v = &t.args;
-    let (dir, name) = target(s, field(v, "path")?)?;
-    let expected = field(v, "digest")?;
-    let old = field(v, "version")?;
-    let token = field(v, "id")?;
-    ensure!(
-        shared::digest(token)
-            && shared::digest(expected)
-            && v["expires"] == t.deadline
-            && t.deadline > shared::now()
-            && t.deadline <= shared::now() + 86400,
-        "invalid transfer"
-    );
-    let size = v["size"].as_u64().context("size")?;
-    ensure!(size <= MAX_FILE as u64, "size limit");
-    let spool = state.join("parts");
-    fs::create_dir_all(&spool)?;
-    ensure!(spool.canonicalize()? == spool, "unsafe spool");
-    let path = spool.join(format!("{}-{token}", t.deadline));
-    if t.op == "file_stage" {
-        let offset = v["part"]
-            .as_u64()
-            .and_then(|p| p.checked_mul(PART as u64))
-            .context("part")?;
-        let bytes = STANDARD.decode(field(v, "body")?)?;
-        ensure!(
-            offset < size
-                && bytes.len() as u64 == (size - offset).min(PART as u64)
-                && hash(&bytes) == v["checksum"],
-            "part checksum mismatch"
-        );
-        ensure!(version(&dir, &name)? == old, "edit conflict");
-        use std::os::unix::fs::OpenOptionsExt;
-        if !path.exists() {
-            ensure!(fs::read_dir(&spool)?.take(16).count() < 16, "spool full")
-        }
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .mode(0o600)
-            .open(path)?;
-        ensure!(
-            file.metadata()?.is_file() && file.metadata()?.nlink() == 1,
-            "unsafe spool"
-        );
-        file.seek(SeekFrom::Start(offset))?;
-        file.write_all(&bytes)?;
-        file.sync_data()?;
-        return Ok(json!({"sha256":v["checksum"],"part":v["part"]}));
-    }
-    ensure!(t.op == "file_finish", "invalid operation");
-    let response = publish(&dir, &name, old, expected, |dest| {
-        if size > 0 {
-            let file = File::open(&path)?;
-            ensure!(file.metadata()?.len() == size, "incomplete");
-            ensure!(
-                std::io::copy(&mut file.take(size), dest)? == size,
-                "short file"
-            );
-        }
-        Ok(())
-    })?;
-    if size > 0 {
-        let _ = fs::remove_file(path);
-    }
-    Ok(response)
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,6 +189,10 @@ mod tests {
         };
         assert!(handle(&s, &t).is_ok());
         assert!(handle(&s, &t).is_err());
+        fs::set_permissions(root.join("a"), fs::Permissions::from_mode(0o640)).unwrap();
+        t.args["version"] = json!(hash("hi"));
+        assert!(handle(&s, &t).is_ok());
+        assert_eq!(fs::metadata(root.join("a")).unwrap().mode() & 0o777, 0o640);
         std::os::unix::fs::symlink(root.join("a"), root.join("b")).unwrap();
         for path in ["b", "../a", ".", "c"] {
             t.args["path"] = json!(path);
