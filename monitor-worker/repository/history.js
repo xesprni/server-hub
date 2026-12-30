@@ -45,7 +45,7 @@ export class History {
           .all()
       : [];
     const rows = await this.db
-      .all(sql`SELECT f.host,f.at,s.key AS source,s.value AS value
+      .all(sql`SELECT f.host,f.at,f.generation,s.key AS source,s.value AS value
    FROM metric_frames f JOIN json_each(f.payload) AS s
    WHERE f.at>=${Math.max(from, cursor?.at ?? from)} AND f.at<${until}
    AND f.host IN (SELECT key FROM json_each(${JSON.stringify(epochs)}))
@@ -54,13 +54,15 @@ export class History {
    AND (${source ?? null} IS NULL OR s.key=${source ?? null})
    ORDER BY f.at,f.host,s.key LIMIT 1000`);
     const data = new Map();
-    for (const v of legacy) data.set([v.at, v.host, v.source].join(":"), v);
+    for (const v of legacy)
+      data.set([v.at, v.host, v.source].join(":"), { ...v, generation: 0 });
     for (const r of rows) {
       const b = JSON.parse(r.value);
       data.set([r.at, r.host, r.source].join(":"), {
         ...b,
         at: r.at,
         host: r.host,
+        generation: r.generation,
         source: r.source,
         detail: JSON.stringify({
           ...b.detail,
@@ -89,26 +91,45 @@ export class History {
   }
   async incremental(epochs, after) {
     const rows = await this.db
-      .all(sql`SELECT j.seq,i.data FROM json_each(${JSON.stringify(epochs)}) wanted
+      .all(sql`SELECT j.seq,j.generation,j.host,i.data FROM json_each(${JSON.stringify(epochs)}) wanted
      JOIN incident_feed j ON j.host=wanted.key AND j.generation=wanted.value AND j.seq>${after}
      JOIN incidents i ON i.id=j.id ORDER BY j.seq LIMIT 200`);
     return {
       cursor: rows.at(-1)?.seq ?? after,
       more: rows.length === 200,
-      events: rows.map((row) => JSON.parse(row.data)),
+      events: rows.map((row) => {
+        const e = JSON.parse(row.data);
+        if (e.host !== row.host || (e.generation ?? 0) !== row.generation)
+          throw Error("invalid feed identity");
+        return { ...e, generation: row.generation };
+      }),
     };
   }
   async backfill(cursor) {
     // Historical rows may be out of chronological order. The append-only sequence is independent of event time.
     const rows = await this.db.all(
-      sql`SELECT rowid AS n,id,host FROM incidents WHERE rowid>${cursor} ORDER BY rowid LIMIT 24`,
+      sql`SELECT rowid AS n,id,host,coalesce(json_extract(data,'$.generation'),0) AS generation FROM incidents WHERE rowid>${cursor} ORDER BY rowid LIMIT 24`,
     );
     if (rows.length)
-      await this.db
-        .insert(j)
-        .values(rows.map(({ id, host }) => ({ id, host, generation: 0 })))
-        .onConflictDoNothing()
-        .run();
+      await this.db.batch([
+        // Re-append mislabelled records at a fresh sequence. Updating a consumed
+        // sequence in place would strand the event behind a committed cursor.
+        this.db.delete(j).where(
+          and(
+            inArray(
+              j.id,
+              rows.map((r) => r.id),
+            ),
+            sql`id IN (SELECT key FROM json_each(${JSON.stringify(Object.fromEntries(rows.map((r) => [r.id, r.generation])))}) WHERE value <> incident_feed.generation)`,
+          ),
+        ),
+        this.db
+          .insert(j)
+          .values(
+            rows.map(({ id, host, generation }) => ({ id, host, generation })),
+          )
+          .onConflictDoNothing(),
+      ]);
     return rows.length < 24 ? null : rows.at(-1).n;
   }
   async record(event, status = Number(event.muted), channels = {}) {
@@ -163,14 +184,12 @@ export class History {
         await this.db
           .insert(f)
           .values(
-            windows
-              .slice(start, start + 20)
-              .map((x) => ({
-                at: x.at,
-                host: x.host,
-                generation: x.generation,
-                payload: JSON.stringify(x.values),
-              })),
+            windows.slice(start, start + 20).map((x) => ({
+              at: x.at,
+              host: x.host,
+              generation: x.generation,
+              payload: JSON.stringify(x.values),
+            })),
           )
           .onConflictDoUpdate({
             target: [f.at, f.host, f.generation],

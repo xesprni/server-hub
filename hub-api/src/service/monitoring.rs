@@ -163,7 +163,7 @@ impl Hub {
             return self.apply_settings(desired).await;
         }
         let host = key(v, "host")?;
-        hosts::check(&tx, a, host, "monitor").await?;
+        let generation = hosts::check(&tx, a, host, "monitor").await?.generation;
         let payload = if c.operation == "ticket" {
             tx.ticket_context(a, host, c.credential).await?
         } else {
@@ -178,12 +178,18 @@ impl Hub {
                 let from = v["from"].as_i64().unwrap_or(until.saturating_sub(86400));
                 let source = v["source"].as_str().unwrap_or("host");
                 ensure(id(source) && from >= 0 && until > from, BAD)?;
-                json!(recent(&[host.into()], from, until, Some(source)).await?)
+                json!(recent(host, generation, from, until, Some(source)).await?)
             }
         };
         let tx = self.store.begin().await?;
         let current = tx.identify(c.credential, false).await?;
-        hosts::check(&tx, &current, host, "monitor").await?;
+        ensure(
+            hosts::check(&tx, &current, host, "monitor")
+                .await?
+                .generation
+                == generation,
+            DENY,
+        )?;
         ensure(
             current.scope.is_empty() && current.unrestricted() == a.unrestricted(),
             DENY,

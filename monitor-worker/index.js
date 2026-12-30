@@ -76,6 +76,8 @@ export class Fleet extends DurableObject {
           (c) =>
             valid(c?.host) &&
             (c.revision == null || Number.isSafeInteger(c.revision)) &&
+            (c.generation == null ||
+              (Number.isSafeInteger(c.generation) && c.generation >= 0)) &&
             (c.digest == null || /^[0-9a-f]{64}$/.test(c.digest)) &&
             (!c.probes ||
               (Array.isArray(c.probes) &&
@@ -95,13 +97,20 @@ export class Fleet extends DurableObject {
         !Array.isArray(hosts) ||
         !hosts.length ||
         hosts.length > 30 ||
-        !hosts.every(valid)
+        !hosts.every(valid) ||
+        (v.epochs != null &&
+          !hosts.every(
+            (h) =>
+              Object.hasOwn(v.epochs, h) &&
+              Number.isSafeInteger(v.epochs[h]) &&
+              v.epochs[h] >= 0,
+          ))
       )
         return fail();
       if (path === "/incidents") {
         if (v.after != null && (!Number.isSafeInteger(v.after) || v.after < 0))
           return fail();
-        return reply(await this.monitor.incidents(hosts, v.after));
+        return reply(await this.monitor.incidents(hosts, v.after, v.epochs));
       }
       if (
         !Number.isSafeInteger(v.from) ||

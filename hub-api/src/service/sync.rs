@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     domain::metrics::accumulate,
-    integration::worker::{pages, worker},
+    integration::worker::{Epochs, pages, worker},
 };
 use std::collections::BTreeMap;
 impl Hub {
@@ -77,15 +77,15 @@ impl Hub {
             if hosts.is_empty() {
                 break;
             }
-            let mut windows = BTreeMap::<i64, Vec<String>>::new();
-            let mut ids = vec![];
+            let mut windows = BTreeMap::<i64, Vec<&Host>>::new();
+            let mut groups = BTreeMap::<i64, Vec<&Host>>::new();
             for feed in &hosts {
                 let h = &feed.host;
                 after.clone_from(&h.id);
-                if h.revoked {
+                if h.revoked || !h.policy.iter().any(|p| p == "monitor") {
                     continue;
                 }
-                ids.push(h);
+                groups.entry(h.incident_cursor / 200).or_default().push(h);
                 let start = feed.cursor.unwrap_or(end - 21600).max(end - 30 * 86400);
                 let from = if replay || start < end {
                     start - 3600
@@ -93,10 +93,10 @@ impl Hub {
                     start
                 };
                 if from < end {
-                    windows.entry(from).or_default().push(h.id.clone())
+                    windows.entry(from).or_default().push(h)
                 }
             }
-            for batch in ids.chunks(30) {
+            for batch in groups.values().rev().flat_map(|g| g.chunks(30)) {
                 if let Err(e) = self.import_events(batch).await {
                     eprintln!("incident batch {}: {e}", batch.len())
                 }
@@ -115,10 +115,19 @@ impl Hub {
         Ok(())
     }
     async fn import_events(&self, hosts: &[&Host]) -> Result<()> {
-        let names = hosts.iter().map(|h| &h.id).collect::<Vec<_>>();
+        let mut active = hosts.to_vec();
         let mut after = hosts.iter().map(|h| h.incident_cursor).min().ok_or(DOWN)?;
         for _ in 0..8 {
-            let page = worker("incidents", &json!({"hosts":names,"after":after})).await?;
+            let epochs = identities(&active);
+            let page = worker(
+                "incidents",
+                &json!({"hosts":epochs.keys().collect::<Vec<_>>(),"after":after,"epochs":epochs}),
+            )
+            .await?;
+            active.retain(|h| page["epochs"][&h.id] == h.generation);
+            if active.is_empty() {
+                break;
+            }
             let next = num(&page, "cursor")?;
             let events = page["events"].as_array().ok_or(DOWN)?;
             ensure(
@@ -128,17 +137,25 @@ impl Hub {
             if events.is_empty() {
                 break;
             }
-            for e in events {
-                ensure(
-                    hosts.iter().any(|h| {
-                        e["host"] == h.id && e["generation"].as_i64().unwrap_or(0) == h.generation
-                    }),
-                    DOWN,
-                )?;
-            }
             let tx = self.store.begin().await?;
-            tx.advance_feed(hosts, next).await?;
-            tx.ingest(events.clone()).await?;
+            let valid = tx.current_feeds(&active).await?;
+            active.retain(|h| {
+                valid.get(&h.id) == Some(&h.generation)
+                    && !events
+                        .iter()
+                        .any(|e| e["host"] == h.id && e["generation"] != h.generation)
+            });
+            if active.is_empty() {
+                tx.commit().await?;
+                break;
+            }
+            let entries = events
+                .iter()
+                .filter(|e| active.iter().any(|h| e["host"] == h.id))
+                .cloned()
+                .collect();
+            tx.advance_feed(&active, next).await?;
+            tx.ingest(entries).await?;
             tx.commit().await?;
             if page["more"] != true {
                 break;
@@ -147,31 +164,44 @@ impl Hub {
         }
         Ok(())
     }
-    async fn archive(&self, hosts: &[String], mut from: i64, end: i64) -> Result<()> {
-        while from < end {
+    async fn archive(&self, hosts: &[&Host], mut from: i64, end: i64) -> Result<()> {
+        let mut generations = identities(hosts);
+        while from < end && !generations.is_empty() {
             let until = (from + 3600).min(end);
             let mut reduced = BTreeMap::new();
-            let mut generations = BTreeMap::new();
-            pages(hosts, from, until, None, |row| {
+            let mut invalid = std::collections::BTreeSet::new();
+            pages(&mut generations, from, until, None, |row| {
                 let host = key(&row, "host")?.to_owned();
-                generations.insert(host.clone(), row["generation"].as_i64().unwrap_or(0));
-                accumulate(reduced.entry(host).or_default(), &[row])
+                if accumulate(reduced.entry(host.clone()).or_default(), &[row]).is_err() {
+                    invalid.insert(host);
+                }
+                Ok(())
             })
             .await?;
+            if !invalid.is_empty() {
+                eprintln!("hour paused for {} invalid streams", invalid.len());
+                generations.retain(|k, _| !invalid.contains(k));
+            }
             let mut rows = vec![];
             for (host, items) in reduced {
+                if !generations.contains_key(&host) {
+                    continue;
+                }
                 for ((source, hour), mut data) in items {
                     data["generation"] = json!(generations[&host]);
                     rows.push((host.clone(), source, hour, data))
                 }
             }
             let tx = self.store.begin().await?;
-            tx.archive(hosts, until, rows).await?;
+            tx.archive(&generations, until, rows).await?;
             tx.commit().await?;
             from = until;
         }
         Ok(())
     }
+}
+fn identities(hosts: &[&Host]) -> Epochs {
+    hosts.iter().map(|h| (h.id.clone(), h.generation)).collect()
 }
 fn payloads(changes: Vec<V>) -> Vec<Vec<V>> {
     let mut out = vec![];

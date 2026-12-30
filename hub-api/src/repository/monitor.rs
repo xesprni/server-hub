@@ -116,6 +116,20 @@ impl Tx {
             .await?,
         ))
     }
+    pub async fn current_feeds(&self, hosts: &[&Host]) -> Result<HashMap<String, i64>> {
+        Ok(hosts::Entity::find()
+            .select_only()
+            .columns([H::Id, H::Generation])
+            .filter(H::Id.is_in(hosts.iter().map(|h| &h.id)))
+            .filter(H::Revoked.eq(false))
+            .order_by_asc(H::Id)
+            .lock_exclusive()
+            .into_tuple::<(String, i64)>()
+            .all(&self.0)
+            .await?
+            .into_iter()
+            .collect())
+    }
     pub async fn advance_feed(&self, hosts: &[&Host], cursor: i64) -> Result<()> {
         let mut criteria = Condition::any();
         for h in hosts {
@@ -159,19 +173,26 @@ impl Tx {
     }
     pub async fn archive(
         &self,
-        hosts: &[String],
+        epochs: &std::collections::BTreeMap<String, i64>,
         until: i64,
-        values: Vec<(String, String, i64, V)>,
+        mut values: Vec<(String, String, i64, V)>,
     ) -> Result<()> {
-        let current = self.fleet(hosts).await?;
-        ensure(
-            values.iter().all(|(host, _, _, data)| {
+        let current = self
+            .fleet(&epochs.keys().cloned().collect::<Vec<_>>())
+            .await?;
+        let hosts = epochs
+            .iter()
+            .filter_map(|(id, g)| {
                 current
-                    .get(host)
-                    .is_some_and(|h| !h.revoked && data["generation"] == h.generation)
-            }),
-            CONFLICT,
-        )?;
+                    .get(id)
+                    .filter(|h| !h.revoked && h.generation == *g)
+                    .map(|_| id)
+            })
+            .collect::<Vec<_>>();
+        if hosts.is_empty() {
+            return Ok(());
+        }
+        values.retain(|(h, _, _, v)| hosts.contains(&h) && v["generation"] == epochs[h]);
         for chunk in values.chunks(1000) {
             let rows = chunk
                 .iter()
@@ -191,7 +212,7 @@ impl Tx {
                 .await?;
         }
         use archive_cursors::{ActiveModel, Column, Entity};
-        Entity::insert_many(hosts.iter().map(|id| ActiveModel {
+        Entity::insert_many(hosts.into_iter().map(|id| ActiveModel {
             host: Set(id.clone()),
             until_hour: Set(until),
         }))

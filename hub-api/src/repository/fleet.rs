@@ -152,6 +152,9 @@ impl Tx {
             .await?
             .pop()
             .ok_or(AUTH)?;
+        archive_cursors::Entity::delete_by_id(row.id.clone())
+            .exec(&self.0)
+            .await?;
         Ok(row.id)
     }
     pub async fn heartbeat(&self, secret: &str, version: Option<&str>) -> Result<Host> {

@@ -60,7 +60,11 @@ export class State {
         const next = value.revision ?? revision + 1;
         if (next <= revision) continue;
         const same =
-          previous && previous.digest === value.digest && !previous.retired;
+          previous &&
+          previous.digest === value.digest &&
+          !previous.retired &&
+          (value.generation == null ||
+            (previous.generation ?? 0) === value.generation);
         if (!same) {
           revoked.push(value.host);
           for (const label of ["failure", "bucket"]) {
@@ -244,9 +248,9 @@ export class State {
     return this.store.put("cleanup", at);
   }
   async migrate(history) {
-    const prev = await this.store.get("legacyCursor");
+    const prev = await this.store.get("legacyEpochCursor");
     if (prev === "done") return;
     const id = await history.backfill(prev ?? 0);
-    await this.store.put("legacyCursor", id ?? "done");
+    await this.store.put("legacyEpochCursor", id ?? "done");
   }
 }
