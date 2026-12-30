@@ -16,12 +16,14 @@ async function receipt(task: Task) {
   }
   throw Error("主机未及时回执，可稍后用同一文件续传");
 }
-async function checksum(file: File) {
+async function checksum(file: File, signal: AbortSignal) {
+  signal.throwIfAborted();
   const hasher = sha256.create();
-  for (let start = 0; start < file.size; start += part)
-    hasher.update(
-      new Uint8Array(await file.slice(start, start + part).arrayBuffer()),
-    );
+  for (let start = 0; start < file.size; start += part) {
+    const data = await file.slice(start, start + part).arrayBuffer();
+    signal.throwIfAborted();
+    hasher.update(new Uint8Array(data));
+  }
   return bytesToHex(hasher.digest());
 }
 export async function upload(
@@ -34,16 +36,30 @@ export async function upload(
   signal: AbortSignal,
 ) {
   if (file.size > 32 * 1024 * 1024) throw Error("单个文件不能超过 32 MiB");
-  const hash = await checksum(file);
+  const hash = await checksum(file, signal);
+  signal.throwIfAborted();
   const key = "upload:" + JSON.stringify([host, service, path, hash, version]);
   let info: Transfer | undefined;
   const id = sessionStorage.getItem(key);
   if (id) {
     try {
       info = await request("/transfers/" + id);
-    } catch {
+    } catch (err) {
+      signal.throwIfAborted();
+      if (!(err instanceof Error) || err.message !== "not found") throw err;
       sessionStorage.removeItem(key);
     }
+    signal.throwIfAborted();
+    if (
+      info &&
+      (info.meta.host !== host ||
+        info.meta.path !== path ||
+        info.meta.service !== service ||
+        info.meta.digest !== hash ||
+        info.meta.size !== file.size ||
+        info.meta.mode !== "write")
+    )
+      throw Error("续传记录与文件不符");
     if (info?.meta.state === "complete") {
       sessionStorage.removeItem(key);
       return { version: hash };
@@ -51,6 +67,7 @@ export async function upload(
     if (info?.meta.state === "failed" || info?.meta.state === "cancelled")
       info = undefined;
   }
+  signal.throwIfAborted();
   if (!info)
     info = await request("/transfers", {
       host,
@@ -85,6 +102,7 @@ export async function upload(
       const b = new Uint8Array(
         await file.slice(i * part, (i + 1) * part).arrayBuffer(),
       );
+      if (signal.aborted) break;
       const body = btoa(Array.from(b, (x) => String.fromCharCode(x)).join(""));
       pending.push(
         request<Task>(

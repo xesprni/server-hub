@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { Host, Instance } from "../models";
 import { task } from "../api";
 import { hosts } from "../client/actions";
@@ -15,6 +15,28 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
     [loadingError, setError] = useState(""),
     [abort, change] = useState<AbortController>();
   const host = h.id;
+  const context = useRef(0);
+  const inflight = useRef<AbortController | undefined>(undefined);
+  const clear = () => {
+    context.current++;
+    inflight.current?.abort();
+    inflight.current = undefined;
+    change(undefined);
+    list([]);
+    setPath("");
+    setProgress("");
+    setBody("");
+    setVersion("");
+    setBinary(undefined);
+  };
+  useEffect(() => {
+    clear();
+    setService("");
+    return () => {
+      context.current++;
+      inflight.current?.abort();
+    };
+  }, [host]);
   useEffect(() => {
     setError("");
     let active = true;
@@ -33,29 +55,39 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       active = false;
     };
   }, [h]);
-  const transfer = async (op: string) => {
+  const transfer = async (op: string, generation: number) => {
+    const update = (s: string) => {
+      if (context.current === generation) setProgress(s);
+    };
     if (op === "write" && binary) {
       const controller = new AbortController();
+      inflight.current = controller;
       change(controller);
+      update("正在计算文件校验值");
       const result = await upload(
         binary,
         host,
         service,
         path,
         version,
-        setProgress,
+        update,
         controller.signal,
       );
+      if (generation !== context.current) return;
+      controller.signal.throwIfAborted();
       setVersion(result.version);
       setProgress("上传已核验");
       return result;
     }
     if (op === "download") {
-      setVersion(await download(host, service, path, setProgress));
+      const verified = await download(host, service, path, update);
+      if (generation !== context.current) return;
+      setVersion(verified);
       setProgress("下载已核验");
       return;
     }
-    const bytes = new TextEncoder().encode(body);
+    const bytes =
+      op === "write" ? new TextEncoder().encode(body) : new Uint8Array();
     if (bytes.length > 262144)
       throw Error("在线编辑上限为 256 KiB，请用分片上传");
     const data = await task(
@@ -74,6 +106,7 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
           ? { path }
           : {},
     );
+    if (generation !== context.current) return;
     if (op === "list" && Array.isArray(data)) {
       list(data.filter((s): s is string => typeof s === "string"));
       setProgress(data.length ? "选择文件或目录" : "此范围内没有可见文件");
@@ -94,9 +127,11 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
   };
 
   const file = async (op: string) => {
+    const generation = ++context.current;
     try {
-      return await transfer(op);
+      return await transfer(op, generation);
     } catch (e) {
+      if (generation !== context.current) return;
       if (/edit conflict|state changed|source changed/.test(String(e))) {
         setProgress("文件版本冲突。请先保存本地编辑，再重新读取并合并。");
         throw Error("文件版本冲突，未覆盖远端内容");
@@ -111,7 +146,10 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       }
       throw e;
     } finally {
-      change(undefined);
+      if (generation === context.current) {
+        inflight.current = undefined;
+        change(undefined);
+      }
     }
   };
   const adopt = async (i: Instance) => {
@@ -145,6 +183,7 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
     status: () => hosts.result(uncertain),
     listing,
     openPath: (p: string) => {
+      clear();
       setPath(p.replace(/\/$/, ""));
       setBody("");
       setVersion("");
@@ -162,17 +201,21 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
     host,
     items,
     service,
-    setService,
+    setService: (next: string) => {
+      clear();
+      setService(next);
+    },
     path,
-    setPath,
+    setPath: (next: string) => {
+      clear();
+      setPath(next);
+    },
     body,
     setBody,
     version,
-    setVersion,
     binary,
     setBinary,
     progress,
-    setProgress,
     file,
   };
 }

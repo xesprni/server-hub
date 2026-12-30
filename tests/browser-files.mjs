@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { randomUUID, randomBytes } from "node:crypto";
+import { createHash, randomUUID, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -33,6 +33,7 @@ const state = work + "/state",
   files = work + "/files";
 mkdirSync(state, { mode: 0o700 });
 mkdirSync(files);
+writeFileSync(files + "/note.txt", "private example");
 writeFileSync(
   work + "/policy.json",
   JSON.stringify({
@@ -41,7 +42,12 @@ writeFileSync(
     pollMs: 100,
     caps: ["discover", "read", "write"],
     services: {
-      web: { name: "web", runtime: "local", files, allowed: ["demo.bin"] },
+      web: {
+        name: "web",
+        runtime: "local",
+        files,
+        allowed: ["demo.bin", "note.txt"],
+      },
     },
   }),
 );
@@ -65,16 +71,90 @@ try {
   await p.locator("input[type=password]").fill(process.env.BOOTSTRAP_KEY);
   await p.getByRole("button", { name: "登录" }).click();
   await p.getByLabel("服务", { exact: true }).selectOption("web");
-  await p.getByPlaceholder("文件名").fill("demo.bin");
+  const editor = p.locator("textarea").last(),
+    service = p.getByLabel("服务", { exact: true }),
+    path = p.getByPlaceholder("文件名");
+  await editor.fill("z".repeat(262145));
+  await p.getByRole("button", { name: "目录", exact: true }).click();
+  await p.getByRole("button", { name: "note.txt" }).waitFor();
+  await service.selectOption("");
+  assert.equal(await p.getByRole("button", { name: "note.txt" }).count(), 0);
+  assert.equal(await editor.inputValue(), "");
+  await service.selectOption("web");
+  await path.fill("note.txt");
+  await editor.fill("z".repeat(262145));
+  await p.getByRole("button", { name: "读取", exact: true }).click();
+  await p.waitForFunction(() =>
+    [...document.querySelectorAll("textarea")].some(
+      (t) => t.value === "private example",
+    ),
+  );
+  await service.selectOption("");
+  assert.equal(await path.inputValue(), "");
+  assert.equal(await editor.inputValue(), "");
+  await service.selectOption("web");
+  console.log(
+    "PASS service change clears path, listing and editor. Large local draft does not prevent list or read",
+  );
+  await path.fill("demo.bin");
   const buffer = randomBytes(420123);
   await p.locator("input[type=file]").setInputFiles({
     name: "demo.bin",
     mimeType: "application/octet-stream",
     buffer,
   });
-  await p.getByRole("button", { name: "上传", exact: true }).click();
+  let created = 0;
+  p.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/transfers")) created++;
+  });
+  await p.evaluate(() => {
+    const read = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = async function () {
+      Blob.prototype.arrayBuffer = read;
+      await new Promise((done) => (window.releaseHash = done));
+      return read.call(this);
+    };
+  });
+  const upload = p.getByRole("button", { name: "上传", exact: true });
+  const cancel = p.getByRole("button", { name: "取消上传" });
+  await upload.click();
+  await p.waitForFunction(() => !!window.releaseHash);
+  await cancel.click();
+  await p.evaluate(() => window.releaseHash());
+  await p.getByText("上传已取消", { exact: true }).waitFor();
+  assert.equal(created, 0);
+  console.log("PASS cancel during checksum creates zero transfers");
+  const made = p.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/transfers"),
+  );
+  await upload.click();
+  const { transfer } = await (await made).json();
   await p.getByRole("button", { name: "关闭", exact: true }).click();
   assert.deepEqual(readFileSync(files + "/demo.bin"), buffer);
+  const hash = createHash("sha256").update(buffer).digest("hex");
+  const memo =
+    "upload:" + JSON.stringify([host, "web", "demo.bin", hash, hash]);
+  await p.evaluate(([k, v]) => sessionStorage.setItem(k, v), [memo, transfer]);
+  let release, arrived;
+  const hold = new Promise((resolve) => (release = resolve)),
+    ready = new Promise((resolve) => (arrived = resolve));
+  await p.route(
+    "**/transfers/" + transfer,
+    async (route) => {
+      const response = await route.fetch();
+      arrived();
+      await hold;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await upload.click();
+  await ready;
+  await cancel.click();
+  release();
+  await p.getByText("上传已取消", { exact: true }).waitFor();
+  assert.equal(created, 1);
+  console.log("PASS cancelled completed resume does not report success");
   const received = p.waitForEvent("download");
   await p.getByRole("button", { name: "下载", exact: true }).click();
   const file = await received;
@@ -103,13 +183,11 @@ try {
     cancelPath = new URL(route.request().url()).pathname;
     await route.abort("failed");
   });
-  await p
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "retry.bin",
-      mimeType: "application/octet-stream",
-      buffer: randomBytes(3 * 1024 * 1024),
-    });
+  await p.locator("input[type=file]").setInputFiles({
+    name: "retry.bin",
+    mimeType: "application/octet-stream",
+    buffer: randomBytes(3 * 1024 * 1024),
+  });
   const retry = p.waitForRequest(
     (r) => r.method() === "PUT" && r.url().includes("/parts/"),
   );

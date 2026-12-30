@@ -102,6 +102,10 @@ jobs:
           start_api RELEASE_SECONDS=3 TASK_SECONDS=3 MAX_FILE_BYTES=262144 SYNC_SECONDS=1
           for scenario in changed invalid unknown stale transfers timeout denied_back late;do python3 tests/recovery_edges.py "$scenario";done
           python3 tests/file_recovery.py
+          python3 tests/transfer_locks.py
+          stop_api
+          start_api TRANSFER_SECONDS=5 TASK_SECONDS=5 SYNC_SECONDS=1
+          python3 tests/late_receipt.py
           stop_api
           sh tests/restore.sh
           cargo build --locked -p hub-api --features lab
@@ -120,10 +124,17 @@ jobs:
           export LAB_WRANGLER="$(command -v wrangler)" LAB_EDGE_DIR=.local/ci-worker LAB_D1="$PWD/.local/ci-worker/store"
           export SMTP_TEST_PORT=19830 MAIL_SECONDS=1 SMTP_FROM=from@lab.invalid SMTP_TO=to@lab.invalid
           export SMTP_ROUTES='{"oncall":"ops@lab.invalid"}'
+          ready=no
           for i in $(seq 1 45); do
-            curl -fsS "$TEST_CONSOLES" >/dev/null && curl -sS "$MONITOR_URL" >/dev/null && break
+            if curl --max-time 2 -fsS "$TEST_CONSOLES" >/dev/null &&
+               curl --max-time 2 -sS "$MONITOR_URL" >/dev/null &&
+               test "$(curl --max-time 2 -sS -o /dev/null -w '%{http_code}' "$TEST_EDGE_ERROR/hosts")" = 503; then
+              ready=yes
+              break
+            fi
             sleep 1
           done
+          test "$ready" = yes
           node tests/worker_retention.mjs
           start_api
           python3 tests/paths.py
@@ -135,6 +146,7 @@ jobs:
           python3 tests/recovery.py
           python3 tests/trial.py
           python3 tests/monitor_transport.py
+          python3 tests/archive_epochs.py
           python3 tests/archive_batch.py
           python3 tests/archive_volume.py
           stop_api
@@ -144,7 +156,7 @@ jobs:
           faults_pid=$!
           for i in $(seq 1 45); do curl -sS "$MONITOR_URL" >/dev/null && break || sleep 1; done
           node tests/worker_upgrade.mjs
-          for scenario in alerts rotate disk;do node tests/worker_resilience.mjs "$scenario";done
+          for scenario in alerts rotate disk peers storm;do node tests/worker_resilience.mjs "$scenario";done
           kill "$faults_pid"
           export LAB_WORKER_PORT=18795 LAB_INSPECTOR=19838 MONITOR_URL=http://127.0.0.1:18795
           sh tests/worker-lab.sh .local/ci-budget &

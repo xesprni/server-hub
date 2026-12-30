@@ -36,6 +36,11 @@ const checks = [
   ["/api/v1/client/subscribe", 404, "text/plain"],
   ["/hosts", 405, "text/plain", "POST"],
 ];
+checks.push(
+  ...checks
+    .filter((entry) => entry.length === 3)
+    .map((entry) => [...entry, "HEAD"]),
+);
 let failures = [];
 for (const [path, status, mime, method = "GET"] of checks) {
   let r = await fetch(root + path, {
@@ -46,6 +51,7 @@ for (const [path, status, mime, method = "GET"] of checks) {
         : {},
     redirect: "manual",
   });
+  if (method === "HEAD") assert.equal((await r.arrayBuffer()).byteLength, 0);
   const fields = [
     "content-type",
     "content-security-policy",
@@ -97,17 +103,24 @@ assert.equal(
 const broken = process.env.TEST_EDGE_ERROR;
 if (broken) {
   assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(broken));
-  const response = await fetch(broken + "/hosts", { redirect: "manual" });
-  assert.equal(response.status, 503);
-  for (const [k, v] of Object.entries({
-    "content-security-policy": cspFor([]),
-    "referrer-policy": "no-referrer",
-    "x-frame-options": "DENY",
-    "x-content-type-options": "nosniff",
-    "cache-control": "no-store",
-  }))
-    assert.equal(response.headers.get(k), v);
-  assert.match(response.headers.get("content-type"), /^text\/plain/);
+  for (const method of ["GET", "HEAD"]) {
+    const response = await fetch(broken + "/hosts", {
+      redirect: "manual",
+      method,
+    });
+    if (method === "HEAD")
+      assert.equal((await response.arrayBuffer()).byteLength, 0);
+    assert.equal(response.status, 503);
+    for (const [k, v] of Object.entries({
+      "content-security-policy": cspFor([]),
+      "referrer-policy": "no-referrer",
+      "x-frame-options": "DENY",
+      "x-content-type-options": "nosniff",
+      "cache-control": "no-store",
+    }))
+      assert.equal(response.headers.get(k), v);
+    assert.match(response.headers.get("content-type"), /^text\/plain/);
+  }
   console.log(
     "PASS invalid origin real Wrangler 503 and exact security headers",
   );

@@ -36,11 +36,9 @@ export function Host({
     setPath,
     body,
     setBody,
-    setVersion,
     binary,
     setBinary,
     progress,
-    setProgress,
     file,
   } = useHost(h, ask);
   return (
@@ -178,13 +176,8 @@ export function Host({
           <div className="actions">
             <NativeSelect
               aria-label="服务"
-              onChange={(e) => {
-                setService(e.target.value);
-                setProgress("");
-                setBinary(undefined);
-                setVersion("");
-                setBody("");
-              }}
+              value={service}
+              onChange={(e) => setService(e.target.value)}
             >
               <option value="">选择已接管服务</option>
               {items
@@ -196,12 +189,7 @@ export function Host({
             <Input
               placeholder="文件名"
               value={path}
-              onChange={(e) => {
-                setPath(e.target.value);
-                setProgress("");
-                setVersion("");
-                setBody("");
-              }}
+              onChange={(e) => setPath(e.target.value)}
             />
             {can("read") && (
               <>
@@ -258,6 +246,7 @@ export function Host({
           {can("write") && (
             <div className="actions">
               <Input
+                key={JSON.stringify([service, path])}
                 type="file"
                 onChange={(e) => setBinary(e.target.files?.[0])}
               />

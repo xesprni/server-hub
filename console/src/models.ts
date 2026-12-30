@@ -25,7 +25,15 @@ export interface Host {
 }
 export interface Transfer {
   transfer: string;
-  meta: { state: string };
+  meta: {
+    state: string;
+    digest: string;
+    size: number;
+    host: string;
+    service: string;
+    path: string;
+    mode: string;
+  };
   steps: { part: number; state: string }[];
   parts: number;
 }
