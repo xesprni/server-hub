@@ -2,7 +2,7 @@
 
 ## 代码边界
 
-Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接池、连接选项与现有迁移账本。SeaORM 直接接入同一个异步池，支持本项目实际使用的复合主键、数组、JSONB、事务、行锁、冲突处理和批量插入。保留原 9 个 SQL 迁移，追加恢复、监控和身份计量三个迁移。通用实体不派生对外序列化。通过显式字段投影提供领域数据，不自动重建表。
+Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接池、连接选项与现有迁移账本。SeaORM 直接接入同一个异步池，支持本项目实际使用的复合主键、数组、JSONB、事务、行锁、冲突处理和批量插入。保留前 12 个 SQL 迁移，新增 0013 至 0015，记录监控游标、通道状态和核验约束。通用实体不派生对外序列化。通过显式字段投影提供领域数据，不自动重建表。
 
 | 层 | 位置与责任 |
 | --- | --- |
@@ -43,7 +43,7 @@ Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接�
 | --- | --- |
 | mod.rs 的 Tx::serialize | pg_advisory_xact_lock 对尚不存在的命令键、队列配额、策略或批次做事务级互斥，避免先查后写竞态 |
 | meter.rs 的 billing_time | 重置读取数据库实际时钟，避免长事务开始时间冒充锁定后时刻。配额列表的三列元组游标绑定三个参数，防止同秒漏项 |
-| sql/charge.sql | 同一节点已加锁，旧事件先取原摘要。按订阅编号有序锁定后才取时钟及报告序号，入账仍由 SeaORM 批量执行。拆分多次往返的实测代价见验收记录 |
+| sql/charge.sql | 节点身份用共享锁，应用内核回执才用排他锁。旧事件先取原摘要，订阅按序锁定后才取数据库时钟及报告序号。相同事件并发插入冲突后在下一语句用 ORM 复核内容。入账仍由 SeaORM 批量执行 |
 | sql/inventory.sql | jsonb_array_elements 将清单展开为一次 upsert。来源漂移或已就绪引擎确认实例消失时递增修订并撤销接管 |
 | sql/activate.sql | JSONB 快照、发布基线和目标节点成员关系共同判定就绪，和通信时间原子更新 |
 | sql/download.sql | 授权视图、有效期、余额和过滤后的节点聚合必须读取同一 MVCC 快照 |
@@ -56,10 +56,12 @@ Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接�
 
 权限列表使用 SeaORM 的关联子查询、数组和 JSON 运算符。普通角色、会话、主机、任务、发布、锁、审批、订阅、机器、节点、传输、批次及监控事件均走对应仓储与实体映射。按订阅创建、清单回执、发布锁冲突、混合越权上报和拒绝审计的真实数据库断言见 tests/persistence.py。
 
-D1 由 Drizzle 管理三张表。在 monitor-worker/repository/history.js 保留每主机取最近 200 条的窗口查询、按 rowid 或事件编号每次最多 500 条的过期删除、复合键分页、最低投递次数优先与死信判定。其余投递租约、批量写入和冲突处理使用构造器。未把地址或本地通知凭据存进事件。Durable Object 的状态、统计、失败计数和待归档事件在同一次写入中保存，外部请求在状态临界区之外执行。D1 以事件 ID 去重，回执丢失仍能重放。
+D1 由 Drizzle 管理五张表。monitor-worker/repository/history.js 保留按主机时间窗、身份代次及键集展开的 JSON 查询，增量事件序号连接、有限批次升级与清理，以及旧版投递队列的重试和死信表达式。新告警在 DO 保存渠道租约和确认结果，在 D1 恢复后按事件 ID 补录。未把接收地址、令牌或凭据存进投递事件。关键外部入口、采样预算、地区和离线判断、告警阈值、恢复和投递结果判定在 src/ingress.rs、alerts.rs、budget.rs 和 lib.rs。JS 保留 DO 生命周期、WebSocket、D1、通知传输和编排，不能称为纯 Rust 实现。
+
+显式占位参数还用于 repository/monitor.rs 中按当前主机代次筛选事件和归档。关联 EXISTS 的列名固定，没有用户输入插值。业务层 inspection.rs 只接受当前权限与绑定下的新鲜只读核验，repository/jobs.rs 保存必要版本摘要和关联任务，未持久化第二份文件内容。service/agent.rs 对过时发现和错误文件元数据给出终态确认。
 
 ## 复核与计量
 
 运行 `python3 tests/layers.py` 检查导入边界、数据库语句、实体序列化与前端职责。它是静态检查，不能证明运行时行为，需配合 `python3 tests/persistence.py` 和 `python3 tests/permissions.py`。另见[测试前提与数字](verification.md)。
 
-使用已开启 pg_stat_statements 的专用本地 PostgreSQL 18，确保只有被测服务连接且使用 hub_app。关闭监控配置，设置 SYNC_SECONDS=1800，依次执行 `python3 tests/query_count.py`、`node tests/node_queries.mjs`。计数限定当前数据库与应用角色的顶层语句，排除事务控制、观测查询和每秒一次的过期发布扫描。1 与 30 个目标对照测得清单回执 6/6、策略 6/6、预览 7/7、机器 WS 6/6、无配额计量 4/4。多两次机器身份读取用于正确区分无成员与无效凭据。归档和分片按分页或批次增加调用量。
+使用已开启 pg_stat_statements 的专用本地 PostgreSQL 18，确保只有被测服务连接且使用 hub_app。关闭监控配置，设置 SYNC_SECONDS=1800，依次执行 `python3 tests/query_count.py`、`node tests/node_queries.mjs`。计数限定当前数据库与应用角色的顶层语句，排除事务控制、观测查询和每秒一次的过期发布扫描。1 与 30 个目标对照测得清单回执 8/8、策略 6/6、预览 7/7、机器 WS 6/6、无配额计量 3/3。清单回执多一轮授权复核及集合式失效传输确认，与目标数量无关。多两次机器身份读取用于正确区分无成员与无效凭据。归档和分片按分页或批次增加调用量。

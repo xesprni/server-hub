@@ -79,7 +79,7 @@ try:
     from lab import agent, prefix, req
 
     h = prefix + "slow"
-    agent(h, prefix, ["monitor"])
+    agent_key = agent(h, prefix, ["monitor"])
     with concurrent.futures.ThreadPoolExecutor(16) as pool:
         tasks = [pool.submit(req, "/usage?host=" + h) for _ in range(16)]
         for _ in range(30):
@@ -129,7 +129,7 @@ try:
             os.environ["TEST_HUB"] + "/me",
             headers={
                 "X-Forwarded-For": "192.0.2." + str(i),
-                "Authorization": "Bearer " + "b" * 48,
+                "Authorization": "Bearer " + "lab-invalid-" + str(i).zfill(40),
             },
         )
         try:
@@ -144,6 +144,24 @@ try:
         "limited",
         status.count(429),
         "anonymous writes 0",
+    )
+    import lab
+
+    lab.hub = os.environ["TEST_HUB"]
+    time.sleep(2.1)
+    assert req("/me")["name"] == "admin"
+    limited = False
+    for _ in range(10):
+        try:
+            req("/me")
+        except AssertionError as exc:
+            assert exc.args[0][1] == 429
+            limited = True
+            break
+    assert limited
+    assert "policy" in req("/agent/poll", {"protocol": 1}, key=agent_key)
+    print(
+        "PASS valid admin after anonymous pressure, independent Agent 200 while admin credential is throttled"
     )
 finally:
     app.terminate()

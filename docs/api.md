@@ -22,6 +22,8 @@
 | GET /hosts、GET /hosts/{host} | hosts 与主机组。含本地 caps、控制台 policy、运行时、最近心跳和注册状态。只有 monitor 时仅返回获准主机编号、组和详情中的探测别名 |
 | PUT /hosts/{host}/policy、POST /hosts/{host}/revoke | admin。policy 为本地能力子集，撤销凭据后控制连接立即失效，独立监控撤销在同步生效后完成 |
 | POST /hosts/{host}/tasks、POST /hosts/{host}/files | 目标组和下表能力。提交 op、可选 service、args，返回 id 和 url |
+| POST /tasks/{task_id}/inspect | 原操作者或管理员，当前服务、主机组与能力均需满足。写入核验另需读权限。只读任务返回 id、url 和状态。不接受自选路径或结论 |
+| POST /tasks/{task_id}/fence | 限已物理隔离、撤销且过期的非发布 unknown 任务。两名不同在职管理员分别提交同一 host、service、isolated=true、evidence_sha256，复核后标为 resolved |
 | GET /tasks/{task_id} | 原操作者或管理员，重新检查主机和操作权限。查询结果与截止状态 |
 | GET /hosts/{host}/instances | hosts。显示发现结果和接管修订版 |
 | POST /instances/{service}/adoption-preview | adopt。提交 host 获取实例、关联节点和 fingerprint |
@@ -104,14 +106,21 @@ GET /notifications 仅返回获授权组的站内事件与邮件尝试和送达�
 
 ## 状态、重试与权限
 
-- 文件步骤与普通任务共享主机在途上限，超额返回 429。所有读取片完成或空文件元数据确认后自动结束。原创建人可在授权修订变化后取消尚未进入提交的操作，待执行任务会转 cancelled 并清空正文。Agent 下一次有效轮询按活动传输集合回收暂存文件。上传提交时不可取消，重放先查原任务。
+- 文件步骤与普通任务共享主机在途上限，超额返回 429。所有读取片完成或空文件元数据确认后自动结束。原创建人可在授权修订变化后取消尚未进入提交的操作，管理员可回收他人未提交的失效传输，待执行任务会转 cancelled 并清空正文。Agent 下一次有效轮询按活动传输集合回收暂存文件。上传提交时不可取消，重放先查原任务。
 - 仅登记的流水线在 approval 模式可生成 pending。审批后由另一个有 deploy 权限的用户提交 action=start。已获执行权限的发起人仍可沿用原自动推进流程。策略、制品、实例或目标修订变化使旧快照失效，执行前复核审批人。审批人不可自批，例外审批人可拒绝相应申请。
 - 已发送的发布失联后进入 unknown 并保留互斥。普通 abort、skip 和 retry 不可跳过核验。向原决策路径提交 `{"action":"inspect","task":123}`，以事件中的最近任务号为准。只读核验确认版本、绑定和健康后进入 paused，按情况 rollback、skip 或 abort。blocked 的 retry 只重试回滚。机器永久隔离时见运维手册的双人确认要求。
 - 节点停用、撤销或密钥轮换后旧身份无法调用受保护接口。WS 下一同步周期重查，机器无成员时返回合法空集合。受管节点只有后续成功发布、启用状态和内核运行确认同时满足才变为 ready。未就绪节点可报告启动状态，不得提交非空计量。
-- 以数据库时钟为准。上报相差 30 秒以内按接收时刻计费，早于 30 秒的迟到数据按原始时间归集，超前超过 30 秒拒绝。配额按左闭右开窗口计算。重置只读取锁定订阅的已提交水位。旧报告保留原时间，未提供 event 的增量保留每一笔并单列。
+- 采用数据库时钟划分活跃配额。新报告的首次实际接收时刻决定入账周期，源 at 保留在历史查询，早于接收 30 秒以上标记 clock_skew，超前超过 30 秒拒绝。重复的同事件、同摘要仍按首次入账返回，延迟重放不会跨期扣两次。配额按左闭右开窗口计算。重置只读取锁定订阅的已提交水位。旧报告保留原时间，未提供 event 的增量保留每一笔并单列。
 - Quantumult X 默认下发纯文本。需要兼容已固定的 Xboard Base64 输出时使用 `?format=quantumultx&encoding=base64`。Clash 家族提供可选组。GET 下载允许第三方 Origin，但没有授予其它来源读取后台响应的权限。先核对订阅与节点状态，再比较包含流量元数据的 ETag。有效命中返回 304，私有缓存每次须重新验证。
 - 可在规则的 resources 数组选择 memory、gpu、load、disk、rx、tx、connections、processes。相应来源用 resource- 前缀，例为 resource-memory。CPU 默认主机序列为 host，服务为 svc- 开头，可用值为 0 或 1。可在 targets 为不同序列设置 max、failures、priority、channels、recipient、muteUntil、recovery。探测别名最多 27 个，不能占用系统来源。没有成功观测时延迟为 null。
 
 ## 游标
 
 列表保持原有数组结构。下一页使用本页最后一条记录的实际值，空数组表示结束。主机、实例、节点、机器用 after=id，主机组与节点组用组名，角色及账号用 name，策略用 scope。发布、制品、升级、订阅、审计和报告用 before=id。事件和通知按 before=at 与 after=id 组合倒序，配额事件用 before=at、after=subscription、reset=reset_report，流量用 after=subscription 与 after_node=node。时间序列按 from 和 until 分段。监控内部历史使用 cursor 对象，内容为 at、host、source 三个排序字段，每页最多 1000 行。组权限先于分页检查。
+
+### 并发和断线恢复
+
+- 普通 write、file_finish、start、stop、restart 超时且不能判断现场结果时不再自动执行。查看原任务后请求 inspect。只有当前 Agent 确认服务绑定、核验挑战、原任务编号和文件原版或目标版本，或明确运行状态，才会标记 resolved。它表示现场已核实，不能证明原操作成功。查不到可靠证据时继续阻断相同主机服务上的变更。管理员不得用未核实的证据放行。
+- 已切换的失败目标必须先回滚。后来的 unchanged 只说明该次尝试未改变状态。排队回滚超期或鉴权失败为 blocked，retry 只能重发回滚。已发回滚失联仍为 unknown。
+- 规则表单先读取 GET /alert-rules?host=主机名，使用返回的 revision 随同 host、rules 提交。过期编辑返回 409。仅监控角色获得的简版主机信息不能用来替代规则快照。
+- 主控内部 /incidents 请求带 after 序号，按入库顺序续传。响应包含 events、cursor、more。主控与 PG 事件同事务推进逐主机水位，非增量的旧请求保留查询最近事件的能力。监控接入和降级详见[监控预算与恢复](monitoring-budget.md)。
