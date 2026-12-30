@@ -3,6 +3,9 @@
 import concurrent.futures, os, time, subprocess, json
 from e2e import req, hub, prefix, work, urlopen, Request, HTTPError
 
+from isolated import local_pg
+
+local_pg()
 db = os.environ["LAB_DB"]
 assert db.startswith("hub-lab-layer-")
 
@@ -124,3 +127,12 @@ conditional(404)
 print(
     "PASS authorization before conditional 304, 200 on change, 404 on disable, third party origin, raw QuantumultX, IPv6, mihomo x3 and sing-box check"
 )
+
+scalar(
+    f"INSERT INTO quota_events(subscription,period_start,reset_report,at,used) VALUES({s['id']},0,0,{int(time.time())},99999999999999999999)"
+)
+assert (
+    next(e for e in req("/quota-events") if e["subscription"] == s["id"])["used"]
+    == 2**63 - 1
+)
+print("PASS quota used over i64 projected as maximum, not null")

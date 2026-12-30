@@ -23,7 +23,18 @@ shim(
     "docker",
     'echo scan >> runs; if test -f bad; then echo broken;else echo \'[{"Name":"legacy","Status":"running"}]\';fi\n',
 )
-shim("systemctl", 'echo "● example.service loaded failed failed"\n')
+shim(
+    "systemctl",
+    """case "$1" in
+  --user) case "$*" in
+  *MemoryCurrent*) echo 'ActiveState=active'; echo metric >> rootless;;
+  *LoadState*) echo loaded;echo loaded >> rootless;;
+  *) exit 2;; esac ;;
+  list-units) echo '● example.service loaded failed failed';;
+  *) exit 2;;
+esac
+""",
+)
 shim("podman", 'echo "systemd-example|||example.service|Exited|local"\n')
 shim(
     "ss",
@@ -62,6 +73,7 @@ conf.write_text(
                 "quad": {
                     "name": "example.service",
                     "runtime": "quadlet",
+                    "domain": "user",
                     "quadletFile": str(quad),
                     "kind": "podman",
                     "driver": str(tools / "driver"),
@@ -70,6 +82,48 @@ conf.write_text(
         }
     )
 )
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
+
+values = []
+
+
+class Receiver(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        points = json.loads(self.rfile.read(int(self.headers["Content-Length"])))[
+            "samples"
+        ]
+        values.extend(v["ok"] for v in points if v["source"] == "svc-quad")
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"interval":2}')
+
+
+receiver = ThreadingHTTPServer(("127.0.0.1", 0), Receiver)
+threading.Thread(target=receiver.serve_forever, daemon=True).start()
+cfg = json.loads(conf.read_text())
+for field in ("artifact", "upgrade"):
+    tmp = json.loads(conf.read_text())
+    if field == "artifact":
+        tmp["services"]["source"]["artifacts"] = {
+            "a" * 64: {"file": str(tree / "future")}
+        }
+    else:
+        tmp["upgrades"] = {"a" * 64: str(tree / "future")}
+    blocked = work / (field + ".json")
+    blocked.write_text(json.dumps(tmp))
+    probe = subprocess.run(
+        [root / "target/debug/agent", blocked],
+        env={"PATH": os.environ["PATH"]},
+        capture_output=True,
+        timeout=3,
+    )
+    assert probe.returncode and b"unsafe artifact mapping" in probe.stderr
+cfg.update(serviceMetrics=True, monitor="http://127.0.0.1:" + str(receiver.server_port))
+conf.write_text(json.dumps(cfg))
 e = req("/enrollments", {"host": prefix, "group": prefix})["enrollment"]
 p = subprocess.Popen(
     [root / "target/debug/agent", conf],
@@ -88,6 +142,10 @@ try:
         records["quad"]["definition"]["unit"] == "example.service"
         and "example.service" not in records
     )
+    assert "loaded" in (tools / "rootless").read_text() and values and all(values)
+    print(
+        "PASS user Quadlet LoadState and live metrics --user, overlapping artifact and upgrade blocked"
+    )
     assert len(task(prefix, "network")["result"]["data"]["listening"]) == 512
     adopt(prefix, "web")
 
@@ -102,6 +160,8 @@ try:
     (tree / "child" / "b.txt").write_text("one")
     (tree / "link.txt").symlink_to(outside)
     os.link(outside, tree / "hard.txt")
+    for n in range(4100):
+        (tree / f"hidden{n}.tmp").touch()
     assert op("list", "reports")["data"] == ["reports/a.txt", "reports/child/"]
     assert op("list", "reports/child")["data"] == ["reports/child/b.txt"]
     assert op("write", "reports/live.txt", version="", body="b2s=")["ok"]
@@ -127,5 +187,6 @@ try:
         "PASS dynamic tree + suffix and hardlink/symlink restrictions, deduped engine, Compose parse failure preserves inventory, source-build blocked, Quadlet linked, >64 KiB ss"
     )
 finally:
+    receiver.shutdown()
     p.terminate()
     p.wait(timeout=7)

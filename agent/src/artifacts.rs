@@ -29,7 +29,7 @@ pub async fn prepare(agent: &Agent, artifact: &V, digest: &str) -> Result<()> {
     };
     let path = Path::new(file);
     ensure!(path.is_absolute(), "invalid local file");
-    if !path.exists()
+    if !tokio::fs::try_exists(path).await?
         && let Some(url) = artifact["url"].as_str()
     {
         endpoint(url)?;
@@ -71,7 +71,11 @@ pub async fn prepare(agent: &Agent, artifact: &V, digest: &str) -> Result<()> {
     }
     verified(path, digest).await
 }
-pub fn binding(s: &V) -> Result<String> {
+pub async fn binding(s: &V) -> Result<String> {
+    let service = s.clone();
+    tokio::task::spawn_blocking(move || local_binding(&service)).await?
+}
+fn local_binding(s: &V) -> Result<String> {
     let mut inputs = vec![shared::hash(s.to_string())];
     if let Some(driver) = s["driver"].as_str() {
         let path = Path::new(driver);
@@ -84,7 +88,7 @@ pub fn binding(s: &V) -> Result<String> {
         ] {
             if file.exists() {
                 ensure!(
-                    file.metadata()?.len() < 1024 * 1024,
+                    file.is_file() && file.metadata()?.len() < 1024 * 1024,
                     "binding file too large"
                 );
                 inputs.push(shared::hash(fs::read(file)?));
@@ -108,7 +112,7 @@ pub fn binding(s: &V) -> Result<String> {
         for file in files {
             let p = Path::new(file.as_str().context("bad binding path")?);
             ensure!(
-                p.is_absolute() && p.metadata()?.len() < 1024 * 1024,
+                p.is_absolute() && p.is_file() && p.metadata()?.len() < 1024 * 1024,
                 "invalid binding file"
             );
             inputs.push(shared::hash(fs::read(p)?));

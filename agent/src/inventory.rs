@@ -66,18 +66,16 @@ pub async fn metrics(name: &str, s: &V) -> Option<V> {
             )
         }
         "systemd" | "quadlet" => {
-            let detail = run(
-                "systemctl",
-                &[
-                    "show",
-                    "-p",
-                    "ActiveState,MemoryCurrent,CPUUsageNSec,Result,NRestarts",
-                    target,
-                ],
-                3,
-            )
-            .await
-            .ok()?;
+            let mut args = vec![
+                "show",
+                "-p",
+                "ActiveState,MemoryCurrent,CPUUsageNSec,Result,NRestarts",
+                target,
+            ];
+            if s["domain"] == "user" {
+                args.insert(0, "--user");
+            }
+            let detail = run("systemctl", &args, 3).await.ok()?;
             (
                 detail.lines().any(|s| s == "ActiveState=active"),
                 json!({"state":detail}),
@@ -115,7 +113,9 @@ pub async fn metrics(name: &str, s: &V) -> Option<V> {
         _ => {
             let version = run(s["driver"].as_str()?, &["status"], 3).await.ok();
             (
-                version.as_deref().is_some_and(|v| v != "absent"),
+                version
+                    .as_deref()
+                    .is_some_and(|v| !matches!(v, "" | "absent" | "stopped" | "unknown")),
                 json!({"version":version}),
             )
         }

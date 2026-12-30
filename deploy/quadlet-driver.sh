@@ -5,7 +5,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 . ./service.conf
-[[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*\.service$ ]] || exit 2
+[[ "$NAME" =~ ^[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*\.service$ ]] || exit 2
 [[ "$CONTAINER" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || exit 2
 [[ "$BASE" = /* && -d "$BASE" && ! -L "$BASE" && "$RUNTIME" = quadlet ]] || exit 2
 [[ "$QUADLET_FILE" = /* && -f "$QUADLET_FILE" && ! -L "$QUADLET_FILE" ]] || exit 2
@@ -16,8 +16,8 @@ test "$(grep -E '^[[:space:]]*ContainerName[[:space:]]*=' "$QUADLET_FILE")" = "C
 test "$(grep -E '^[[:space:]]*Pull[[:space:]]*=' "$QUADLET_FILE")" = "Pull=never"
 unit() {
   case "${DOMAIN:-system}" in
-    system) systemctl "$1" "$NAME" ;;
-    user) systemctl --user "$1" "$NAME" ;;
+    system) systemctl "$@" "$NAME" ;;
+    user) systemctl --user "$@" "$NAME" ;;
     *) exit 2 ;;
   esac
 }
@@ -29,7 +29,21 @@ image_id(){
 }
 status(){
   local current actual
-  unit is-active >/dev/null || return 1
+  if ! unit is-active >/dev/null; then
+    local details rc
+    details=$(unit show -p LoadState,ActiveState,Job) || return 1
+    grep -qx 'LoadState=loaded' <<<"$details" || return 1
+    grep -qx 'ActiveState=inactive' <<<"$details" || return 1
+    if grep -E '^Job=.' <<<"$details" | grep -qv '^Job=0$'; then return 1; fi
+    if podman container exists "$CONTAINER"; then
+      test "$(podman inspect -f '{{.State.Status}}' "$CONTAINER")" = exited || return 1
+    else
+      rc=$?
+      test "$rc" = 1 || return 1
+    fi
+    echo stopped
+    return
+  fi
   current=$(image_id "$alias_ref") || return 1
   actual=$(podman inspect -f '{{.Image}}' "$CONTAINER") || return 1
   test "$current" = "${actual#sha256:}" || return 1
@@ -62,6 +76,10 @@ case "$1" in
    current=$(image_id "$alias_ref")
    [[ "$current" = "$2" || "$current" = "$3" ]] || exit 2
    switch_image "$3"
+   for wait in 1 2 3 4 5; do
+     if [[ "$(status)" = "$3" ]]; then break; fi
+     sleep 1
+   done
    test "$(status)" = "$3"
    mv "$BASE/switch" "$BASE/last-rollback" ;;
  start|stop|restart) unit "$1" ;;

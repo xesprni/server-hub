@@ -85,6 +85,11 @@ for runtime in ["docker", "compose"]:
     driver("apply", a, "absent", "first")
     assert driver("status") == a
     prior = (base / "active-id").read_text().strip()
+    driver("stop")
+    assert driver("status") == "stopped"
+    driver("start")
+    assert driver("status") == a
+    print("PASS", runtime, "verified stopped and running states")
     if runtime == "docker":
         (base / "runtime.conf").write_text("original")
         (base / "configs").mkdir()

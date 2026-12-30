@@ -29,7 +29,7 @@ async fn secret(state: &Path) -> Result<String> {
         meta.is_file()
             && meta.mode() & 0o077 == 0
             && meta.nlink() == 1
-            && meta.uid() == state.metadata()?.uid(),
+            && meta.uid() == tokio::fs::metadata(state).await?.uid(),
         "unsafe asset identity"
     );
     let mut value = String::new();
@@ -48,10 +48,22 @@ pub async fn download(
     mapping: &V,
     url: &str,
 ) -> Result<reqwest::Response> {
+    fetch(client, state, mapping, url, |u| u).await
+}
+async fn fetch(
+    client: &Client,
+    state: &Path,
+    mapping: &V,
+    url: &str,
+    transport: impl Fn(Url) -> Url,
+) -> Result<reqwest::Response> {
     let github = mapping["githubAsset"] == true;
-    let mut builder = client.get(url);
+    let url = Url::parse(url)?;
     if github {
-        ensure!(asset(&Url::parse(url)?), "invalid GitHub asset URL");
+        ensure!(asset(&url), "invalid GitHub asset URL");
+    }
+    let mut builder = client.get(transport(url));
+    if github {
         builder = builder
             .header(header::ACCEPT, "application/octet-stream")
             .header(header::USER_AGENT, "server-hub-agent");
@@ -75,17 +87,96 @@ pub async fn download(
             "untrusted asset redirect"
         );
         // Rebuild the request. No credentials, cookies or API headers cross origins.
-        return client
-            .get(target)
+        let response = client
+            .get(transport(target))
             .send()
             .await
-            .map_err(|_| anyhow::anyhow!("asset unavailable"));
+            .map_err(|_| anyhow::anyhow!("asset unavailable"))?;
+        ensure!(!response.status().is_redirection(), "too many redirects");
+        return Ok(response);
     }
+    ensure!(
+        !response.status().is_redirection(),
+        "redirect not permitted"
+    );
     Ok(response)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn redirect_is_one_hop_and_credentials_stay_at_origin() {
+        use std::os::unix::fs::PermissionsExt;
+        use tokio::{
+            io::{AsyncReadExt, AsyncWriteExt},
+            net::TcpListener,
+        };
+        let state = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::create_dir(&state).unwrap();
+        let path = state.join("github.token");
+        fs::write(&path, uuid::Uuid::new_v4().to_string()).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(secret(&state).await.is_err());
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        let mapping = json!({"private":true,"githubAsset":true});
+        let api = "https://api.github.com/repos/lab/test/releases/assets/1";
+        let client = Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(3))
+            .build()
+            .unwrap();
+        for (location, second) in [
+            ("https://release-assets.githubusercontent.com/object", 200),
+            ("https://release-assets.githubusercontent.com/object", 302),
+            ("https://objects.githubusercontent.com/other", 0),
+            (
+                "https://release-assets.githubusercontent.com.evil.invalid/item",
+                0,
+            ),
+            ("http://127.0.0.1/other", 0),
+        ] {
+            let a = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let b = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let first = a.local_addr().unwrap();
+            let next = b.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                for (n, bind) in [a, b].into_iter().enumerate() {
+                    if n == 1 && second == 0 {
+                        break;
+                    }
+                    let (mut stream, _) = bind.accept().await.unwrap();
+                    let mut bytes = Vec::new();
+                    while !bytes.ends_with(b"\r\n\r\n") {
+                        bytes.push(stream.read_u8().await.unwrap());
+                        assert!(bytes.len() < 8192)
+                    }
+                    let fields = String::from_utf8(bytes).unwrap().to_ascii_lowercase();
+                    assert_eq!(fields.contains("authorization: bearer "), n == 0);
+                    assert_eq!(fields.contains("application/octet-stream"), n == 0);
+                    assert!(!fields.contains("cookie:"));
+                    let code = if n == 0 { 302 } else { second };
+                    stream.write_all(format!("HTTP/1.1 {code} OK\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+                }
+            });
+            let reply = fetch(&client, &state, &mapping, api, |url| {
+                let addr = if url.host_str() == Some("api.github.com") {
+                    first
+                } else {
+                    next
+                };
+                Url::parse(&format!("http://{addr}/test")).unwrap()
+            })
+            .await;
+            assert_eq!(reply.is_ok(), second == 200);
+            tokio::time::timeout(Duration::from_secs(4), server)
+                .await
+                .unwrap()
+                .unwrap();
+        }
+        fs::hard_link(&path, state.join("alias")).unwrap();
+        assert!(secret(&state).await.is_err());
+    }
     #[test]
     fn api_scope() {
         assert!(asset(

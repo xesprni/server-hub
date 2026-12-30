@@ -1,7 +1,7 @@
 """Black-box Agent regression. Run with TRANSFER_SECONDS=5."""
 
 import json, os, subprocess, time
-from lab import agent, req, prefix, work, hub, root, adopt, task
+from lab import role, agent, req, prefix, work, hub, root, adopt, task
 
 name = prefix + "large"
 files = work / "files"
@@ -11,7 +11,11 @@ files.mkdir()
 state = work / "state"
 policy = work / "file-policy.json"
 driver = work / "driver"
-driver.write_text('#!/bin/sh\n[ "$1" = status ] && echo running || exit 1\n')
+marker = work / "observed"
+marker.write_text("running")
+driver.write_text(
+    '#!/bin/sh\n[ "$1" = status ] && cat "$(dirname "$0")/observed" || exit 1\n'
+)
 driver.chmod(0o700)
 policy.write_text(
     json.dumps(
@@ -119,6 +123,49 @@ try:
             before["state"],
             "chunk ACK, duplicate ignored, foreign host 404, real Agent summary after restart",
         )
+    viewer = role("viewer", ["read"])
+    for op, observed, applied in [
+        ("start", "stopped", False),
+        ("stop", "running", False),
+        ("start", "running", True),
+        ("stop", "stopped", True),
+        ("restart", "stopped", None),
+    ]:
+        job = req(f"/hosts/{name}/tasks", {"service": "web", "op": op})
+        inspect = job["url"] + "/inspect"
+        req(inspect, {}, viewer, status=403)
+        live = req("/agent/poll", {"protocol": 1}, secret)["task"]
+        unknown = {
+            "protocol": 1,
+            "id": live["id"],
+            "result": {"ok": False, "unknown": True},
+        }
+        req("/agent/result", unknown, secret)
+        req(inspect, {}, viewer, status=403)
+        if op == "start" and not applied:
+            marker.write_text("activating")
+            check = req(inspect, {})
+            p = start()
+            assert wait(check["url"])["state"] == "failed"
+            stop()
+            assert req(job["url"])["state"] == "unknown"
+            req(f"/hosts/{name}/tasks", {"service": "web", "op": "start"}, status=409)
+        marker.write_text(observed)
+        check = req(inspect, {})
+        p = start()
+        assert wait(check["url"])["state"] == "success"
+        stop()
+        done = req(job["url"])
+        assert (
+            done["state"] == "resolved"
+            and done["result"]["observed"] == observed
+            and done["result"]["applied"] == applied
+        )
+        req("/agent/result", {**unknown, "result": {"ok": True}}, secret)
+        assert req(job["url"])["result"] == done["result"]
+    print(
+        "PASS real Agent observed applied and ineffective start/stop, ambiguous status retained lock, restart effect unproven, stale ACK fenced, reader consistently denied"
+    )
 finally:
     if p.poll() is None:
         stop()

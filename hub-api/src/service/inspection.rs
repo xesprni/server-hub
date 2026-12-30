@@ -54,7 +54,21 @@ async fn validate(tx: &Tx, h: &Host, t: &Task, a: &Actor) -> Result<()> {
 }
 pub(super) async fn request(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     let id = num(v, "task_id")?;
-    let h = tx.host(&tx.task(id).await?.host).await?;
+    if op == "fenceTask" {
+        a.require("admin")?;
+    } else {
+        ensure(
+            a.scope.is_empty() && (a.can("control") || a.can("write")),
+            DENY,
+        )?;
+    }
+    let snapshot = tx.task(id).await?;
+    ensure(a.unrestricted() || snapshot.actor == a.name, DENY)?;
+    let h = tx.host(&snapshot.host).await?;
+    if op != "fenceTask" {
+        a.group(&h.grp)?;
+        a.authorize_host(&h, shared::capability(&snapshot.op).ok_or(DENY)?)?;
+    }
     let t = tx.lock_task(&h.id, id).await?;
     ensure(
         mutation(&t.op) && t.release.is_none() && t.state == "unknown",
@@ -106,8 +120,9 @@ pub(super) async fn finish(tx: &Tx, h: &Host, check: &Task, result: &V) -> Resul
     let data = &result["data"];
     let op = match t.op.as_str() {
         "write" | "file_finish" => matches!(data["observed"].as_str(), Some("before" | "after")),
-        "start" | "restart" => data["observed"] == "running",
-        "stop" => data["observed"] == "stopped",
+        "start" | "restart" | "stop" => {
+            data["samples"] == 2 && matches!(data["observed"].as_str(), Some("running" | "stopped"))
+        }
         _ => false,
     };
     let ok = check.state == "sent"
@@ -138,10 +153,17 @@ pub(super) async fn finish(tx: &Tx, h: &Host, check: &Task, result: &V) -> Resul
     )
     .await?;
     if verified {
+        // A stable observation resolves uncertainty, not the historical cause of a restart.
+        let applied = match t.op.as_str() {
+            "start" => json!(data["observed"] == "running"),
+            "stop" => json!(data["observed"] == "stopped"),
+            "write" | "file_finish" => json!(data["observed"] == "after"),
+            _ => V::Null,
+        };
         tx.task_state(
             prior,
             "resolved",
-            Some(json!({"inspection":check.id,"observed":data["observed"],"at":now()})),
+            Some(json!({"inspection":check.id,"observed":data["observed"],"applied":applied,"at":now()})),
         )
         .await?;
         if t.op == "file_finish" {

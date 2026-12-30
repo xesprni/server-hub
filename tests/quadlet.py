@@ -53,6 +53,33 @@ run("apply", b, a, "approved")
 assert run("status") == b
 run("restore", b, a)
 assert run("status") == a
+config = work / "service.conf"
+original = config.read_text()
+config.write_text(original.replace("lab.service", "LAB.service"))
+run("status", fail=True)
+config.write_text(original + "DOMAIN=user\n")
+(work / "systemctl").write_text("""#!/bin/sh
+test "$1" = --user || exit 2
+shift
+case "$1" in
+  is-active) test ! -e stopped && test ! -e warming ;;
+  show) test ! -e warming && printf 'LoadState=loaded\\nActiveState=inactive\\nJob=\\n' ;;
+  restart) cp alias running; touch warming; (sleep .25; unlink warming) >/dev/null 2>&1 & ;;
+  stop) touch stopped ;;
+  start) unlink stopped ;;
+  *) exit 2 ;;
+esac
+""")
+run("stop")
+assert run("status") == "stopped"
+run("start")
+assert run("status") == a
+run("apply", b, a, "approved")
+run("restore", b, a)
+assert run("status") == a
+print(
+    "PASS --user only, explicit inactive state, rejected uppercase, delayed rollback readiness"
+)
 run("apply", b, "absent", "approved", fail=True)
 cfg.write_text(cfg.read_text().replace("Pull=never", "Pull=always"))
 run("check", b, a, fail=True)

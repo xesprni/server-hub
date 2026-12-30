@@ -2,7 +2,7 @@
 use super::*;
 impl Agent {
     async fn execute(&self, t: &Task, policy: &[String]) -> Result<V> {
-        let s = policy::authorize(self, t, policy)?;
+        let s = policy::authorize(self, t, policy).await?;
         match t.op.as_str() {
             "summary" | "network" | "processes" => metrics::diagnose(&t.op).await,
             "discover" => discovery::discover(&self.config).await,

@@ -38,7 +38,7 @@ engine() { case "$RUNTIME" in compose) docker "$@";; *) "$RUNTIME" "$@";; esac; 
 container_id() { engine container inspect -f '{{.Id}}' "$1"; }
 # No unmanaged name may be replaced or adopted implicitly.
 status() {
-  local current id image
+  local current id image runtime_state detail
   if [[ ! -e "$BASE/current" ]]; then
     case "$RUNTIME" in
       docker|podman) engine info >/dev/null || return 1; ! container_id "$NAME" >/dev/null 2>&1 || return 1 ;;
@@ -53,11 +53,31 @@ status() {
   case "$RUNTIME" in
     docker|podman|compose)
       id=$(cat "$BASE/active-id") || return 1
-      [[ "$(engine inspect -f '{{.State.Running}}' "$id")" = true ]] || return 1
-      if [[ "$RUNTIME" != compose ]]; then [[ "$(container_id "$NAME")" = "$id" ]] || return 1; fi
+      valid "$id" || return 1
+      if [[ "$RUNTIME" = compose ]]; then
+        [[ "$(compose "$current" ps -aq "$NAME")" = "$id" ]] || return 1
+      else
+        [[ "$(container_id "$NAME")" = "$id" ]] || return 1
+      fi
+      runtime_state=$(engine inspect -f '{{.State.Status}}' "$id") || return 1
       image=$(engine image inspect -f '{{.Id}}' "$(image_ref "$current")") || return 1
-      [[ "$(engine inspect -f '{{.Image}}' "$id")" = "$image" ]] || return 1 ;;
-    *) verify "$BASE/program" "$current" || return 1; manager status >/dev/null || return 1 ;;
+      [[ "$(engine inspect -f '{{.Image}}' "$id")" = "$image" ]] || return 1
+      case "$runtime_state" in running) ;; exited) echo stopped; return ;; *) return 1 ;; esac ;;
+    *) verify "$BASE/program" "$current" || return 1
+       if ! manager status >/dev/null; then
+         if [[ "$RUNTIME" = systemd ]]; then
+           detail=$(systemctl show -p LoadState,ActiveState,Job "$NAME") || return 1
+           grep -qx 'LoadState=loaded' <<<"$detail" || return 1
+           grep -qx 'ActiveState=inactive' <<<"$detail" || return 1
+           if grep -E '^Job=.' <<<"$detail" | grep -qv '^Job=0$'; then return 1; fi
+         elif [[ "$RUNTIME" = launchd ]]; then
+           detail=$(launchctl print "$DOMAIN/$NAME") || return 1
+           grep -Eq '^[[:space:]]*state = not running$' <<<"$detail" || return 1
+         else return 1
+         fi
+         echo stopped
+         return
+       fi ;;
   esac
   echo "$current"
 }

@@ -45,6 +45,12 @@ pub fn read(path: &Path) -> Result<(V, PathBuf, Vec<String>)> {
     if let Some(services) = config["services"].as_object() {
         for (name, s) in services {
             ensure!(id(name));
+            if matches!(s["runtime"].as_str(), Some("systemd" | "quadlet")) {
+                ensure!(
+                    matches!(s["domain"].as_str(), None | Some("user" | "system")),
+                    "unsupported systemd domain"
+                );
+            }
             if let Some(trees) = s.get("fileTrees") {
                 let trees = trees.as_array().context("invalid directory permissions")?;
                 ensure!(trees.len() <= 16, "too many directory grants");
@@ -103,9 +109,44 @@ pub fn read(path: &Path) -> Result<(V, PathBuf, Vec<String>)> {
         }
     }
 
+    // Include every service, not just the one that grants file access.
+    let assets = config["services"]
+        .as_object()
+        .into_iter()
+        .flat_map(|s| s.values())
+        .flat_map(|s| {
+            s["artifacts"]
+                .as_object()
+                .into_iter()
+                .flat_map(|a| a.values())
+        })
+        .filter_map(|a| a.get("file"));
+    let upgrades = config["upgrades"]
+        .as_object()
+        .into_iter()
+        .flat_map(|u| u.values());
+    for entry in assets.chain(upgrades) {
+        let path = Path::new(entry.as_str().context("invalid artifact mapping")?);
+        let parent = path.parent().context("artifact parent missing")?;
+        ensure!(
+            path.is_absolute()
+                && parent.canonicalize()? == parent
+                && path.file_name().is_some()
+                && !roots.iter().any(|root| path.starts_with(root)),
+            "unsafe artifact mapping"
+        );
+        match path.symlink_metadata() {
+            Ok(meta) => {
+                use std::os::unix::fs::MetadataExt;
+                ensure!(meta.is_file() && meta.nlink() == 1, "aliased artifact");
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
     Ok((config, state, caps))
 }
-pub fn authorize<'a>(agent: &'a Agent, t: &Task, policy: &[String]) -> Result<&'a V> {
+pub async fn authorize<'a>(agent: &'a Agent, t: &Task, policy: &[String]) -> Result<&'a V> {
     for caps in [agent.caps.as_slice(), policy] {
         if t.op == "verify_write" {
             ensure!(
@@ -118,7 +159,7 @@ pub fn authorize<'a>(agent: &'a Agent, t: &Task, policy: &[String]) -> Result<&'
     let s = &agent.config["services"][&t.service];
     if t.adopted {
         ensure!(
-            s.is_object() && t.args["binding"] == artifacts::binding(s)?,
+            s.is_object() && t.args["binding"] == artifacts::binding(s).await?,
             "local binding changed"
         )
     }

@@ -78,7 +78,7 @@ pub async fn discover(config: &V) -> Result<V> {
                     engines[rt] == "ready"
                 }
                 "quadlet" => {
-                    match definitions::quadlet(s) {
+                    match definitions::quadlet(s).await {
                         Ok(q) => {
                             instances.retain(|i| {
                                 i["unit"] != q["unit"]
@@ -89,7 +89,21 @@ pub async fn discover(config: &V) -> Result<V> {
                         }
                         Err(_) => block = Some("invalid local Quadlet binding"),
                     }
-                    let ok = engines["systemd"] == "ready" && engines["podman"] == "ready";
+                    let manager = if s["domain"] == "user" {
+                        match s["name"].as_str().filter(|n| id(n)) {
+                            Some(unit) => run(
+                                "systemctl",
+                                &["--user", "show", "-p", "LoadState", "--value", unit],
+                                4,
+                            )
+                            .await
+                            .is_ok_and(|v| v == "loaded"),
+                            None => false,
+                        }
+                    } else {
+                        engines["systemd"] == "ready"
+                    };
+                    let ok = manager && engines["podman"] == "ready";
                     engines["quadlet"] = json!(if ok { "ready" } else { "unavailable" });
                     ok
                 }
@@ -97,7 +111,11 @@ pub async fn discover(config: &V) -> Result<V> {
             };
             let status = status(s).await.unwrap_or_default();
             let version = status.split_whitespace().next().unwrap_or("unknown");
-            let ready = block.is_none() && engine_ready && !status.is_empty() && id(version);
+            let ready = version != "stopped"
+                && block.is_none()
+                && engine_ready
+                && !status.is_empty()
+                && id(version);
             let mut approved = json!({});
             if let Some(entries) = s["artifacts"].as_object() {
                 for (sha, entry) in entries.iter().take(80) {
@@ -107,7 +125,7 @@ pub async fn discover(config: &V) -> Result<V> {
                 }
             }
             instances.retain(|i| i["id"] != *name);
-            instances.push(json!({"id":name,"source":artifacts::binding(s)?,"blocked":block,"definition":details,"approved":approved,"runtime":rt,"kind":s["kind"],"ready":ready,"version":version,"user":s["user"],"status":if status.is_empty(){"unknown"}else if version=="absent"{"absent"}else{"running"},"recoverable":s["recoverable"]==true&&s["driver"].is_string()&&!status.is_empty()}))
+            instances.push(json!({"id":name,"source":artifacts::binding(s).await?,"blocked":block,"definition":details,"approved":approved,"runtime":rt,"kind":s["kind"],"ready":ready,"version":version,"user":s["user"],"status":if status.is_empty(){"unknown"}else if version=="absent" || version=="stopped"{version}else{"running"},"recoverable":s["recoverable"]==true&&s["driver"].is_string()&&!status.is_empty()}))
         }
     }
     let mut seen = std::collections::HashSet::new();

@@ -7,10 +7,23 @@ pub(super) async fn lifecycle(s: &V, action: &str) -> Result<String> {
     match (rt, action) {
         ("docker" | "podman", "logs") => run(rt, &["logs", "--tail", "100", name], 10).await,
         ("docker" | "podman", _) => run(rt, &[action, name], 30).await,
-        ("systemd", "logs") => {
-            run("journalctl", &["--no-pager", "-n", "100", "-u", name], 10).await
+        ("systemd", _) => {
+            let logs = action == "logs";
+            let mut args = if logs {
+                vec!["--no-pager", "-n", "100", "-u", name]
+            } else {
+                vec![action, name]
+            };
+            if s["domain"] == "user" {
+                args.insert(0, "--user");
+            }
+            run(
+                if logs { "journalctl" } else { "systemctl" },
+                &args,
+                if logs { 10 } else { 30 },
+            )
+            .await
         }
-        ("systemd", _) => run("systemctl", &[action, name], 30).await,
         ("launchd", "start" | "restart" | "stop") => {
             let domain = s["domain"].as_str().unwrap_or("system");
             ensure!(
@@ -31,7 +44,7 @@ pub(super) async fn lifecycle(s: &V, action: &str) -> Result<String> {
     }
 }
 
-pub(super) async fn observe(s: &V, t: &Task) -> Result<V> {
+async fn stable_state(s: &V) -> Result<&'static str> {
     let name = field(s, "name")?;
     ensure!(id(name));
     let state = match field(s, "runtime")? {
@@ -44,12 +57,23 @@ pub(super) async fn observe(s: &V, t: &Task) -> Result<V> {
             .await?
         }
         "systemd" => {
-            run(
-                "systemctl",
-                &["show", "-p", "ActiveState", "--value", name],
-                6,
-            )
-            .await?
+            let mut args = vec!["show", "-p", "LoadState,ActiveState,Job", name];
+            if s["domain"] == "user" {
+                args.insert(0, "--user");
+            }
+            let detail = run("systemctl", &args, 6).await?;
+            ensure!(
+                detail.lines().any(|l| l == "LoadState=loaded")
+                    && !detail
+                        .lines()
+                        .any(|l| l.starts_with("Job=") && l != "Job=" && l != "Job=0"),
+                "unit transition"
+            );
+            detail
+                .lines()
+                .find_map(|l| l.strip_prefix("ActiveState="))
+                .context("missing unit state")?
+                .to_owned()
         }
         "launchd" => {
             let target = format!("{}/{name}", s["domain"].as_str().unwrap_or("system"));
@@ -68,5 +92,16 @@ pub(super) async fn observe(s: &V, t: &Task) -> Result<V> {
         v if shared::digest(v) => "running",
         _ => anyhow::bail!("ambiguous runtime observation"),
     };
-    Ok(json!({"prior":t.args["prior"],"challenge":t.args["challenge"],"observed":observed}))
+    Ok(observed)
+}
+pub(super) async fn observe(s: &V, t: &Task) -> Result<V> {
+    let observed = stable_state(s).await?;
+    sleep(Duration::from_millis(250)).await;
+    ensure!(
+        stable_state(s).await? == observed && t.args["binding"] == artifacts::binding(s).await?,
+        "unstable observation"
+    );
+    Ok(
+        json!({"prior":t.args["prior"],"challenge":t.args["challenge"],"observed":observed,"samples":2}),
+    )
 }

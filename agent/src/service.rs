@@ -128,7 +128,7 @@ pub async fn operate(agent: &Agent, s: &V, t: &Task) -> Result<V> {
         ensure!(status(s).await? == previous, "state drift");
         run(driver, &["check", digest, previous, config], 30).await?;
         ensure!(
-            t.deadline > shared::now() && t.args["binding"] == artifacts::binding(s)?,
+            t.deadline > shared::now() && t.args["binding"] == artifacts::binding(s).await?,
             "preflight changed"
         );
         run(driver, &["apply", digest, previous, config], 90)
@@ -156,7 +156,10 @@ pub async fn reconcile(agent: &Agent, t: &Task, policy: &[String]) -> Result<V> 
     t.check(policy).map_err(anyhow::Error::msg)?;
     t.check(&agent.caps).map_err(anyhow::Error::msg)?;
     let s = &agent.config["services"][&t.service];
-    ensure!(t.args["binding"] == artifacts::binding(s)?, "binding drift");
+    ensure!(
+        t.args["binding"] == artifacts::binding(s).await?,
+        "binding drift"
+    );
     let expected = if t.op == "rollback" {
         field(&t.args, "previous")?
     } else {

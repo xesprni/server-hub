@@ -32,7 +32,11 @@ pub async fn compose_block(s: &V) -> Option<&'static str> {
         _ => Some("Compose definition could not be verified"),
     }
 }
-pub fn quadlet(s: &V) -> Result<V> {
+pub async fn quadlet(s: &V) -> Result<V> {
+    let service = s.clone();
+    tokio::task::spawn_blocking(move || parse_quadlet(&service)).await?
+}
+fn parse_quadlet(s: &V) -> Result<V> {
     let file = Path::new(field(s, "quadletFile")?);
     ensure!(
         file.is_absolute()
@@ -69,11 +73,16 @@ pub fn quadlet(s: &V) -> Result<V> {
         }
     }
     ensure!(
-        image && id(&unit) && id(&container) && s["name"] == unit,
+        image
+            && id(&unit)
+            && id(&container)
+            && s["name"] == unit
+            && unit.to_ascii_lowercase() == unit
+            && matches!(s["domain"].as_str().unwrap_or("system"), "system" | "user"),
         "Quadlet and bound unit differ"
     );
     Ok(
-        json!({"unit":unit,"container":container,"manager":"systemd","definition":format!("{stem}.container")}),
+        json!({"unit":unit,"container":container,"manager":"systemd","domain":s["domain"].as_str().unwrap_or("system"),"definition":format!("{stem}.container")}),
     )
 }
 #[cfg(test)]

@@ -96,19 +96,23 @@ pub fn list(s: &V, t: &Task) -> Result<V> {
         let dir = enter(s, folder)?;
         let mut entries = Dir::read_from(&dir)?;
         for (n, entry) in entries.by_ref().enumerate() {
-            ensure!(n < 4096 && paths.len() < 512, "directory too large");
+            ensure!(n < 65536, "directory scan limit");
             let entry = entry?;
             let Some(name) = entry.file_name().to_str().ok().filter(|s| id(s)) else {
                 continue;
             };
             let path = format!("{prefix}{name}");
-            if inside_tree(s, &format!("{path}/"))
+            if matches!(
+                entry.file_type(),
+                rustix::fs::FileType::Directory | rustix::fs::FileType::Unknown
+            ) && inside_tree(s, &format!("{path}/"))
                 && openat(&dir, name, DIRECTORY, Mode::empty()).is_ok()
             {
                 paths.insert(format!("{path}/"));
             } else if permits(s, &path) && files::inspect(&dir, name).is_ok_and(|f| f.is_some()) {
                 paths.insert(path);
             }
+            ensure!(paths.len() <= 512, "directory too large");
         }
     }
     Ok(json!(paths))
