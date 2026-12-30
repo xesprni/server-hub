@@ -5,7 +5,7 @@ use super::*;
 /// on the strength of a timeout, a revocation, or a request alone.
 pub(super) async fn resolve(tx: &Tx, r: &Release, a: &Actor, v: &V) -> Result<V> {
     a.require("deploy")?;
-    ensure(matches!(key(v,"action")?,"inspect"|"fence"),CONFLICT)?;
+    ensure(matches!(key(v, "action")?, "inspect" | "fence"), CONFLICT)?;
     let old = tx.last_step(r.id).await?;
     let target = &r.plan["targets"][r.cursor as usize];
     let task = num(v, "task")?;
@@ -86,7 +86,11 @@ pub(crate) async fn observed(tx: &Tx, t: &Task, rid: i64, result: &V) -> Result<
     let r = tx.release(rid, true).await?;
     let target = &r.plan["targets"][r.cursor as usize];
     let observed = &result["data"]["version"];
-    let valid = observed.is_string()
+    let host = tx.host(&t.host).await?;
+    let valid = host.rev == t.rev
+        && !host.revoked
+        && result["unknown"] != true
+        && observed.is_string()
         && (observed == &target["previous"] || observed == &r.plan["info"]["digest"])
         && is_healthy(result, observed);
     let state = if valid {

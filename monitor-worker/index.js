@@ -12,47 +12,8 @@ const fail = (status = 400) => new Response("Request refused", { status });
 const reply = (data) =>
   Response.json(data, { headers: { "Cache-Control": "no-store" } });
 
-const paths = [
-  "/configure",
-  "/history",
-  "/settings",
-  "/incidents",
-  "/ticket",
-  "/usage",
-  "/sample",
-  "/live",
-];
-export default {
-  async fetch(req, env) {
-    const path = new URL(req.url).pathname;
-    if (!paths.includes(path)) return fail(404);
-    if (
-      req.headers.has("Origin") &&
-      req.headers.get("Origin") !== env.CONSOLE_ORIGIN
-    )
-      return fail(403);
-    if (path !== "/live" && req.method !== "POST") return fail(405);
-    if (
-      !["/live", "/sample"].includes(path) &&
-      (!env.CONTROL_KEY ||
-        env.CONTROL_KEY.length < 32 ||
-        req.headers.get("Authorization") !== "Bearer " + env.CONTROL_KEY)
-    )
-      return fail(401);
-    if (
-      path !== "/live" &&
-      (!req.headers.has("content-length") ||
-        Number(req.headers.get("content-length")) > 65536)
-    )
-      return fail(413);
-    try {
-      return await env.FLEET.get(env.FLEET.idFromName("default")).fetch(req);
-    } catch {
-      return fail(503);
-    }
-  },
-};
-
+// Rust owns the public ingress. Only the Durable Object protocol is handled here.
+export { default } from "./build/index.js";
 export class Fleet extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -69,19 +30,20 @@ export class Fleet extends DurableObject {
     const url = new URL(req.url),
       path = url.pathname;
     if (path === "/live") {
-      const ticket = await this.monitor.redeem(
-        await sha(url.searchParams.get("ticket") || ""),
-      );
-      if (!ticket) return fail(401);
-      if (
-        req.headers.get("Upgrade") !== "websocket" ||
-        this.ctx.getWebSockets().length >= 120
-      )
-        return fail();
-      const pair = new WebSocketPair();
-      this.ctx.acceptWebSocket(pair[1], [ticket.host]);
-      pair[1].serializeAttachment(ticket);
-      return new Response(null, { status: 101, webSocket: pair[0] });
+      const hash = await sha(url.searchParams.get("ticket") || "");
+      return this.ctx.blockConcurrencyWhile(async () => {
+        const ticket = await this.monitor.redeem(hash);
+        if (!ticket) return fail(401);
+        if (
+          req.headers.get("Upgrade") !== "websocket" ||
+          this.ctx.getWebSockets().length >= 120
+        )
+          return fail();
+        const pair = new WebSocketPair();
+        this.ctx.acceptWebSocket(pair[1], [ticket.host]);
+        pair[1].serializeAttachment(ticket);
+        return new Response(null, { status: 101, webSocket: pair[0] });
+      });
     }
     let v;
     try {
@@ -100,7 +62,9 @@ export class Fleet extends DurableObject {
         v.retention > 365
       )
         return fail();
-      return reply(await this.monitor.settings(v));
+      return reply(
+        await this.ctx.blockConcurrencyWhile(() => this.monitor.settings(v)),
+      );
     }
     if (path === "/configure") {
       const changes = v.changes ?? [v];
@@ -111,7 +75,9 @@ export class Fleet extends DurableObject {
         !changes.every((c) => valid(c?.host))
       )
         return fail();
-      await this.monitor.configure(changes);
+      await this.ctx.blockConcurrencyWhile(() =>
+        this.monitor.configure(changes),
+      );
       return reply({ ok: true });
     }
     if (path === "/history" || path === "/incidents") {
@@ -130,17 +96,42 @@ export class Fleet extends DurableObject {
         !Number.isSafeInteger(v.until) ||
         v.until <= v.from ||
         v.until - v.from > 32 * 86400 ||
-        !Number.isSafeInteger(v.offset ?? 0) ||
-        (v.offset ?? 0) < 0
+        (v.cursor != null &&
+          (!Number.isSafeInteger(v.cursor.at) ||
+            !valid(v.cursor.host) ||
+            !valid(v.cursor.source))) ||
+        v.offset > 0
       )
         return fail();
       return reply(await this.monitor.historyFor(hosts, v));
     }
+    if (path === "/revoke-live") {
+      if (
+        !Array.isArray(v.events) ||
+        v.events.length > 100 ||
+        !v.events.every(
+          (e) =>
+            ["host", "session", "actor", "role"].includes(e.kind) &&
+            valid(e.target) &&
+            Number.isSafeInteger(e.id),
+        )
+      )
+        return fail();
+      await this.ctx.blockConcurrencyWhile(() =>
+        this.monitor.invalidate(v.events),
+      );
+      return reply({ ok: true });
+    }
     if (!valid(v.host)) return fail();
-    if (path === "/usage") return reply(await this.monitor.usage());
+    if (path === "/usage")
+      return reply(await this.monitor.usage(v.host, v.global === true));
     if (path === "/ticket") {
       const ticket = crypto.randomUUID();
-      await this.monitor.issue(await sha(ticket), v.host);
+      const digest = await sha(ticket);
+      const issued = await this.ctx.blockConcurrencyWhile(() =>
+        this.monitor.issue(digest, v),
+      );
+      if (!issued) return fail(403);
       return reply({ ticket });
     }
     if (
@@ -157,23 +148,30 @@ export class Fleet extends DurableObject {
           !s ||
           !valid(s.source) ||
           s.source === "offline" ||
-          !Number.isFinite(s.value) ||
+          (!Number.isFinite(s.value) &&
+            !(s.value === null && s.ok === false)) ||
           s.value < 0 ||
           s.value > 1e16,
       ) ||
       new Set(v.samples.map((s) => s.source)).size !== v.samples.length
     )
       return fail();
-    const digest = await sha(
-      (req.headers.get("Authorization") || "").replace(/^Bearer /, ""),
-    );
+    const digest = req.headers.get("X-Sample-Digest") || "";
     const out = await this.ctx.blockConcurrencyWhile(() =>
       this.monitor.sample(v, digest),
     );
+    if (out.events)
+      this.ctx.waitUntil(
+        this.monitor.drain().catch(() => console.warn("incident backlog")),
+      );
+    delete out.events;
     return out.error ? fail(out.error) : reply(out);
   }
-  alarm() {
-    return this.monitor.alarm();
+  async alarm() {
+    const work = await this.ctx.blockConcurrencyWhile(() =>
+      this.monitor.tick(),
+    );
+    return this.monitor.flush(work);
   }
   webSocketMessage(ws) {
     ws.close(1008, "read only");

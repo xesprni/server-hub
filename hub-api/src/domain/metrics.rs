@@ -36,11 +36,17 @@ pub fn validate_rule(v: &V) -> Result<()> {
 
 pub fn aggregate(values: &[V]) -> Result<BTreeMap<(String, i64), V>> {
     let mut hours = BTreeMap::new();
+    accumulate(&mut hours, values)?;
+    Ok(hours)
+}
+pub fn accumulate(hours: &mut BTreeMap<(String, i64), V>, values: &[V]) -> Result<()> {
     for row in values {
         let hour = num(row, "at")? / 3600 * 3600;
         let e = hours
             .entry((key(row, "source")?.to_string(), hour))
-            .or_insert(json!({"n":0,"total":0.0,"peak":0.0,"bytes":0,"failed":0,"windows":0}));
+            .or_insert(
+                json!({"n":0,"valid":0,"total":0.0,"peak":null,"bytes":0,"failed":0,"windows":0}),
+            );
         for k in ["n", "failed", "bytes"] {
             e[k] = json!(num(e, k)?.checked_add(num(row, k)?).ok_or(BAD)?)
         }
@@ -49,19 +55,27 @@ pub fn aggregate(values: &[V]) -> Result<BTreeMap<(String, i64), V>> {
             .as_str()
             .and_then(|s| serde_json::from_str::<V>(s).ok())
             .unwrap_or(V::Null);
+        let valid = num(e, "valid")?
+            .checked_add(details["valid"].as_i64().unwrap_or(num(row, "n")?))
+            .ok_or(BAD)?;
+        e["valid"] = json!(valid);
         let seconds = details["window"].as_u64().unwrap_or(300).min(3600);
         e["coverage"] =
             json!((e["coverage"].as_f64().unwrap_or(0.) + seconds as f64 / 3600.).min(1.));
         e["total"] = json!(e["total"].as_f64().unwrap_or(0.) + row["total"].as_f64().ok_or(BAD)?);
-        e["peak"] = json!(
-            e["peak"]
-                .as_f64()
-                .unwrap_or(0.)
-                .max(row["peak"].as_f64().ok_or(BAD)?)
-        );
-        e["avg"] = json!(e["total"].as_f64().unwrap_or(0.) / num(e, "n")?.max(1) as f64);
+        if row["peak"].is_number() {
+            e["peak"] = json!(
+                e["peak"]
+                    .as_f64()
+                    .unwrap_or(0.)
+                    .max(row["peak"].as_f64().ok_or(BAD)?)
+            );
+        }
+        if valid > 0 {
+            e["avg"] = json!(e["total"].as_f64().unwrap_or(0.) / valid as f64)
+        }
     }
-    Ok(hours)
+    Ok(())
 }
 
 pub fn summarize(source: &str, from: i64, until: i64, rows: V) -> Result<V> {
@@ -83,7 +97,7 @@ pub fn summarize(source: &str, from: i64, until: i64, rows: V) -> Result<V> {
     }
     Ok(
         json!({"source":source,"from":from,"until":until,"hours":arr.len(),"missing":missing,
-        "coverage":covered/(arr.len() as f64),"bytes":bytes,"samples":n,"failed":failed,
+        "coverage":covered/(arr.len().max(1) as f64),"bytes":bytes,"samples":n,"failed":failed,
         "success":if n>0{Some((n-failed) as f64/n as f64)}else{None},"rows":rows}),
     )
 }

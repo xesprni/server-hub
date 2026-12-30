@@ -3,3 +3,7 @@ CREATE TABLE IF NOT EXISTS incidents(id TEXT PRIMARY KEY,host TEXT,at INTEGER,da
 CREATE TABLE IF NOT EXISTS notification_deliveries(id TEXT,channel TEXT,attempts INTEGER,retry_at INTEGER,sent INTEGER,status INTEGER,PRIMARY KEY(id,channel));
 CREATE INDEX IF NOT EXISTS incidents_host_time ON incidents(host,at);
 CREATE INDEX IF NOT EXISTS incidents_pending ON incidents(delivered,at);
+
+CREATE INDEX IF NOT EXISTS metric_time ON metric_5m(at,host,source);
+CREATE INDEX IF NOT EXISTS incident_time ON incidents(at,id);
+CREATE INDEX IF NOT EXISTS delivery_due ON notification_deliveries(retry_at) WHERE sent IS NULL;

@@ -58,13 +58,15 @@ impl Hub {
                 }
                 Err(e) if e != DOWN => {
                     let message = if t.deadline <= now() { "expired" } else { e.1 };
-                    let unknown = t.state == "sent";
+                    let unknown = t.state == "sent" || t.op == "release_check";
                     let state = if unknown { "unknown" } else { "denied" };
                     tx.task_state(t.id, state, Some(json!({"ok":false,"error":message})))
                         .await?;
                     if let Some(rid) = t.release {
-                        tx.halt(rid, if unknown { "unknown" } else { "paused" })
-                            .await?;
+                        let r = tx.release(rid, true).await?;
+                        if tx.last_step(rid).await?.id == t.id {
+                            tx.transition(rid,if unknown{"unknown"}else{"paused"},r.cursor,json!({"host":h.id,"task":t.id,"unknown":unknown,"reason":message,"at":now()})).await?;
+                        }
                     }
                     if !unknown && t.op == "upgrade" {
                         tx.upgrade_state(t.id, "denied").await?;

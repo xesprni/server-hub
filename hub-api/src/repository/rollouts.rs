@@ -224,16 +224,6 @@ impl Tx {
                 .rows_affected,
         )
     }
-    pub async fn halt(&self, id: i64, state: &str) -> Result<()> {
-        saved(
-            Releases::update_many()
-                .filter(R::Id.eq(id))
-                .col_expr(R::State, Expr::value(state))
-                .exec(&self.0)
-                .await?
-                .rows_affected,
-        )
-    }
     pub async fn transition(&self, id: i64, state: &str, index: i32, entry: V) -> Result<()> {
         saved(
             Releases::update_many()

@@ -33,19 +33,53 @@ pub async fn recent(
     until: i64,
     source: Option<&str>,
 ) -> Result<Vec<V>> {
-    ensure(until - from <= 32 * 86400, BAD)?;
-    let mut result = Vec::new();
+    let mut out = vec![];
+    pages(hosts, from, until, source, |v| {
+        out.push(v);
+        Ok(())
+    })
+    .await?;
+    Ok(out)
+}
+pub async fn pages(
+    hosts: &[String],
+    from: i64,
+    until: i64,
+    source: Option<&str>,
+    mut add: impl FnMut(V) -> Result<()>,
+) -> Result<()> {
+    ensure(until > from && until - from <= 32 * 86400, BAD)?;
+    let mut last = None;
     loop {
-        let page = worker(
+        let cursor=last.as_ref().map(|(at,host,source):&(i64,String,String)|json!({"at":at,"host":host,"source":source}));
+        let response = worker(
             "history",
-            &json!({"hosts":hosts,"source":source,"from":from,"until":until,"offset":result.len()}),
+            &json!({"hosts":hosts,"source":source,"from":from,"until":until,"cursor":cursor}),
         )
         .await?;
-        let page = page.as_array().ok_or(DOWN)?;
-        ensure(page.len() <= 1000 && result.len() < 50000, DOWN)?;
-        result.extend_from_slice(page);
-        if page.len() < 1000 {
-            return Ok(result);
+        let V::Array(rows) = response else {
+            return Err(DOWN);
+        };
+        let len = rows.len();
+        ensure(len <= 1000, DOWN)?;
+        for row in rows {
+            let key = (
+                num(&row, "at")?,
+                key(&row, "host")?.to_owned(),
+                key(&row, "source")?.to_owned(),
+            );
+            ensure(
+                (from..until).contains(&key.0)
+                    && hosts.contains(&key.1)
+                    && source.is_none_or(|s| s == key.2)
+                    && last.as_ref().is_none_or(|prev| prev < &key),
+                DOWN,
+            )?;
+            last = Some(key);
+            add(row)?
+        }
+        if len < 1000 {
+            return Ok(());
         }
     }
 }

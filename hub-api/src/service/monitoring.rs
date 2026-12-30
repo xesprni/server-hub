@@ -11,18 +11,6 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         a.require("monitor")?;
         return tx.notifications(a).await;
     }
-    if op == "monitorSettings" {
-        a.require("admin")?;
-        let window = num(v, "window")?;
-        let retention = num(v, "retention")?;
-        ensure(
-            window >= 60 && 3600 % window == 0 && (1..=365).contains(&retention),
-            BAD,
-        )?;
-        let settings = worker("settings", &json!({"window":window,"retention":retention})).await?;
-        tx.save_settings(&settings).await?;
-        return Ok(settings);
-    }
     let host = key(v, "host")?;
     let h = hosts::check(
         tx,
@@ -66,13 +54,13 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
                 }
             }
             if rules.get("probes").is_some() {
-                names(&rules, "probes")?;
+                ensure(names(&rules, "probes")?.len() <= 39, BAD)?;
             }
             ensure(rules.to_string().len() < 32000, BAD)?;
             tx.set_rules(host, rules).await?;
             Ok(json!({"state":"pending"}))
         }
-        "ruleList" => Ok(json!({"rules":h.rules,"synced":h.synced==h.rev})),
+        "ruleList" => Ok(json!({"rules":h.rules,"synced":h.synced==h.monitor_rev})),
         "summary" => {
             ensure(
                 from % 3600 == 0 && until % 3600 == 0 && until <= now() / 3600 * 3600,
@@ -85,13 +73,112 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
                 tx.timeline(host, source, from, until).await?,
             )
         }
-        "metrics" if v["step"] == "5m" => Ok(json!(
-            recent(&[host.to_string()], from, until, Some(source)).await?
-        )),
         "metrics" => tx.hourly(host, source, from, until).await,
         "incidents" => tx.incidents(host).await,
-        "capacity" => worker("usage", &json!({"host":host})).await,
-        "ticket" => worker("ticket", &json!({"host":host})).await,
         _ => Err(MISSING),
+    }
+}
+
+pub(super) fn remote(c: &Command<'_>) -> bool {
+    matches!(c.operation, "ticket" | "capacity" | "monitorSettings")
+        || c.operation == "metrics" && c.body["step"] == "5m"
+}
+impl Hub {
+    pub(super) async fn remote(&self, c: Command<'_>) -> Result<V> {
+        let op = c.operation;
+        let tx = self.store.begin().await?;
+        if op == "ticket" {
+            tx.serialize(c.credential).await?;
+        }
+        let actor = tx.identify(c.credential, false).await?;
+        let outcome = self.remote_request(tx, &actor, &c).await;
+        self.store
+            .audit(Audit {
+                actor: &actor.name,
+                action: op,
+                target: c.target,
+                request_id: Some(c.request_id),
+                result: outcome.as_ref().map_or_else(|e| e.0.code(), |_| 200),
+            })
+            .await?;
+        outcome
+    }
+    async fn remote_request(&self, tx: Tx, a: &Actor, c: &Command<'_>) -> Result<V> {
+        ensure(a.scope.is_empty(), DENY)?;
+        ensure(c.idempotency.is_none(), BAD)?;
+        let v = c.body;
+        if c.operation == "monitorSettings" {
+            a.require("admin")?;
+            let window = num(v, "window")?;
+            let retention = num(v, "retention")?;
+            ensure(
+                window >= 60 && 3600 % window == 0 && (1..=365).contains(&retention),
+                BAD,
+            )?;
+            let rev = tx.invalidate("settings", "global").await?;
+            let desired =
+                json!({"window":window,"retention":retention,"revision":rev,"pending":true});
+            tx.save_settings(&desired).await?;
+            tx.commit().await?;
+            return self.apply_settings(desired).await;
+        }
+        let host = key(v, "host")?;
+        hosts::check(&tx, a, host, "monitor").await?;
+        let payload = if c.operation == "ticket" {
+            tx.ticket_context(a, host, c.credential).await?
+        } else {
+            json!({"host":host,"global":a.unrestricted()})
+        };
+        tx.commit().await?;
+        let data = match c.operation {
+            "ticket" => worker("ticket", &payload).await?,
+            "capacity" => worker("usage", &payload).await?,
+            _ => {
+                let until = v["until"].as_i64().unwrap_or_else(now);
+                let from = v["from"].as_i64().unwrap_or(until.saturating_sub(86400));
+                let source = v["source"].as_str().unwrap_or("host");
+                ensure(id(source) && from >= 0 && until > from, BAD)?;
+                json!(recent(&[host.into()], from, until, Some(source)).await?)
+            }
+        };
+        let tx = self.store.begin().await?;
+        let current = tx.identify(c.credential, false).await?;
+        hosts::check(&tx, &current, host, "monitor").await?;
+        ensure(
+            current.scope.is_empty() && current.unrestricted() == a.unrestricted(),
+            DENY,
+        )?;
+        tx.commit().await?;
+        Ok(data)
+    }
+    pub(super) async fn apply_settings(&self, input: V) -> Result<V> {
+        let accepted = worker("settings", &input).await?;
+        ensure(accepted["revision"] == input["revision"], CONFLICT)?;
+        let tx = self.store.begin().await?;
+        ensure(
+            tx.settings()
+                .await?
+                .is_some_and(|s| s["revision"] == input["revision"]),
+            CONFLICT,
+        )?;
+        tx.save_settings(&accepted).await?;
+        tx.commit().await?;
+        Ok(accepted)
+    }
+    pub(super) async fn flush_access(&self) -> Result<()> {
+        let events = self.store.invalidations().await?;
+        if !events.is_empty() {
+            let r = worker("revoke-live", &json!({"events":events})).await?;
+            ensure(r["ok"] == true, DOWN)?;
+            self.store
+                .acknowledge(
+                    events
+                        .iter()
+                        .map(|v| num(v, "id"))
+                        .collect::<Result<Vec<_>>>()?,
+                )
+                .await?;
+        }
+        Ok(())
     }
 }

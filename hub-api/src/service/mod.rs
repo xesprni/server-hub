@@ -12,6 +12,7 @@ mod monitoring;
 mod nodes;
 mod release;
 mod subscriptions;
+mod sync;
 mod traffic;
 mod transfers;
 mod upgrades;
@@ -47,7 +48,14 @@ impl Hub {
         self.store.ready().await
     }
     pub async fn execute(&self, cmd: Command<'_>) -> Result<V> {
+        ensure(!cmd.credential.is_empty(), AUTH)?;
+        if monitoring::remote(&cmd) {
+            return self.remote(cmd).await;
+        }
         let tx = self.store.begin().await?;
+        if cmd.operation == "logout" {
+            tx.serialize(cmd.credential).await?;
+        }
         let actor = tx.identify(cmd.credential, cmd.operation == "login").await;
         let name = actor.as_ref().map_or("anonymous", |a| &a.name).to_owned();
         let r = match actor {
@@ -64,10 +72,24 @@ impl Hub {
         if r.is_ok() {
             tx.audit(audit).await?;
             tx.commit().await?;
+            if matches!(
+                cmd.operation,
+                "grant" | "role" | "logout" | "moveHost" | "policy" | "revoke"
+            ) && std::env::var("MONITOR_URL").is_ok()
+            {
+                let s = self.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = s.flush_access().await {
+                        eprintln!("monitor revocation retry: {e}")
+                    }
+                });
+            }
         } else {
             // Denials must survive a business rollback without partially applying the command.
             tx.rollback().await?;
-            self.store.audit(audit).await?;
+            if r.as_ref().err() != Some(&AUTH) {
+                self.store.audit(audit).await?;
+            }
         }
         r
     }

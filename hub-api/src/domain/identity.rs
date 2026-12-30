@@ -2,6 +2,7 @@ use super::*;
 #[derive(Clone)]
 pub struct Actor {
     pub name: String,
+    pub role: String,
     pub perms: Vec<String>,
     pub groups: Vec<String>,
     pub menus: Vec<String>,
@@ -48,6 +49,7 @@ mod tests {
     fn authorization_is_intersection() {
         let mut a = Actor {
             name: "member".into(),
+            role: "reader".into(),
             groups: vec!["lab".into()],
             perms: vec!["deploy".into()],
             menus: vec![],

@@ -1,5 +1,5 @@
-import wasm from "../core.wasm";
-export const core = new WebAssembly.Instance(wasm).exports;
+import * as core from "../build/index_bg.js";
+export { core };
 export const time = () => Math.floor(Date.now() / 1000);
 export const valid = (s) =>
   typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(s);
@@ -17,8 +17,14 @@ export function bucket(previous, host, s, at, step, ok) {
     detail: {},
   };
   b.n++;
-  b.total += s.value;
-  b.peak = Math.max(b.peak, s.value);
+  if (s.value !== null) {
+    b.total += s.value;
+    b.peak = Math.max(b.peak ?? 0, s.value);
+    b.valid = (b.valid ?? b.n - 1) + 1;
+  } else if (!b.valid) {
+    b.valid = 0;
+    b.peak = null;
+  }
   if (!ok) b.failed++;
   if (Number.isSafeInteger(s.bytes) && s.bytes >= 0) b.bytes += s.bytes;
   if (s.detail && JSON.stringify(s.detail).length <= 4096) b.detail = s.detail;
@@ -27,7 +33,15 @@ export function bucket(previous, host, s, at, step, ok) {
 export function threshold(rule, source) {
   return source === "offline" ? 1 : rule.failures || 3;
 }
-export function eventFor(host, source, ok, rule, level) {
+export function eventFor(
+  host,
+  source,
+  ok,
+  rule,
+  level,
+  points = 0,
+  interrupted = false,
+) {
   const at = time();
   return {
     id: crypto.randomUUID(),
@@ -35,13 +49,22 @@ export function eventFor(host, source, ok, rule, level) {
     source,
     at,
     level,
-    status: ok
-      ? "recovered"
-      : source === "offline"
-        ? "offline"
-        : level > 1
-          ? "multi"
-          : "regional",
+    points,
+    single: points === 1,
+    status: core.classify(
+      interrupted
+        ? 4
+        : source === "offline"
+          ? 1
+          : source === "host"
+            ? 2
+            : source.startsWith("svc-")
+              ? 3
+              : 0,
+      ok,
+      level,
+      points,
+    ),
     priority: rule.priority || "warning",
     recipient: rule.recipient || "default",
     channels: rule.channels || ["webhook", "telegram", "smtp"],

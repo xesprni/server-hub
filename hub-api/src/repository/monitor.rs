@@ -45,7 +45,11 @@ impl Tx {
         let mut out = vec![];
         for mut event in list {
             let data = event.data.as_object_mut().ok_or(DOWN)?;
-            data.insert("delivered".into(), json!(event.delivered));
+            data.insert(
+                "delivered".into(),
+                json!(event.delivered.filter(|v| *v > 0)),
+            );
+            data.insert("dead".into(), json!(event.delivered == Some(-1)));
             data.insert("attempts".into(), json!(event.mail_attempts));
             out.push(event.data)
         }
@@ -145,14 +149,10 @@ impl Tx {
     }
 }
 impl Store {
-    pub async fn monitor_hosts(&self) -> Result<Vec<MonitorHost>> {
-        let mut cursors = archive_cursors::Entity::find()
-            .all(&self.0)
-            .await?
-            .into_iter()
-            .map(|c| (c.host, c.until_hour))
-            .collect::<HashMap<_, _>>();
+    pub async fn monitor_hosts(&self, after: &str) -> Result<Vec<MonitorHost>> {
         let list = hosts::Entity::find()
+            .filter(H::Id.gt(after))
+            .limit(120)
             .filter(
                 Condition::any()
                     .add(H::Secret.is_not_null())
@@ -161,6 +161,13 @@ impl Store {
             .order_by_asc(H::Id)
             .all(&self.0)
             .await?;
+        let mut cursors = archive_cursors::Entity::find()
+            .filter(archive_cursors::Column::Host.is_in(list.iter().map(|h| &h.id)))
+            .all(&self.0)
+            .await?
+            .into_iter()
+            .map(|c| (c.host, c.until_hour))
+            .collect::<HashMap<_, _>>();
         Ok(list
             .into_iter()
             .map(|mut h| MonitorHost {
@@ -176,11 +183,15 @@ impl Store {
         }
         let mut condition = Condition::any();
         for (id, rev) in pairs {
-            condition = condition.add(Condition::all().add(H::Id.eq(id)).add(H::Rev.eq(*rev)))
+            condition = condition.add(
+                Condition::all()
+                    .add(H::Id.eq(id))
+                    .add(H::MonitorRev.eq(*rev)),
+            )
         }
         hosts::Entity::update_many()
             .filter(condition)
-            .col_expr(H::Synced, Expr::col(H::Rev).into())
+            .col_expr(H::Synced, Expr::col(H::MonitorRev).into())
             .exec(&self.0)
             .await?;
         Ok(())

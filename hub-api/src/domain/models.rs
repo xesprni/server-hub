@@ -17,6 +17,8 @@ pub struct Host {
     pub seen: Option<i64>,
     pub engines: V,
     pub rules: V,
+    #[serde(skip)]
+    pub monitor_rev: i64,
     pub synced: i64,
     pub registered: bool,
 }

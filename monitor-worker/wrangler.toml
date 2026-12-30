@@ -2,7 +2,7 @@ name = "server-hub-monitor"
 main = "index.js"
 compatibility_date = "2026-05-01"
 [build]
-command = "cargo build -p monitor-worker --target wasm32-unknown-unknown --release && cp ../target/wasm32-unknown-unknown/release/monitor_worker.wasm core.wasm"
+command = "worker-build --release --no-opt"
 [durable_objects]
 bindings = [{ name = "FLEET", class_name = "Fleet" }]
 [[migrations]]

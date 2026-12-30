@@ -19,6 +19,7 @@ pub struct Model {
     pub seen: Option<i64>,
     pub engines: Json,
     pub rules: Json,
+    pub monitor_rev: i64,
     pub synced: i64,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

@@ -27,3 +27,5 @@ pub(super) mod tasks;
 pub(super) mod transfer_steps;
 pub(super) mod upgrades;
 pub(super) mod usage;
+
+pub(super) mod live_events;

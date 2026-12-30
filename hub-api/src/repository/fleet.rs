@@ -19,6 +19,7 @@ impl From<hosts::Model> for Host {
             rules: h.rules,
             engines: h.engines,
             synced: h.synced,
+            monitor_rev: h.monitor_rev,
             expires: h.expires,
         }
     }
@@ -63,8 +64,9 @@ impl Tx {
             q.filter(H::Grp.is_in(&a.groups))
         }
     }
-    pub async fn hosts(&self, a: &Actor) -> Result<Vec<Host>> {
+    pub async fn hosts(&self, a: &Actor, after: &str) -> Result<Vec<Host>> {
         Ok(Self::visible_hosts(a)
+            .filter(H::Id.gt(after))
             .order_by_asc(H::Id)
             .limit(500)
             .all(&self.0)
@@ -100,7 +102,7 @@ impl Tx {
         let n = Hosts::insert(change)
             .on_conflict(
                 OnConflict::column(H::Id)
-                    .update_columns([H::Enrollment, H::Expires])
+                    .update_columns([H::Enrollment, H::Grp, H::Expires])
                     .action_and_where(
                         Expr::col((hosts::Entity, H::Revoked))
                             .eq(true)
@@ -129,6 +131,7 @@ impl Tx {
         let row = Hosts::update_many()
             .set(h)
             .col_expr(H::Rev, Expr::col(H::Rev).add(1))
+            .col_expr(H::MonitorRev, Expr::col(H::MonitorRev).add(1))
             .filter(H::Enrollment.eq(v.enrollment))
             .filter(H::Expires.gt(now()))
             .exec_with_returning(&self.0)
@@ -160,11 +163,14 @@ impl Tx {
             Hosts::update_many()
                 .set(changes)
                 .col_expr(H::Rev, Expr::col(H::Rev).add(1))
+                .col_expr(H::MonitorRev, Expr::col(H::MonitorRev).add(1))
                 .filter(H::Id.eq(key))
                 .exec(&self.0)
                 .await?
                 .rows_affected,
-        )
+        )?;
+        self.invalidate("host", key).await?;
+        Ok(())
     }
     pub async fn set_policy(
         &self,
@@ -182,14 +188,15 @@ impl Tx {
         self.revise(key, c).await
     }
     pub async fn set_rules(&self, key: &str, rules: V) -> Result<()> {
-        self.revise(
-            key,
-            Changes {
-                rules: Set(rules),
-                ..Default::default()
-            },
+        saved(
+            Hosts::update_many()
+                .filter(H::Id.eq(key))
+                .col_expr(H::Rules, Expr::value(rules))
+                .col_expr(H::MonitorRev, Expr::col(H::MonitorRev).add(1))
+                .exec(&self.0)
+                .await?
+                .rows_affected,
         )
-        .await
     }
     pub async fn revoke(&self, key: &str) -> Result<()> {
         self.revise(

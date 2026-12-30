@@ -5,6 +5,7 @@ use roles as r;
 use sessions as s;
 #[derive(FromQueryResult)]
 struct Identity {
+    role: String,
     name: String,
     scope: String,
     permissions: Vec<String>,
@@ -15,6 +16,7 @@ impl From<Identity> for Actor {
     fn from(i: Identity) -> Self {
         Self {
             name: i.name,
+            role: i.role,
             scope: i.scope,
             perms: i.permissions,
             groups: i.groups,
@@ -25,7 +27,7 @@ impl From<Identity> for Actor {
 fn identities() -> sea_orm::Select<p::Entity> {
     p::Entity::find()
         .select_only()
-        .columns([p::Column::Name, p::Column::Scope])
+        .columns([p::Column::Name, p::Column::Role, p::Column::Scope])
         .columns([r::Column::Permissions, r::Column::Groups, r::Column::Menus])
         .join(JoinType::InnerJoin, p::Relation::Role.def())
         .filter(p::Column::Enabled.eq(true))

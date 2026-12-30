@@ -10,6 +10,14 @@ import {
   windowFor,
 } from "../domain/metrics.js";
 import { notify, retry } from "../notifications.js";
+import { enqueue, drain } from "./events.js";
+const watch = (cfg, source) =>
+  cfg.probes?.includes(source) || cfg.sources?.includes(source);
+const online = (cfg, at) => at - cfg.last <= (cfg.rules?.offline || 180);
+const prior = (value, bound) =>
+  typeof value === "number"
+    ? { count: value, active: value >= bound }
+    : value || { count: 0, active: false };
 export class Monitor {
   constructor(ctx, env) {
     this.env = env;
@@ -25,35 +33,68 @@ export class Monitor {
       throw Error("invalid aggregation window");
   }
   async configure(changes) {
-    await this.state.configure(changes, time());
-    for (const h of changes) if (!h.digest) this.live.revoke(h.host);
+    const revoked = await this.state.configure(changes, time());
+    for (const h of revoked) this.live.revoke(h);
   }
-  issue(hash, host) {
-    return this.state.ticket(hash, {
-      host,
-      until: time() + 60,
-      expires: time() + 900,
-    });
+  async invalidate(events) {
+    await this.state.invalidate(events);
+    this.live.invalidate(events, time());
+  }
+  async issue(
+    hash,
+    { host, actor = "control", role, session, stamp = 0, expires },
+  ) {
+    const at = time(),
+      t = {
+        host,
+        actor,
+        role,
+        session,
+        stamp,
+        until: at + 60,
+        expires: Math.min(at + 900, expires ?? at + 900),
+      };
+    if (
+      !Number.isSafeInteger(t.expires) ||
+      t.expires <= at ||
+      !Number.isSafeInteger(stamp) ||
+      !(await this.state.host(host)) ||
+      !(await this.state.authorized(t))
+    )
+      return false;
+    await this.state.ticket(hash, t);
+    return true;
   }
   async redeem(hash) {
-    const ticket = await this.state.consume(hash);
-    return ticket && ticket.until >= time() ? ticket : null;
+    const t = await this.state.consume(hash);
+    return t?.actor &&
+      t.until >= time() &&
+      t.expires > time() &&
+      (await this.state.host(t.host)) &&
+      (await this.state.authorized(t))
+      ? t
+      : null;
   }
-  async settings({ window, retention }) {
-    const at = time();
+  async settings({ window, retention, revision = 0 }) {
+    const at = time(),
+      before = await this.state.settings();
+    if (before?.revision && before.revision >= revision) return before;
     const settings = {
       window,
       retention,
-      previous: windowFor(at, await this.state.settings(), this.step),
+      revision,
+      previous: windowFor(at, before, this.step),
       effective: core.bucket(at, 3600) + 3600,
     };
     await this.state.saveSettings(settings);
     return settings;
   }
-  async usage() {
+  async usage(host, global) {
     const settings = await this.state.settings(),
       step = windowFor(time(), settings, this.step);
-    const active = Array.from((await this.state.hosts()).values());
+    const active = global
+      ? Array.from((await this.state.hosts()).values())
+      : [await this.state.host(host)].filter(Boolean);
     const writes =
       (86400 / step) *
       active.reduce((n, h) => n + 1 + (h.probes?.length || 0), 0) *
@@ -73,8 +114,8 @@ export class Monitor {
             : "normal",
       basis:
         "host and assigned probe rows, index, expiry; excludes services and incidents",
-      viewers: this.live.count(),
-      ...(await this.state.stats()),
+      viewers: this.live.count(global ? undefined : host),
+      ...(global ? await this.state.stats() : {}),
     };
   }
   historyFor(hosts, v) {
@@ -86,38 +127,53 @@ export class Monitor {
   async sample(v, digest) {
     const { host, samples } = v,
       latest = await this.state.host(host);
-    if (!latest || latest.digest !== digest) return { error: 401 };
+    if (!latest || !core.same_digest(latest.digest, digest))
+      return { error: 401 };
     if (v.seq <= latest.seq || Math.abs(time() - v.at) > 120)
       return { error: 409 };
-    const labels = samples.map((s) => s.source);
-    const sources = new Set([...(latest.sources || []), ...labels]);
+    const labels = samples.map((s) => s.source),
+      sources = new Set([...(latest.sources || []), ...labels]);
     if (sources.size > 96) return { error: 400 };
     const rules = latest.rules || {},
       step = windowFor(v.at, await this.state.settings(), this.step),
       at = core.bucket(v.at, step);
-    const buckets = await this.state.buckets(host, labels, at);
-    const previous = await this.state.failures(host, [...labels, "offline"]);
-    const changes = {};
+    const buckets = await this.state.buckets(host, labels, at),
+      previous = await this.state.failures(host, [...labels, "offline"]),
+      changes = {};
+    const group = { cfg: latest };
     for (const s of samples) {
       const rule = { ...rules, ...rules.targets?.[s.source] };
-      const ok = s.ok !== false && s.value <= (rule.max ?? Infinity);
-      await this.observe(host, s.source, ok, rule, previous, changes);
+      const signal = core.observation(
+        s.value ?? NaN,
+        rule.max ?? Infinity,
+        s.ok !== null,
+        s.ok !== false,
+      );
+      await this.observe(
+        host,
+        s.source,
+        signal,
+        rule,
+        previous,
+        changes,
+        group,
+      );
       changes[buckets.key(s.source)] = bucket(
         buckets.previous(s.source),
         host,
         s,
         at,
         step,
-        ok,
+        signal === 1,
       );
     }
-    await this.observe(host, "offline", true, rules, previous, changes);
-    const viewers = this.live.audience(host, time());
-    const stats = (await this.state.stats()) || {
-      samples: 0,
-      messages: 0,
-      since: time(),
-    };
+    await this.observe(host, "offline", 1, rules, previous, changes, group);
+    const viewers = this.live.audience(host, time()),
+      stats = (await this.state.stats()) || {
+        samples: 0,
+        messages: 0,
+        since: time(),
+      };
     stats.samples++;
     stats.messages += viewers.count;
     await this.state.saveSample(
@@ -130,73 +186,108 @@ export class Monitor {
     return {
       interval: viewers.count ? rules.fast || 2 : rules.idle || 60,
       targets: latest.probes || [],
+      events: Object.keys(changes).some((k) => k.startsWith("event:")),
     };
   }
-  async observe(host, source, ok, rule, previous, changes) {
+  async observe(host, source, signal, rule, previous, changes, group) {
     const key = "failure:" + host + ":" + source,
       bound = threshold(rule, source),
-      old = previous.get(key) || 0;
-    const count = core.consecutive(old, Number(ok), bound);
-    if (old === count) return;
-    changes[key] = count;
-    if (old >= bound === count >= bound) return;
-    let level = Number(count >= bound);
-    if (source !== "offline") {
-      const entries = Array.from(await this.state.hosts(), ([k, c]) => [
+      old = prior(previous.get(key), bound);
+    const next = core.transition(old.count, old.active, signal, bound),
+      active = Boolean(next & 65536),
+      count = next & 65535;
+    if (active === old.active && count === old.count) return;
+    changes[key] = { count, active };
+    if (active === old.active) return;
+    let level = Number(active),
+      points = 0;
+    if (
+      source === "offline" ||
+      !(source === "host" || source.startsWith("svc-"))
+    ) {
+      group.entries ??= Array.from(await this.state.hosts(), ([k, c]) => [
         k.slice(5),
         c,
-      ]).filter(
-        ([id, cfg]) =>
-          id !== host &&
-          source !== "host" &&
-          time() - cfg.last <= (cfg.rules?.offline || 180),
-      );
-      const regions = new Set();
-      for (const [id, cfg, state] of entries.length
-        ? await this.state.regions(source, entries)
-        : []) {
-        if (
-          state >=
-          (cfg.rules?.targets?.[source]?.failures || cfg.rules?.failures || 3)
-        )
-          regions.add(cfg.region || id);
+      ]);
+      const peers = group.entries.filter(([id]) => id !== host);
+      if (source === "offline") {
+        for (const probe of group.cfg.probes || []) {
+          if (!peers.some(([, cfg]) => watch(cfg, probe)))
+            enqueue(
+              changes,
+              eventFor(
+                host,
+                probe,
+                !active,
+                { ...rule, ...rule.targets?.[probe] },
+                level,
+                1,
+                true,
+              ),
+            );
+        }
+      } else {
+        const others = peers.filter(([, c]) => watch(c, source));
+        points = 1 + others.length;
+        const regions = new Set();
+        if (active) {
+          regions.add(group.cfg.region || host);
+          const onlinePeers = others.filter(([, c]) => online(c, time()));
+          for (const [id, cfg, value] of onlinePeers.length
+            ? await this.state.regions(source, onlinePeers)
+            : []) {
+            if (
+              prior(
+                value,
+                cfg.rules?.targets?.[source]?.failures ||
+                  cfg.rules?.failures ||
+                  3,
+              ).active
+            )
+              regions.add(cfg.region || id);
+          }
+          level = core.severity(regions.size);
+        }
       }
-      if (!ok) regions.add((await this.state.host(host))?.region || host);
-      level = core.severity(regions.size);
     }
-    const event = eventFor(host, source, ok, rule, level);
-    await this.history.record(event);
-    if (!event.muted) this.live.defer(notify(this.history, this.env, event));
+    enqueue(changes, eventFor(host, source, !active, rule, level, points));
   }
-  async alarm() {
+  drain() {
+    return drain(this.state, this.history, (e) =>
+      this.live.defer(notify(this.history, this.env, e, this.transport)),
+    );
+  }
+  async tick() {
     await this.state.schedule();
     const at = time();
-    const missing = Array.from(await this.state.hosts()).filter(
-      ([, cfg]) => at - cfg.last > (cfg.rules?.offline || 180),
-    );
-    if (missing.length) {
-      const previous = await this.state.offline(
-          missing.map(([k]) => k.slice(5)),
-        ),
-        changes = {};
-      for (const [key, cfg] of missing)
-        await this.observe(
-          key.slice(5),
-          "offline",
-          false,
-          cfg.rules || {},
-          previous,
-          changes,
-        );
+    this.live.invalidate([], at);
+    const entries = Array.from(await this.state.hosts(), ([k, c]) => [
+      k.slice(5),
+      c,
+    ]);
+    for (const [host, cfg] of entries.filter(([, c]) => !online(c, at))) {
+      const changes = {};
+      await this.observe(
+        host,
+        "offline",
+        0,
+        cfg.rules || {},
+        await this.state.offline([host]),
+        changes,
+        { cfg, entries },
+      );
       await this.state.saveOffline(changes);
     }
     await this.state.expireTickets(at);
-    const batch = await this.state.expired(at, this.step);
+    return { at, batch: await this.state.expired(at, this.step) };
+  }
+  async flush({ at, batch }) {
+    this.live.defer(this.drain());
+    this.live.defer(retry(this.history, this.env, this.transport));
     if (batch.length) {
       await this.history.flush(batch.map(([, b]) => b));
       await this.state.remove(batch.map(([k]) => k));
     }
-    this.live.defer(retry(this.history, this.env));
     if (((await this.state.lastCleanup()) || 0) < at) {
       const settings = await this.state.settings();
       await this.history.prune(

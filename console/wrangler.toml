@@ -5,4 +5,7 @@ compatibility_date = "2026-05-01"
 directory = "./dist"
 binding = "ASSETS"
 run_worker_first = true
-not_found_handling = "single-page-application"
+not_found_handling = "none"
+[vars]
+HUB_ORIGIN = "https://hub.example.invalid"
+MONITOR_ORIGIN = "https://monitor.example.invalid"

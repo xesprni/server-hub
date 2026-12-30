@@ -14,10 +14,18 @@ pub struct Sender {
 }
 impl Sender {
     pub fn configured() -> bool {
-        env::var_os("SMTP_HOST").is_some() || env::var_os("SMTP_TEST_PORT").is_some()
+        env::var_os("SMTP_HOST").is_some() || Self::lab_port().is_some()
+    }
+    #[cfg(feature = "lab")]
+    fn lab_port() -> Option<String> {
+        env::var("SMTP_TEST_PORT").ok()
+    }
+    #[cfg(not(feature = "lab"))]
+    fn lab_port() -> Option<String> {
+        None
     }
     pub fn new() -> anyhow::Result<Self> {
-        let transport = if let Ok(port) = env::var("SMTP_TEST_PORT") {
+        let transport = if let Some(port) = Self::lab_port() {
             // The test transport is hard-bound to loopback with no credentials.
             anyhow::ensure!(
                 env::var_os("SMTP_HOST").is_none() && env::var_os("SMTP_PASS").is_none()

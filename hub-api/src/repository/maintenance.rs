@@ -8,6 +8,7 @@ impl Store {
         archive_cutoff: i64,
         upgrade_cutoff: i64,
     ) -> Result<()> {
+        self.prune_events(at).await?;
         command_keys::Entity::delete_many()
             .filter(command_keys::Column::Expires.lte(at))
             .exec(&self.0)

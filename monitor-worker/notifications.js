@@ -1,86 +1,90 @@
-// Each channel leases its own delivery. A successful webhook is never replayed
-// merely because the Telegram request failed. Receivers deduplicate by event id.
+// Every channel has a separate durable claim. A crash may replay one idempotency key.
 const now = () => Math.floor(Date.now() / 1000);
-const loopback = /^http:\/\/127\.0\.0\.1:[0-9]+$/;
-function targets(env, event) {
-  const routes = env.RECIPIENTS ? JSON.parse(env.RECIPIENTS) : {};
-  const recipient = Object.hasOwn(routes, event.recipient)
-    ? routes[event.recipient]
-    : {};
-  const jobs = new Map();
+const http = async (channel, address, payload, id) => {
+  let url;
+  try {
+    url = new URL(address);
+  } catch {
+    return -1;
+  }
   if (
-    event.channels.includes("webhook") &&
-    (recipient.webhook || env.WEBHOOK)
-  ) {
-    jobs.set("webhook", [recipient.webhook || env.WEBHOOK, event]);
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    /^(localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(url.hostname)
+  )
+    return -1;
+  const r = await fetch(url, {
+    method: "POST",
+    body: JSON.stringify(payload),
+    headers: { "Content-Type": "application/json", "Idempotency-Key": id },
+    redirect: "manual",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (channel === "telegram" && r.ok && (await r.json()).ok !== true)
+    return 502;
+  return r.status;
+};
+function targets(env, event) {
+  let routes;
+  try {
+    routes = JSON.parse(env.RECIPIENTS || "{}");
+    if (!routes || Array.isArray(routes) || typeof routes !== "object")
+      throw Error();
+  } catch {
+    return [["configuration", null, null]];
   }
-  if (event.channels.includes("telegram")) {
-    const chat = recipient.chat || env.TELEGRAM_CHAT;
-    // A test-only loopback endpoint cannot carry the production bot token.
-    const local = env.TEST_TELEGRAM_ORIGIN;
-    if (local) {
-      if (!loopback.test(local)) throw Error("test endpoint must be loopback");
-      jobs.set("telegram", [
-        local + "/telegram",
-        { chat_id: "lab", text: JSON.stringify(event) },
-      ]);
-    } else if (env.TELEGRAM_KEY && chat) {
-      jobs.set("telegram", [
-        "https://api.telegram.org/bot" + env.TELEGRAM_KEY + "/sendMessage",
-        { chat_id: chat, text: JSON.stringify(event) },
-      ]);
-    }
-  }
+  const recipient = Object.hasOwn(routes, event.recipient)
+    ? routes[event.recipient] || {}
+    : {};
+  const jobs = [];
+  if (event.channels.includes("webhook") && (recipient.webhook || env.WEBHOOK))
+    jobs.push(["webhook", recipient.webhook || env.WEBHOOK, event]);
+  const chat = recipient.chat || env.TELEGRAM_CHAT;
+  if (event.channels.includes("telegram") && env.TELEGRAM_KEY && chat)
+    jobs.push([
+      "telegram",
+      "https://api.telegram.org/bot" + env.TELEGRAM_KEY + "/sendMessage",
+      { chat_id: chat, text: JSON.stringify(event) },
+    ]);
   return jobs;
 }
-export async function notify(db, env, event) {
+export async function notify(db, env, event, send = http) {
   const jobs = targets(env, event);
-  let all = true;
-  for (const [channel, [address, payload]] of jobs) {
-    const url = new URL(address);
-    if (url.protocol !== "https:" && !loopback.test(url.origin)) {
-      all = false;
-      continue;
-    }
-    const at = now();
-
-    const acquired = await db.claim(event.id, channel, at);
+  let complete = true;
+  const max = Math.min(
+    20,
+    Math.max(1, Number.parseInt(env.MAX_ATTEMPTS, 10) || 8),
+  );
+  for (const [channel, address, payload] of jobs) {
+    const acquired = await db.claim(event.id, channel, now());
     if (!acquired) {
-      if (!(await db.sent(event.id, channel))) all = false;
+      if (!(await db.sent(event.id, channel))) complete = false;
       continue;
     }
     let status = 0;
     try {
-      const r = await fetch(url, {
-        method: "POST",
-        body: JSON.stringify(payload),
-        headers: {
-          "Content-Type": "application/json",
-          "Idempotency-Key": event.id,
-        },
-        redirect: "manual",
-        signal: AbortSignal.timeout(5000),
-      });
-      status = r.status;
-      if (channel === "telegram" && r.ok && (await r.json()).ok !== true)
-        status = 502;
-    } catch {
-      status = 0;
-    }
-    const ok = status >= 200 && status < 300;
-
+      status = address ? await send(channel, address, payload, event.id) : -1;
+    } catch {}
+    const ok = status >= 200 && status < 300,
+      dead = status === -1 || acquired.attempts >= max;
     await db.settle(
       event.id,
       channel,
       acquired.attempts,
       status,
-      ok ? now() : null,
-      now() + Math.min(900, 2 ** Math.min(acquired.attempts, 10)),
+      ok ? now() : dead ? -1 : null,
+      now() + Math.min(900, 2 ** acquired.attempts),
     );
-    if (!ok) all = false;
+    if (!ok && !dead) complete = false;
   }
-  if (all) await db.complete(event.id);
+  if (complete) await db.complete(event.id);
 }
-export async function retry(db, env) {
-  for (const event of await db.due(now())) await notify(db, env, event);
+export async function retry(db, env, send) {
+  for (const event of await db.due(now()))
+    try {
+      await notify(db, env, event, send);
+    } catch {
+      console.warn("channel settlement pending");
+    }
 }

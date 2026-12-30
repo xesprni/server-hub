@@ -7,12 +7,26 @@ export class Live {
     for (const socket of this.ctx.getWebSockets(host))
       socket.close(1008, "revoked");
   }
-  count() {
-    return this.ctx.getWebSockets().length;
+  invalidate(events, now) {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState !== 1) continue;
+      const t = ws.deserializeAttachment();
+      if (
+        !t ||
+        t.expires <= now ||
+        !t.actor ||
+        events.some((e) => e.id > (t.stamp || 0) && t[e.kind] === e.target)
+      )
+        ws.close(1008, "expired or revoked");
+    }
+  }
+  count(host) {
+    return this.ctx.getWebSockets(host).length;
   }
   audience(host, at) {
     const active = [];
     for (const socket of this.ctx.getWebSockets(host)) {
+      if (socket.readyState !== 1) continue;
       if (socket.deserializeAttachment().expires <= at)
         socket.close(1008, "expired");
       else active.push(socket);

@@ -18,6 +18,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V, digest: &str) ->
         }
         "logout" => {
             tx.logout(digest).await?;
+            tx.invalidate("session", digest).await?;
             return Ok(json!({}));
         }
         "audit" => {
@@ -41,6 +42,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V, digest: &str) ->
             };
             tx.save_role(role, names(v, "permissions")?, names(v, "groups")?, menus)
                 .await?;
+            tx.invalidate("role", role).await?;
             Ok(json!({"ok":true}))
         }
         "grant" => {
@@ -61,6 +63,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V, digest: &str) ->
             )
             .await?;
             tx.revoke_sessions(name).await?;
+            tx.invalidate("actor", name).await?;
             Ok(json!({"key":s}))
         }
         _ => Err(MISSING),

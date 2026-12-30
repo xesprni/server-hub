@@ -9,6 +9,6 @@ pub fn setting(k: &str, default: i64) -> i64 {
     std::env::var(k)
         .ok()
         .and_then(|n| n.parse().ok())
-        .filter(|n| *n > 0)
+        .filter(|n| *n > 0 && *n <= i32::MAX as i64)
         .unwrap_or(default)
 }

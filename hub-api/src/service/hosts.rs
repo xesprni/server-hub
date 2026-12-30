@@ -37,9 +37,20 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             return Ok(json!({"enrollment":s}));
         }
         "hosts" => {
-            a.require("hosts")?;
+            ensure(a.can("hosts") || a.can("monitor"), DENY)?;
+            let rows = tx.hosts(a, v["after"].as_str().unwrap_or("")).await?;
             return Ok(V::Array(
-                tx.hosts(a).await?.into_iter().map(present).collect(),
+                rows.into_iter()
+                    .filter_map(|h| {
+                        if a.can("hosts") {
+                            Some(present(h))
+                        } else {
+                            a.authorize_host(&h, "monitor")
+                                .ok()
+                                .map(|_| json!({"id":h.id,"grp":h.grp}))
+                        }
+                    })
+                    .collect(),
             ));
         }
         "result" => return result(tx, a, num(v, "task_id")?).await,

@@ -17,7 +17,7 @@ export class History {
   constructor(env) {
     this.db = drizzle(env.DB);
   }
-  async history(hosts, { from, until, source, offset }) {
+  async history(hosts, { from, until, source, cursor }) {
     return this.db
       .select()
       .from(m)
@@ -25,13 +25,16 @@ export class History {
         and(
           inArray(m.host, hosts),
           gte(m.at, from),
+          cursor
+            ? sql`(${m.at},${m.host},${m.source})>(${cursor.at},${cursor.host},${cursor.source})`
+            : undefined,
           lt(m.at, until),
           source ? eq(m.source, source) : undefined,
         ),
       )
       .orderBy(m.at, m.host, m.source)
       .limit(1000)
-      .offset(offset || 0)
+
       .all();
   }
   async incidents(hosts) {
@@ -52,6 +55,7 @@ export class History {
         data: JSON.stringify(event),
         delivered: Number(event.muted),
       })
+      .onConflictDoNothing()
       .run();
   }
   async flush(samples) {
@@ -71,6 +75,7 @@ export class History {
             bytes,
             failed,
             step,
+            valid,
             detail,
           }) => ({
             host,
@@ -81,7 +86,11 @@ export class History {
             peak,
             bytes,
             failed,
-            detail: JSON.stringify({ ...detail, window: step }),
+            detail: JSON.stringify({
+              ...detail,
+              window: step,
+              valid: valid ?? n,
+            }),
           }),
         );
       writes.push(
@@ -104,6 +113,18 @@ export class History {
     if (writes.length) await this.db.batch(writes);
   }
   async prune(before) {
+    await this.db.batch([
+      this.db
+        .delete(d)
+        .where(
+          sql`id IN(SELECT id FROM incidents WHERE at<${before} ORDER BY at,id LIMIT 500)`,
+        ),
+      this.db
+        .delete(i)
+        .where(
+          sql`id IN(SELECT id FROM incidents WHERE at<${before} ORDER BY at,id LIMIT 500)`,
+        ),
+    ]);
     // D1 does not provide a portable DELETE LIMIT. Keep each cleanup bounded.
     await this.db.run(
       sql`DELETE FROM metric_5m WHERE rowid IN (SELECT rowid FROM metric_5m WHERE at<${before} LIMIT 500)`,
@@ -140,7 +161,13 @@ export class History {
       .run();
   }
   async complete(id) {
-    await this.db.update(i).set({ delivered: 1 }).where(eq(i.id, id)).run();
+    await this.db
+      .update(i)
+      .set({
+        delivered: sql`CASE WHEN EXISTS (SELECT 1 FROM notification_deliveries WHERE id=incidents.id AND sent=-1) THEN -1 ELSE 1 END`,
+      })
+      .where(eq(i.id, id))
+      .run();
   }
   async due(now) {
     const ids = this.db.select({ id: d.id }).from(d).where(eq(d.id, i.id));
@@ -151,7 +178,21 @@ export class History {
     const rows = await this.db
       .select({ data: i.data })
       .from(i)
-      .where(and(eq(i.delivered, 0), or(notExists(ids), exists(due))))
+      .where(
+        and(
+          eq(i.delivered, 0),
+          or(
+            notExists(ids),
+            exists(due),
+            notExists(
+              this.db
+                .select({ id: d.id })
+                .from(d)
+                .where(and(eq(d.id, i.id), isNull(d.sent))),
+            ),
+          ),
+        ),
+      )
       .orderBy(i.at)
       .limit(8);
     return rows.map((row) => JSON.parse(row.data));

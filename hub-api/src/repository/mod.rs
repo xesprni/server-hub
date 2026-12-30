@@ -5,6 +5,7 @@ mod files;
 mod fleet;
 mod identity;
 mod jobs;
+mod live;
 mod maintenance;
 mod meter;
 mod monitor;
