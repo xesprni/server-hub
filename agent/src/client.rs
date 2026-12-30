@@ -52,9 +52,10 @@ impl Agent {
     pub async fn poll(&self) -> Result<()> {
         spool::expire(&self.state, None);
         if let Some(receipt) = journal::read(&self.state, "receipt.json")? {
-            self.send("result", &receipt).await?;
+            let ack = self.send("result", &receipt).await?;
             journal::acknowledged(&self.state, "receipt.json")?;
-            if receipt["result"]["data"]["staged"].is_string()
+            if ack["activate"] == true
+                && receipt["result"]["data"]["staged"].is_string()
                 && env::var_os("HUB_SUPERVISED").is_some()
             {
                 std::process::exit(42)

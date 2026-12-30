@@ -87,22 +87,31 @@ pub(crate) async fn observed(tx: &Tx, t: &Task, rid: i64, result: &V) -> Result<
     let target = &r.plan["targets"][r.cursor as usize];
     let observed = &result["data"]["version"];
     let host = tx.host(&t.host).await?;
-    let valid = host.rev == t.rev
+    let valid = t.state == "sent"
+        && t.deadline > now()
+        && host.rev == t.rev
         && !host.revoked
         && result["unknown"] != true
         && observed.is_string()
         && (observed == &target["previous"] || observed == &r.plan["info"]["digest"])
         && is_healthy(result, observed);
-    let state = if valid {
-        let i = tx.instance(&t.host, &t.service, true).await?;
-        if i.rev != t.instance_rev || i.info["source"] != target["binding"] {
-            return Err(CONFLICT);
+    let valid = if valid {
+        match tx.instance(&t.host, &t.service, true).await {
+            Ok(i)
+                if i.adopted
+                    && i.rev == t.instance_rev
+                    && i.info["source"] == target["binding"] =>
+            {
+                tx.version(&i, observed).await?;
+                true
+            }
+            Err(DOWN) => return Err(DOWN),
+            _ => false,
         }
-        tx.version(&i, observed).await?;
-        "paused"
     } else {
-        "unknown"
+        false
     };
+    let state = if valid { "paused" } else { "unknown" };
     if !valid {
         tx.task_state(t.id, "unknown", Some(result.clone())).await?;
     }

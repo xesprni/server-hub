@@ -73,8 +73,15 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     } else {
         Some(a.name.as_str())
     };
-    let host = tx.transfer_host(&tid, owner).await?;
+    // Immutable identity lookup takes no row lock. Adoption and data paths then
+    // lock host, instance and transfer in that order. Cancellation needs no instance.
+    let (host, service) = tx.transfer_identity(&tid, owner).await?;
     let h = tx.host(&host).await?;
+    let instance = if op == "cancelTransfer" {
+        None
+    } else {
+        Some(tx.instance(&host, &service, false).await?)
+    };
     let t = tx.transfer(&tid, owner).await?;
     if op == "cancelTransfer" {
         ensure(
@@ -85,7 +92,8 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         return Ok(json!({"state":"cancelled"}));
     }
     a.authorize_host(&h, &t.mode)?;
-    let i = hosts::managed(tx, &t.host, &t.service).await?;
+    let i = instance.ok_or(DENY)?;
+    ensure(i.adopted && t.service == service && t.host == host, DENY)?;
     ensure(
         t.expires > now() && t.rev == h.rev && t.instance_rev == i.rev,
         CONFLICT,
@@ -168,6 +176,9 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     Ok(response(task))
 }
 pub(super) fn checked_receipt(t: &Task, result: &V) -> V {
+    if t.op == "file_chunk" && (num(&t.args, "size").is_err() || key(&t.args, "id").is_err()) {
+        return json!({"ok":false,"error":"retired file part"});
+    }
     if t.op == "file_meta" && result["ok"] != false {
         let max = setting("MAX_FILE_BYTES", MAX_FILE)
             .min(MAX_FILE)

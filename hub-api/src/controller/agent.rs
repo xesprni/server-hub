@@ -23,6 +23,6 @@ pub(super) async fn receipt(
     h: HeaderMap,
     Json(v): Json<V>,
 ) -> Result<Json<V>> {
-    hub.receipt(&validate(&h, &v)?, &v).await?;
-    Ok(Json(json!({"ok":true})))
+    let staged = hub.receipt(&validate(&h, &v)?, &v).await?;
+    Ok(Json(json!({"ok":true,"activate":staged})))
 }

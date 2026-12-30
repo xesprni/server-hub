@@ -35,10 +35,14 @@ impl Tx {
             .await?;
         Ok(())
     }
-    pub async fn transfer_host(&self, id: &str, owner: Option<&str>) -> Result<String> {
+    pub async fn transfer_identity(
+        &self,
+        id: &str,
+        owner: Option<&str>,
+    ) -> Result<(String, String)> {
         Files::find_by_id(id)
             .select_only()
-            .column(F::Host)
+            .columns([F::Host, F::Service])
             .filter(
                 owner
                     .map(|s| F::Actor.eq(s))

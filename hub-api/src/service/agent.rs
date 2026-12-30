@@ -95,7 +95,7 @@ impl Hub {
         tx.commit().await?;
         Ok(out)
     }
-    pub async fn receipt(&self, credential: &str, v: &V) -> Result<()> {
+    pub async fn receipt(&self, credential: &str, v: &V) -> Result<bool> {
         let id = num(v, "id")?;
         let result = &v["result"];
 
@@ -103,103 +103,120 @@ impl Hub {
         let h = tx.heartbeat(credential, None).await?;
         self.authenticated(credential)?;
         let t = tx.lock_task(&h.id, id).await?;
-        if matches!(t.state.as_str(), "sent" | "unknown") {
-            if t.verifies.is_some() {
-                inspection::finish(&tx, &h, &t, result).await?;
-                return tx.commit().await;
-            }
-            if t.release.is_none()
-                && inspection::mutation(&t.op)
-                && (t.state == "unknown" || h.rev != t.rev || t.deadline <= now())
+        // Only a live dispatch may apply a result. A replay still authenticates the
+        // host and its ownership, but cannot resurrect cleared arguments or effects.
+        if t.state != "sent" {
+            let staged = if t.op == "upgrade"
+                && t.state == "success"
+                && t.result.as_ref() == Some(result)
+                && result["data"]["staged"].is_string()
             {
-                if t.state == "sent" {
-                    tx.task_state(
-                        id,
-                        "unknown",
-                        Some(
-                            json!({"unknown":true,"ok":false,"error":"fresh inspection required"}),
-                        ),
-                    )
-                    .await?
+                match allowed(&tx, &h, &t).await {
+                    Ok(()) => tx
+                        .batch_for_task(&h.id, t.id)
+                        .await?
+                        .is_some_and(|j| result["data"]["staged"] == j.version),
+                    Err(DOWN) => return Err(DOWN),
+                    Err(_) => false,
                 }
-                return tx.commit().await;
+            } else {
+                false
+            };
+            tx.commit().await?;
+            return Ok(staged);
+        }
+        if t.verifies.is_some() {
+            inspection::finish(&tx, &h, &t, result).await?;
+            tx.commit().await?;
+            return Ok(false);
+        }
+        if let Err(e) = allowed(&tx, &h, &t).await {
+            if e == DOWN {
+                return Err(e);
             }
-            if t.op == "discover"
-                && (t.state == "unknown"
-                    || t.deadline <= now()
-                    || h.rev != t.rev
-                    || match allowed(&tx, &h, &t).await {
-                        Err(DOWN) => return Err(DOWN),
-                        Err(_) => true,
-                        Ok(()) => false,
-                    })
+            let uncertain = t.release.is_some() || inspection::mutation(&t.op);
+            tx.task_state(id,if uncertain {"unknown"}else{"denied"},Some(json!({"unknown":uncertain,"ok":false,"error":"dispatch expired or authorization changed"}))).await?;
+            if let Some(rid) = t.release
+                && release::recovery::current(&tx, &t, rid).await?
             {
-                tx.task_state(
-                    id,
-                    "denied",
-                    Some(json!({"ok":false,"error":"stale inventory"})),
+                let r = tx.release(rid, true).await?;
+                tx.transition(
+                    rid,
+                    "unknown",
+                    r.cursor,
+                    json!({"task":id,"host":h.id,"unknown":true,"at":now()}),
                 )
                 .await?;
-                return tx.commit().await;
             }
-            let normalized = transfers::checked_receipt(&t, result);
-            let result = &normalized;
-            let ok = result["ok"].as_bool().ok_or(BAD)?;
-            if let Some(rid) = t.release
-                && !release::recovery::current(&tx, &t, rid).await?
+            if t.op == "upgrade" {
+                tx.upgrade_state(id, "denied").await?;
+            }
+            tx.commit().await?;
+            return Ok(false);
+        }
+        let normalized = transfers::checked_receipt(&t, result);
+        let result = &normalized;
+        let ok = result["ok"].as_bool().ok_or(BAD)?;
+        if let Some(rid) = t.release
+            && !release::recovery::current(&tx, &t, rid).await?
+        {
+            tx.commit().await?;
+            return Ok(false);
+        }
+        let staged = t.op == "upgrade"
+            && ok
+            && result["unknown"] != true
+            && result["data"]["staged"].is_string()
+            && result["data"]["staged"] == t.args["version"];
+        let state = if result["unknown"] == true {
+            "unknown"
+        } else if ok {
+            "success"
+        } else {
+            "failed"
+        };
+        tx.task_state(id, state, Some(result.clone())).await?;
+        tx.audit(Audit {
+            actor: &t.actor,
+            action: &t.op,
+            target: &format!("{}/{id}", h.id),
+            result: if ok { 200 } else { 422 },
+            request_id: None,
+        })
+        .await?;
+        if !ok && t.op == "upgrade" {
+            tx.upgrade_state(id, "failed").await?;
+        }
+        if t.op.starts_with("file_") {
+            transfers::receipt(&tx, &t, result).await?
+        }
+        if ok && t.op == "discover" {
+            let data = &result["data"];
+            let items = inventory(&data["instances"])?;
+            tx.inventory(&h.id, data["engines"].clone(), items).await?;
+        }
+        if let Some(rid) = t.release {
+            if t.op == "release_check"
+                || t.state == "unknown"
+                || t.deadline <= now()
+                || h.rev != t.rev
             {
-                tx.commit().await?;
-                return Ok(());
-            }
-            let state = if result["unknown"] == true {
-                "unknown"
-            } else if ok {
-                "success"
+                release::recovery::observed(&tx, &t, rid, result).await?;
+            } else if state == "unknown" {
+                let r = tx.release(rid, true).await?;
+                tx.transition(
+                    rid,
+                    "unknown",
+                    r.cursor,
+                    json!({"task":id,"host":h.id,"at":now(),"unknown":true}),
+                )
+                .await?
             } else {
-                "failed"
-            };
-            tx.task_state(id, state, Some(result.clone())).await?;
-            tx.audit(Audit {
-                actor: &t.actor,
-                action: &t.op,
-                target: &format!("{}/{id}", h.id),
-                result: if ok { 200 } else { 422 },
-                request_id: None,
-            })
-            .await?;
-            if !ok && t.op == "upgrade" {
-                tx.upgrade_state(id, "failed").await?;
-            }
-            if t.op.starts_with("file_") {
-                transfers::receipt(&tx, &t, result).await?
-            }
-            if ok && t.op == "discover" {
-                let data = &result["data"];
-                let items = inventory(&data["instances"])?;
-                tx.inventory(&h.id, data["engines"].clone(), items).await?;
-            }
-            if let Some(rid) = t.release {
-                if t.op == "release_check"
-                    || t.state == "unknown"
-                    || t.deadline <= now()
-                    || h.rev != t.rev
-                {
-                    release::recovery::observed(&tx, &t, rid, result).await?;
-                } else if state == "unknown" {
-                    let r = tx.release(rid, true).await?;
-                    tx.transition(
-                        rid,
-                        "unknown",
-                        r.cursor,
-                        json!({"task":id,"host":h.id,"at":now(),"unknown":true}),
-                    )
-                    .await?
-                } else {
-                    release::advance(&tx, rid, &t, result).await?
-                }
+                release::advance(&tx, rid, &t, result).await?
             }
         }
-        tx.commit().await
+        tx.commit().await?;
+        Ok(staged)
     }
 }
 fn inventory(v: &V) -> Result<&[V]> {
