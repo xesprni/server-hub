@@ -2,19 +2,18 @@ import { lineCode } from "./presentation/alerts";
 import { useMemo, useState, type ReactNode } from "react";
 import { StreamNotice } from "./ui/StreamNotice";
 import { StatePanel } from "./ui/status";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ZoomOut } from "lucide-react";
 import { phrase, txt } from "./locale";
 import { Paths, Compare } from "./monitor/detail/Paths";
 import { HostHeader } from "./monitor/detail/HostHeader";
 import { Trend, Inspector } from "./monitor/charts/Trend";
 import { Canvas } from "./monitor/charts/Canvas";
 import { Segments } from "./motion/Segments";
-import { SyncReadout } from "./monitor/charts/SyncReadout";
+import { useCharts } from "./monitor/charts/useCharts";
 import { useMonitor } from "./hooks/useMonitor";
 import { type Snapshot, bytes } from "./telemetry";
 import { Usage } from "./monitor/fleet/Machine";
 import { show, series, type Plot } from "./series";
-import { readingAt } from "./chart";
 const ranges = [
   ["live", phrase("实时")],
   ["1", phrase("1 小时")],
@@ -36,45 +35,57 @@ export function Monitor({
 }) {
   const { range, setRange, info, axis, points, reload, feed, error } =
     useMonitor(host.id, host.timeout ?? 180, !!host.at);
-  const [cursor, move] = useState<number>(),
-    [wide, setWide] = useState(false),
+  const [wide, setWide] = useState(false),
     [compare, overlay] = useState(false),
-    [window, setWindow] = useState<number[]>(),
+    [hidden, hide] = useState<string[]>([]),
     [inspection, open] = useState<{ title: string; id: string }>();
   const live = range === "live";
-  const { lines, trends, times } = useMemo(() => {
-    const { lines, trends } = series(points, host, live);
-    const times = new Set<number>();
-    for (const t of [...trends, ...lines.flatMap((l) => [l.latency, l.loss])]) {
-      if (window)
-        t.points = t.points.filter(
-          (p) => p.at >= window[0] && p.at <= window[1],
-        );
-      for (const p of t.points) times.add(p.at);
-    }
-    return { lines, trends, times: [...times].sort((a, b) => a - b) };
-  }, [points, host, window, live]);
-  const controls = {
-    axis: window ?? axis,
-    times,
+  const { lines, trends } = useMemo(
+    () => series(points, host, live),
+    [points, host, live],
+  );
+  const groups = useMemo(() => {
+    const plots = [...trends, ...lines.flatMap((l) => [l.latency, l.loss])];
+    const groups = new Map<string, Plot[]>(
+      plots.map((plot) => [plot.id, [plot]]),
+    );
+    groups.set("traffic", trends.slice(4, 6));
+    if (compare)
+      groups.set(
+        "compare",
+        lines
+          .filter((l) => !hidden.includes(l.id))
+          .map((l) => ({ ...l.latency, label: lineCode(l.id) })),
+      );
+    const inspected = inspection && groups.get(inspection.id);
+    if (inspected) groups.set("inspector", inspected);
+    return groups;
+  }, [lines, trends, hidden, compare, inspection]);
+  const { controls, clear, reset, linked, toggle, zoomed } = useCharts(
+    groups,
+    axis,
     live,
-    waiting: live && !points.length,
-    cursor,
-    move,
-    zoom: (a: number, b: number) => setWindow([a, b]),
-  };
-  const plots = [...trends, ...lines.flatMap((l) => [l.latency, l.loss])];
-  const inspected = plots.find((plot) => plot.id === inspection?.id);
+    live && !points.length,
+  );
+  const traffic = controls("traffic");
+  const linkHint = linked
+    ? txt(
+        "按采样时间联动定位和缩放",
+        "Sync cursors by sample time and zoom all charts",
+      )
+    : txt(
+        "仅定位和缩放当前图表",
+        "Move the cursor and zoom only in the current chart",
+      );
   const inspect = (t: Plot, name: string) => {
-    move(undefined);
+    clear();
     open({ title: host.id + " · " + name, id: t.id });
   };
   const t = host.traffic;
   const resource = (item: Plot) => (
-    <div className="chart-card" key={item.label}>
+    <div className="chart-card" key={item.id}>
       <Trend
-        item={item}
-        controls={controls}
+        controls={controls(item.id)}
         inspect={() => inspect(item, item.label)}
       />
     </div>
@@ -92,33 +103,40 @@ export function Monitor({
               items={ranges}
               value={range}
               choose={(v) => {
-                setWindow(undefined);
-                move(undefined);
+                reset();
                 setRange(v);
               }}
               label={txt("时间范围", "Time range")}
             />
           </div>
           <div className="range-controls-right">
-            {window && (
-              <button
-                className="btn btn-secondary btn-sm"
-                onClick={() => setWindow(undefined)}
-              >
-                {txt("重置缩放", "Reset zoom")}
-              </button>
-            )}
+            <button
+              type="button"
+              role="switch"
+              className="switch chart-link"
+              aria-checked={linked}
+              aria-description={linkHint}
+              title={linkHint}
+              onClick={toggle}
+            >
+              <span className="switch-track" aria-hidden="true" />
+              {txt("图表联动", "Chart sync")}
+            </button>
             {lines.length > 1 && (
               <button
                 className={"chip-toggle " + (compare ? "is-active" : "")}
                 aria-pressed={compare}
-                onClick={() => overlay(!compare)}
+                onClick={() => {
+                  clear("compare");
+                  overlay(!compare);
+                  hide([]);
+                }}
               >
                 {txt("四线同图对比", "Compare paths")}
               </button>
             )}
             <button
-              className="chip-toggle rail-expanded-only"
+              className="chip-toggle wide-chart-toggle"
               aria-pressed={wide}
               onClick={() => setWide(!wide)}
             >
@@ -128,9 +146,18 @@ export function Monitor({
             </button>
             <button
               className="btn btn-ghost btn-icon btn-sm"
+              aria-label={txt("重置缩放", "Reset zoom")}
+              title={txt("重置缩放", "Reset zoom")}
+              disabled={!zoomed}
+              onClick={reset}
+            >
+              <ZoomOut />
+            </button>
+            <button
+              className="btn btn-ghost btn-icon btn-sm"
               aria-label={phrase("重新读取趋势")}
               onClick={() => {
-                setWindow(undefined);
+                reset();
                 reload();
               }}
             >
@@ -144,20 +171,19 @@ export function Monitor({
         <StatePanel kind="error" code={error} retry={reload} />
       ) : (
         <>
-          <SyncReadout
-            cursor={cursor}
-            info={info}
-            span={controls.axis[1] - controls.axis[0]}
-            items={[
-              ...lines.map((l) => ({
-                ...l.latency,
-                label: lineCode(l.id),
-              })),
-              ...trends.slice(0, 2),
-            ]}
-          />
-          {compare && <Compare lines={lines} controls={controls} />}
+          {compare && (
+            <Compare
+              lines={lines}
+              controls={controls("compare")}
+              hidden={hidden}
+              set={(ids) => {
+                clear();
+                hide(ids);
+              }}
+            />
+          )}
           <Paths
+            info={info}
             lines={lines}
             controls={controls}
             host={host}
@@ -182,27 +208,20 @@ export function Monitor({
               <div className="carrier-card-head">
                 {txt("下载与上传", "Download and upload")}
                 <div className="chip-group">
-                  {trends.slice(4, 6).map((it) => (
+                  {traffic.items.map((it) => (
                     <span
                       key={it.label}
                       className="header-note mono"
                       style={{ color: it.color }}
                     >
                       {it.label}{" "}
-                      {show(
-                        readingAt(it.points, cursor)?.value ?? null,
-                        it.unit,
-                      )}
+                      {show(traffic.read(it)?.value ?? null, it.unit)}
                     </span>
                   ))}
                 </div>
               </div>
               <div className="chart-pane">
-                <Canvas
-                  items={trends.slice(4, 6)}
-                  controls={controls}
-                  height={195}
-                />
+                <Canvas controls={traffic} height={195} />
               </div>
             </section>
             <section className="panel flex flex-col gap-3">
@@ -241,15 +260,14 @@ export function Monitor({
             </h2>
           </div>
           <div className="resources-grid">{trends.slice(6).map(resource)}</div>
-          {inspection && inspected && (
+          {inspection && groups.has("inspector") && (
             <Inspector
-              item={inspected}
               title={inspection.title}
               range={ranges.find((r) => r.key === range)!.node}
-              controls={controls}
+              controls={controls("inspector")}
               close={() => {
                 open(undefined);
-                move(undefined);
+                clear("inspector");
               }}
             />
           )}

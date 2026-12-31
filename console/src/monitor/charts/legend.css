@@ -64,7 +64,7 @@
 }
 
 .chart-live-wait {
-  height: 108px;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -102,39 +102,4 @@
   100% {
     transform: translateX(260%);
   }
-}
-
-.sync-readout-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 9px 14px;
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  font-size: var(--text-xs);
-  margin-bottom: 14px;
-}
-.sync-readout-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-.sync-kv {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.sync-kv .k {
-  color: var(--ink-tertiary);
-  font-family: var(--font-sans);
-}
-.sync-kv .v {
-  color: var(--ink-primary);
-  font-weight: 600;
 }

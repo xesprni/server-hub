@@ -32,7 +32,31 @@ try {
         .locator(".gate button[type=submit], .gate .btn-primary")
         .last()
         .click();
-      await p.locator(".carriers-grid .chart-stage svg").first().waitFor();
+      await p
+        .locator('.carriers-grid .wave[d^="M"]')
+        .first()
+        .waitFor({ state: "attached" });
+      const link = p.getByRole("switch", {
+        name: lang === "en" ? "Chart sync" : "图表联动",
+      });
+      assert.equal(await link.getAttribute("aria-checked"), "false");
+      assert.equal(
+        await p.locator(".sync-readout-bar, .readout-track").count(),
+        0,
+      );
+      const local = p.locator(".carriers-grid .chart-stage").first();
+      await local.press("End");
+      assert.equal(await p.locator(".chart-crosshair-line").count(), 1);
+      assert.equal(await local.locator(".cross-tip").count(), 1);
+      await link.press("Space");
+      assert.equal(await link.getAttribute("aria-checked"), "true");
+      assert.equal(await p.locator(".cross-tip").count(), 0);
+      await p.reload();
+      await p
+        .locator('.carriers-grid .wave[d^="M"]')
+        .first()
+        .waitFor({ state: "attached" });
+      assert.equal(await link.getAttribute("aria-checked"), "true");
       await p
         .locator(".range-controls-right button[aria-pressed]")
         .first()
@@ -58,12 +82,9 @@ try {
               w: rect.width,
             };
           };
-          return [
-            overlay,
-            btn,
-            region,
-            document.querySelector(".sync-readout-bar"),
-          ].map(coord);
+          return [overlay, btn, region, document.querySelector(".topbar")].map(
+            coord,
+          );
         });
       const [, button] = await rects();
       if (button.y > height - 30)
@@ -106,9 +127,14 @@ try {
 
       assert.deepEqual(delta(start, active), [0, 0, 0, 0]);
       assert.ok(once);
-      assert.ok(opened.stats.includes("ms"));
       const inspector = p.locator(".inspector");
       const outages = await inspector.locator("[data-band=outage]").count();
+      if (outages && !opened.stats.includes("ms")) {
+        assert.deepEqual(
+          await inspector.locator(".inspector-stats strong").allTextContents(),
+          ["—", "—", "—", "—"],
+        );
+      } else assert.ok(opened.stats.includes("ms"));
       assert.equal(
         await inspector.locator(".legend-swatch-outage").count(),
         Number(outages > 0),
@@ -131,7 +157,7 @@ try {
             configured[0].split(" ").slice(-2).join(" "),
           ),
         );
-      assert.equal(active[3].h, width === 390 ? 64 : 40);
+      assert.equal(await p.locator(".sync-readout-bar").count(), 0);
       await p.keyboard.press("ArrowLeft");
       assert.equal(await p.locator(".inspector .cross-tip").count(), 1);
       await p.keyboard.press("Escape");
@@ -161,6 +187,7 @@ try {
       await p.mouse.move(r.x - r.w * 0.19, r.y);
       await p.mouse.down();
       await p.mouse.move(r.x + r.w * 0.18, r.y, { steps: 6 });
+      await p.locator(".chart-brush-rect").waitFor();
       assert.equal(await p.locator(".chart-brush-rect").count(), 1);
       const coords = await rects();
       assert.deepEqual(delta(start, coords), [0, 0, 0, 0]);
@@ -170,6 +197,7 @@ try {
       });
       await reset.waitFor();
       await reset.click();
+      await canvas.evaluate((el) => el.scrollIntoView({ block: "center" }));
       const [z, , , bar] = await rects();
       z.y = Math.max(z.y, bar.top + bar.h + 14);
       const client = await p.context().newCDPSession(p);
@@ -185,7 +213,60 @@ try {
             type === "touchEnd" ? [] : [{ x: z.x + z.w * offset, y: z.y }],
         });
       }
-      await reset.waitFor();
+      assert.equal(await reset.isEnabled(), true);
+      const zoomLabels = await canvas
+        .locator(".chart-axis-text")
+        .allTextContents();
+      await link.press("Enter");
+      assert.equal(await link.getAttribute("aria-checked"), "false");
+      assert.equal(await reset.isEnabled(), true);
+      assert.deepEqual(
+        await canvas.locator(".chart-axis-text").allTextContents(),
+        zoomLabels,
+      );
+      await reset.click();
+      assert.equal(
+        await p.locator(".chart-crosshair-line, .chart-brush-rect").count(),
+        0,
+      );
+      await canvas.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      const [c] = await rects();
+      const other = p.locator(".carriers-grid .chart-stage").first();
+      const labels = (chart) =>
+        chart.locator(".chart-axis-text").allTextContents();
+      const before = await labels(other),
+        initial = await labels(canvas);
+      await canvas.evaluate((el) =>
+        el.addEventListener(
+          "gotpointercapture",
+          (event) => {
+            el.dataset.pointer = String(event.pointerId);
+          },
+          { once: true },
+        ),
+      );
+      await p.mouse.move(c.x - c.w * 0.2, c.y);
+      await p.mouse.down();
+      await p.mouse.move(c.x, c.y);
+      await canvas.locator(".chart-brush-rect").waitFor();
+      await canvas.evaluate((el) =>
+        el.releasePointerCapture(Number(el.dataset.pointer)),
+      );
+      await p.mouse.move(c.x + 5, c.y);
+      await p.waitForTimeout(80);
+      assert.equal(await p.locator(".chart-brush-rect,.cross-tip").count(), 0);
+      await p.mouse.up();
+      assert.equal(await reset.isDisabled(), true);
+      await p.mouse.move(c.x - c.w * 0.2, c.y);
+      await p.mouse.down();
+      await p.mouse.move(c.x + c.w * 0.2, c.y, { steps: 5 });
+      assert.equal(await p.locator(".cross-tip").count(), 1);
+      assert.equal(await p.locator(".chart-brush-rect").count(), 1);
+      await p.mouse.up();
+      assert.deepEqual(await labels(other), before);
+      assert.notDeepEqual(await labels(canvas), initial);
+      await p.reload();
+      assert.equal(await link.getAttribute("aria-checked"), "false");
       console.log(name, "PASS stable pointer keyboard brush focus touch");
       await p.close();
     }

@@ -65,6 +65,17 @@
 .range-scroll::-webkit-scrollbar {
   display: none;
 }
+.chart-link {
+  min-height: 30px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+@media (width < 1240px) {
+  .wide-chart-toggle {
+    display: none;
+  }
+}
 .range-controls-right {
   display: flex;
   align-items: center;
@@ -96,6 +107,23 @@
   margin-bottom: 20px;
 }
 
+/* Break lines by available space, never by a changing RX/TX value. */
+.traffic-quota-grid .chip-group {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+}
+.traffic-quota-grid .chip-group span {
+  white-space: nowrap;
+}
+@media (width < 768px) {
+  .traffic-quota-grid .carrier-card-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .traffic-quota-grid .chip-group {
+    grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  }
+}
 .section-bar {
   display: flex;
   align-items: center;

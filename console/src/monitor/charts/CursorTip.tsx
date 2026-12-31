@@ -1,22 +1,23 @@
-import { readingAt } from "../../chart";
+import type { WindowControls } from "./useCharts";
 import { phrase, txt } from "../../locale";
-import { show, type Plot } from "../../series";
+import { show } from "../../series";
 import { timeLabel } from "./model";
 
 export function CursorTip({
-  items,
+  controls,
   span,
   cursor,
 }: {
-  items: Plot[];
+  controls: WindowControls;
   span: number;
   cursor: number;
 }) {
+  const { items, read } = controls;
   return (
-    <div className="cross-tip">
+    <div className="cross-tip" data-at={cursor}>
       {timeLabel(cursor, span, true)} ·{" "}
       {items.map((it) => {
-        const p = readingAt(it.points, cursor);
+        const p = read(it);
         return (
           <span key={it.id}>
             <i className="carrier-swatch" style={{ background: it.color }} />

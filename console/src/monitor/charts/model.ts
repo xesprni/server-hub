@@ -6,7 +6,7 @@ export function withGaps(points: PlotPoint[]) {
     if (prev && prev.gap && p.at - prev.at > prev.gap * 1.6) {
       // Represent an entire missing interval with one null, regardless of its duration.
       const at = prev.at + prev.gap;
-      result.push({ at, gap: p.at - at, value: null });
+      result.push({ at, gap: p.at - at, value: null, placeholder: true });
     }
     result.push(p);
   }
@@ -36,12 +36,16 @@ export function stats(points: PlotPoint[]) {
     mean: count ? total / count : null,
   };
 }
-export function ceiling(value: number) {
+export function ceiling(value: number, previous = 0) {
   if (value <= 0) return 1;
   const step = 10 ** Math.floor(Math.log10(value / 2));
-  return (
-    ([1, 2, 2.5, 5, 10].find((n) => n * step * 2 >= value) ?? 10) * step * 2
-  );
+  const next =
+    ([1, 2, 2.5, 5, 10].find((n) => n * step * 2 >= value) ?? 10) * step * 2;
+  // A peak leaving the rolling window should not halve the scale just
+  // before another sample crosses the same tick. Always grow immediately.
+  return previous > next && previous <= next * 2 && value > next * 0.9
+    ? previous
+    : next;
 }
 export const timeLabel = (at: number, span: number, wide = false) => {
   const d = new Date(at * 1000);
@@ -49,10 +53,9 @@ export const timeLabel = (at: number, span: number, wide = false) => {
   const time = two(d.getHours()) + ":" + two(d.getMinutes());
   const date = two(d.getMonth() + 1) + "/" + two(d.getDate());
   if (span > 180 * 86400) return String(d.getFullYear()).slice(-2) + "/" + date;
+  if (span <= 1200) return time + ":" + two(d.getSeconds());
   if (wide || span === 86400) return date + " " + time;
-  return span > 86400
-    ? date
-    : time + (span <= 1200 ? ":" + two(d.getSeconds()) : "");
+  return span > 86400 ? date : time;
 };
 export function nearest(times: number[], at: number) {
   let i = 0,

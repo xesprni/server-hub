@@ -35,6 +35,10 @@ try {
       constructor(...args) {
         super(...args);
         window.socket = this;
+        // The deterministic clock below supplies all samples for this test.
+        this.addEventListener("message", (event) => {
+          if (event.isTrusted) event.stopImmediatePropagation();
+        });
       }
     };
   });
@@ -55,7 +59,7 @@ try {
   const rect = await chart.boundingBox();
   const x = rect.x + rect.width * 0.5,
     y = rect.y + rect.height * 0.55;
-  const clock = p.locator(".sync-readout-bar strong");
+  const clock = chart.locator(".cross-tip");
   await p.mouse.move(x, y);
   assert.doesNotMatch(await clock.innerText(), /:/);
   await p.mouse.down();
@@ -87,6 +91,84 @@ try {
         new MessageEvent("message", { data: JSON.stringify(frame) }),
       );
     }, gpu);
+  // Isolate the pointer from the clock. Holding without physical motion
+  // must not turn into a brush as the live window slides underneath it.
+  const epoch = Math.floor(Date.now() / 1000) - 2000;
+  const frame = async (n) =>
+    p.evaluate(
+      ({ n, epoch }) => {
+        const at = epoch + n * 10;
+        window.socket.dispatchEvent(
+          new MessageEvent("message", {
+            data: JSON.stringify({
+              at,
+              samples: [
+                { source: "ct", value: n, detail: { loss: 0 } },
+                {
+                  source: "host",
+                  value: 42,
+                  detail: n === 49 ? {} : { rx: 988.5e6, tx: 976.5e6 },
+                },
+                ...(n % 3 === 1
+                  ? [{ source: "bgp", value: 52, detail: { loss: 0 } }]
+                  : []),
+              ],
+            }),
+          }),
+        );
+      },
+      { n, epoch },
+    );
+  for (let n = 0; n <= 90; n++) await frame(n);
+  const ct = p.locator(".carriers-grid .chart-stage").first();
+  await ct.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const bounds = await ct.boundingBox();
+  await p.mouse.move(bounds.x + 38 + (bounds.width - 43) / 2, bounds.y + 4);
+  const hair = ct.locator(".chart-crosshair-line");
+  const start = await hair.boundingBox();
+  const time = () => ct.locator(".cross-tip").getAttribute("data-at");
+  const at = Number(await time());
+  await p.mouse.down();
+  for (let n = 91; n <= 94; n++) await frame(n);
+  await p.waitForFunction(
+    (at) =>
+      Number(document.querySelector(".carriers-grid .cross-tip")?.dataset.at) >=
+      at + 40,
+    at,
+  );
+  assert.equal((await hair.boundingBox()).x, start.x);
+  await p.mouse.up();
+  assert.equal(
+    await p.getByRole("button", { name: "重置缩放" }).isDisabled(),
+    true,
+  );
+  assert.equal(await p.locator(".cross-tip").count(), 1);
+  console.log(
+    "PASS stationary pointer follows live time without drift or accidental zoom",
+  );
+  await p.setViewportSize({ width: 390, height: 844 });
+  const traffic = p.locator(".traffic-quota-grid .chart-stage");
+  // Wait for the viewport change and the SVG's ResizeObserver before
+  // capturing coordinates. The hover assertions below use that fixed box.
+  await p.waitForFunction(() => {
+    const stage = document.querySelector(".traffic-quota-grid .chart-stage");
+    return (
+      stage.clientWidth > 250 &&
+      stage.clientWidth < 390 &&
+      stage.querySelector("svg").viewBox.baseVal.width === stage.clientWidth
+    );
+  });
+  await traffic.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const box = await traffic.boundingBox();
+  for (const pos of [0.5, 0.6, 0.5]) {
+    await p.mouse.move(box.x + 70 + (box.width - 75) * pos, box.y + 2);
+    await traffic.locator(".cross-tip").waitFor();
+    assert.equal((await traffic.boundingBox()).y, box.y);
+  }
+  console.log(
+    "PASS narrow traffic header remains fixed for missing and long readings",
+  );
+  await p.setViewportSize({ width: 984, height: 1027 });
   await push(false);
   const line = p.locator(".carrier-card").filter({ hasText: "联通" }).first();
   await line.locator("button").first().click();

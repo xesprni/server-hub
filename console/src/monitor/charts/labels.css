@@ -63,14 +63,9 @@
 .chart-legend {
   border-radius: var(--r-sm);
 }
-.sync-readout-bar {
-  border-radius: 0;
-  position: sticky;
-  top: var(--topbar-height);
-  z-index: var(--z-sticky);
-}
-.wave,
-.impulses {
+/* Rolling paths change sample identity on each tick. Interpolating by
+   vertex index separates the curve from its markers and fill. */
+.chart-stage:not(.is-live) :is(.wave, .impulses) {
   transition: d var(--dur-fast) var(--ease-standard);
 }
 .carrier-title {
@@ -95,30 +90,6 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-}
-/* A stable readout track keeps the pointer target fixed during scrubbing. */
-.sync-readout-bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px 14px;
-}
-.readout-track {
-  height: 22px;
-  line-height: 22px;
-  min-width: 0;
-  overflow: auto hidden;
-  white-space: nowrap;
-  scrollbar-width: none;
-}
-.readout-track .sync-readout-metrics {
-  width: max-content;
-  flex-wrap: nowrap;
-  line-height: 22px;
-  gap: 14px;
-}
-.sync-readout-metrics .carrier-swatch {
-  width: 7px;
-  height: 7px;
 }
 .chart-pane-top {
   flex-wrap: nowrap;
@@ -155,7 +126,9 @@
   overflow-wrap: anywhere;
 }
 .chart-stage .cross-tip {
-  max-width: 100%;
+  max-width: calc(100% - 4px);
+  contain: layout style;
+  font-variant-numeric: tabular-nums;
   display: flex;
   gap: 4px 10px;
   flex-wrap: wrap;
@@ -170,41 +143,6 @@
 }
 .chart-stage {
   overflow: clip;
-}
-@media (max-width: 767px) {
-  .readout-track {
-    white-space: normal;
-  }
-  .readout-track .sync-readout-metrics {
-    display: grid;
-    grid-template-columns: repeat(4, max-content);
-    gap: 2px 16px;
-  }
-}
-.sync-readout-bar {
-  height: 40px;
-  min-height: 40px;
-  grid-template-columns: minmax(0, 1fr);
-  padding: 8px 14px;
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
-}
-.readout-track {
-  scrollbar-width: none;
-  max-width: 100%;
-}
-@media (max-width: 767px) {
-  .sync-readout-bar {
-    height: 64px;
-    min-height: 64px;
-    position: sticky;
-    top: var(--topbar-height);
-  }
-  .readout-track {
-    line-height: 21px;
-    height: 44px;
-  }
 }
 .preferences {
   display: flex;
@@ -231,9 +169,9 @@
 .inspector .chart-stage:focus-visible {
   outline-offset: 4px;
 }
-.chart-stage .cross-tip {
-  background: var(--bg-surface);
-  opacity: 1;
+.chart-stage.is-live .cross-tip:has(> span:only-child) {
+  width: min(100%, 188px);
+  justify-content: space-between;
 }
 .chart-stage .cross-tip span {
   display: inline-flex;

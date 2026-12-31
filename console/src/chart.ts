@@ -4,19 +4,19 @@ import type { Point } from "./models";
 // Only the drawn marker moves to the first observed interval.
 export const plottedAt = (p: Point) => p.intervals?.[0]?.[0] ?? p.at;
 export function highlightAt(points: Point[], cursor: number) {
-  const p = readingAt(points, cursor);
-  return p?.value != null && cursor === p.at ? plottedAt(p) : cursor;
+  const p = sampleAt(points, cursor);
+  return p?.value != null ? plottedAt(p) : cursor;
 }
 export function snapBucket(
   series: { points: Point[] }[],
   at: number,
-  nearest: number,
+  fallback: number,
 ) {
-  let distance = Math.abs(nearest - at);
-  let key = nearest;
+  let distance = Infinity;
+  let key = fallback;
   for (const { points } of series) {
     const p = readingAt(points, at);
-    if (p?.value == null || plottedAt(p) === p.at) continue;
+    if (!p || p.placeholder || !covers(p, at)) continue;
     const d = Math.abs(plottedAt(p) - at);
     if (d < distance) {
       key = p.at;
@@ -82,4 +82,25 @@ export function readingAt<T extends Point>(data: T[], at?: number) {
   }
   const value = data[lo - 1];
   return value && at - value.at < (value.gap ?? 60) ? value : undefined;
+}
+
+// A previous bucket can contain a pointer, but it cannot stand in for
+// another series' observation. Only equal sample / bucket keys may link.
+export function sampleAt<T extends Point>(
+  points: T[],
+  at?: number,
+  observed?: number,
+) {
+  const p = readingAt(points, at);
+  if (at == null) return p;
+  if (!p || p.at !== at || (observed != null && !covers(p, observed))) return;
+  return p;
+}
+
+function covers(p: Point, at: number) {
+  return (
+    at >= p.at &&
+    at < p.at + (p.gap ?? 60) &&
+    (!p.intervals?.length || p.intervals.some(([a, b]) => a <= at && at < b))
+  );
 }

@@ -1,19 +1,12 @@
 import { phrase } from "./locale";
-import type { RecordItem } from "./models";
-export type PlotPoint = {
-  at: number;
-  value: number | null;
-  gap?: number;
-  outage?: boolean;
+import type { Point, RecordItem } from "./models";
+export type PlotPoint = Point & {
   outageCount?: number;
   peak?: number;
   min?: number;
   weight?: number;
   coverage?: number;
   legacy?: boolean;
-  partial?: boolean;
-  intervals?: [number, number][];
-  outages?: [number, number][];
 };
 export type Reading = {
   source: string;

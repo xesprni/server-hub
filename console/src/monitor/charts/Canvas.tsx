@@ -1,44 +1,36 @@
 import { CursorTip } from "./CursorTip";
 import { useId, useMemo, useLayoutEffect, useRef, useState } from "react";
-import type { Plot } from "../../series";
+import type { WindowControls } from "./useCharts";
+import { locate } from "./timeline";
 import { Trace, scale } from "./Trace";
-import { readingAt, highlightAt, snapBucket } from "../../chart";
+import { highlightAt } from "../../chart";
 import { ceiling, timeLabel, commonGaps, nearest } from "./model";
 import { phrase, txt } from "../../locale";
 import { show } from "../../series";
 import { format } from "../../telemetry";
-export type WindowControls = {
-  axis: number[];
-  times: number[];
-  cursor?: number;
-  live: boolean;
-  waiting: boolean;
-  move: (v?: number) => void;
-  zoom: (a: number, b: number) => void;
-};
 export function Canvas({
-  items,
   controls,
   height = 114,
   inspector = false,
 }: {
-  items: Plot[];
   controls: WindowControls;
   height?: number;
   inspector?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [w, size] = useState(300),
-    [drag, start] = useState<number>();
+  const [w, size] = useState(300);
   useLayoutEffect(() => {
     if (!ref.current) return;
     const obs = new ResizeObserver(([e]) =>
-      size(Math.max(120, Math.round(e.contentRect.width))),
+      size(Math.max(120, e.contentRect.width)),
     );
     obs.observe(ref.current);
     return () => obs.disconnect();
   }, []);
   const {
+    items,
+    brush,
+    guide,
     axis: [from, to],
     times,
     cursor,
@@ -65,6 +57,7 @@ export function Canvas({
         ),
       ]
     : [];
+  const [previous, remember] = useState(0);
   const max = useMemo(
     () =>
       unit === "%"
@@ -78,8 +71,13 @@ export function Canvas({
                 ),
               0,
             ),
+            live ? previous : 0,
           ),
-    [unit, items],
+    [unit, items, live, previous],
+  );
+  useLayoutEffect(
+    () => remember(live && !waiting ? max : 0),
+    [live, waiting, max],
   );
   const box = useMemo(
     () => ({
@@ -98,25 +96,27 @@ export function Canvas({
   const { x, y } = scale(box),
     span = to - from,
     ticks = w >= 460 ? 5 : 3;
-  const position = (clientX: number) => {
-    const at =
-      from +
-      Math.max(
-        0,
-        Math.min(
-          1,
-          (clientX - ref.current!.getBoundingClientRect().left - box.left) /
-            (box.right - box.left),
-        ),
-      ) *
-        span;
-    const key = times[nearest(times, at)] ?? at;
-    return live ? key : snapBucket(items, at, key);
+  const pending = useRef<number | undefined>(undefined);
+  const cancel = () => {
+    if (pending.current != null) cancelAnimationFrame(pending.current);
+    pending.current = undefined;
   };
+  useLayoutEffect(() => cancel, [controls.linked, waiting, w]);
+  const clear = () => {
+    cancel();
+    move();
+  };
+  const fraction = (clientX: number) => {
+    const rect = ref.current!.getBoundingClientRect();
+    const px = ((clientX - rect.left) * w) / rect.width;
+    return Math.max(0, Math.min(1, (px - box.left) / (box.right - box.left)));
+  };
+  const drag = brush?.visible ? from + span * brush.start : undefined;
   const crosshair =
-    cursor != null && items.length === 1
+    guide ??
+    (cursor != null && items.length === 1 && controls.read(items[0])
       ? highlightAt(items[0].points, cursor)
-      : cursor;
+      : cursor);
   const label = (n: number) =>
     inspector || unit.startsWith("B")
       ? show(n, unit)
@@ -124,7 +124,8 @@ export function Canvas({
   return (
     <div
       ref={ref}
-      className="chart-stage"
+      className={"chart-stage" + (live ? " is-live" : "")}
+      style={{ height }}
       tabIndex={0}
       role="group"
       aria-label={items.map((i) => i.label).join(", ") + phrase("趋势")}
@@ -133,20 +134,21 @@ export function Canvas({
           !["ArrowLeft", "ArrowRight", "Home", "End", "Escape"].includes(e.key)
         )
           return;
+        cancel();
         if (!inspector || e.key !== "Escape") e.preventDefault();
         if (e.key === "Escape") {
           move();
-          start(undefined);
           return;
         }
+        if (!times.length) return;
         const i =
           cursor == null
             ? e.key === "ArrowLeft"
               ? times.length
               : -1
             : nearest(times, cursor);
-        move(
-          times[
+        move({
+          at: times[
             e.key === "Home"
               ? 0
               : e.key === "End"
@@ -159,34 +161,57 @@ export function Canvas({
                     ),
                   )
           ],
-        );
+        });
       }}
       onPointerDown={(e) => {
+        if (!e.isPrimary || e.button !== 0 || waiting) return;
+        cancel();
         e.currentTarget.setPointerCapture(e.pointerId);
-        const at = position(e.clientX);
-        move(at);
-        start(at);
+        const start = fraction(e.clientX);
+        move(
+          { fraction: start },
+          { pointer: e.pointerId, start, x: e.clientX },
+        );
       }}
-      onPointerMove={(e) => move(position(e.clientX))}
-      onPointerUp={(e) => {
-        const end = position(e.clientX);
+      onPointerMove={(e) => {
         if (
-          drag != null &&
-          Math.abs(nearest(times, drag) - nearest(times, end)) >= 2
-        ) {
-          zoom(Math.min(drag, end), Math.max(drag, end));
-          move();
-        }
-        start(undefined);
+          !e.isPrimary ||
+          waiting ||
+          // Capture loss and a final move can share the same React render.
+          (e.buttons &&
+            (brush?.pointer !== e.pointerId ||
+              !e.currentTarget.hasPointerCapture(e.pointerId)))
+        )
+          return;
+        const { clientX } = e;
+        cancel();
+        pending.current = requestAnimationFrame(() => {
+          pending.current = undefined;
+          const visible = brush && Math.abs(clientX - brush.x) >= 6;
+          move({ fraction: fraction(clientX) }, brush && { ...brush, visible });
+        });
       }}
-      onPointerCancel={() => {
-        start(undefined);
-        move();
+      onPointerUp={(e) => {
+        if (!brush || brush.pointer !== e.pointerId) return;
+        cancel();
+        const end = fraction(e.clientX);
+        const a = locate(controls, { fraction: brush.start }, live).at;
+        const b = locate(controls, { fraction: end }, live).at;
+        if (
+          Math.abs(e.clientX - brush.x) >= 6 &&
+          Math.abs(nearest(times, a) - nearest(times, b)) >= 2
+        )
+          zoom(a, b);
+        else move({ fraction: end });
+      }}
+      onPointerCancel={clear}
+      onLostPointerCapture={() => {
+        if (brush) clear();
       }}
       onPointerLeave={(e) => {
-        if (e.pointerType === "mouse" && drag == null) move();
+        if (e.pointerType !== "touch" && !brush) clear();
       }}
-      onBlur={() => move()}
+      onBlur={clear}
     >
       {waiting ? (
         <div className="chart-live-wait">
@@ -197,6 +222,7 @@ export function Canvas({
         <>
           <svg
             className="chart-svg graph"
+            preserveAspectRatio="none"
             viewBox={"0 0 " + w + " " + height}
             aria-hidden
           >
@@ -271,9 +297,9 @@ export function Canvas({
                 ))}
               </>
             )}
-            {items.map((it, i) => (
+            {items.map((it) => (
               <Trace
-                key={i}
+                key={it.id}
                 plot={it}
                 box={box}
                 single={items.length === 1}
@@ -285,8 +311,8 @@ export function Canvas({
                 {drag != null && (
                   <rect
                     className="chart-brush-rect"
-                    x={x(Math.min(drag, cursor))}
-                    width={Math.abs(x(drag) - x(cursor))}
+                    x={x(Math.min(drag, guide ?? cursor))}
+                    width={Math.abs(x(drag) - x(guide ?? cursor))}
                     y={box.top}
                     height={box.base - box.top}
                   />
@@ -296,7 +322,7 @@ export function Canvas({
                   d={`M${x(crosshair ?? cursor)} ${box.top}V${box.base}`}
                 />
                 {items.map((it, i) => {
-                  const v = readingAt(it.points, cursor)?.value;
+                  const v = controls.read(it)?.value;
                   return v == null ? null : (
                     <circle
                       key={i}
@@ -313,7 +339,7 @@ export function Canvas({
             )}
           </svg>
           {cursor != null && (
-            <CursorTip items={items} cursor={cursor} span={span} />
+            <CursorTip controls={controls} cursor={cursor} span={span} />
           )}
           {!items.some((t) =>
             t.points.some((p) => p.value != null || p.outage),

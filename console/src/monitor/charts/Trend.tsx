@@ -3,10 +3,10 @@ import { useMemo } from "react";
 import { show, type Plot } from "../../series";
 import { Dialog } from "../../ui/controls";
 import { phrase, txt } from "../../locale";
-import { readingAt } from "../../chart";
 import { format } from "../../telemetry";
 import { missing, stats, timeLabel } from "./model";
-import { Canvas, type WindowControls } from "./Canvas";
+import { Canvas } from "./Canvas";
+import type { WindowControls } from "./useCharts";
 
 function magnitude(unit: string, peak: number | null) {
   if (!unit.startsWith("B")) return { unit: unit.trim(), factor: 1 };
@@ -56,17 +56,16 @@ export function Stats({
   );
 }
 export function Trend({
-  item,
   controls,
   inspect,
   prefix = "",
 }: {
-  item: Plot;
   controls: WindowControls;
   inspect: () => void;
   prefix?: string;
 }) {
-  const point = readingAt(item.points, controls.cursor),
+  const [item] = controls.items;
+  const point = controls.read(item),
     title = phrase("放大") + prefix + item.label;
   const unit = useMemo(
     () =>
@@ -108,17 +107,13 @@ export function Trend({
         </div>
       </div>
       <Stats item={item} />
-      <Canvas
-        items={[item]}
-        controls={controls}
-        height={item.loss ? 88 : 118}
-      />
+      <Canvas controls={controls} height={item.loss ? 88 : 118} />
     </div>
   );
 }
 export function Legend({
-  threshold,
   item,
+  threshold,
   controls,
 }: {
   threshold?: number;
@@ -235,17 +230,16 @@ function HistoryNote({
 }
 export function Inspector({
   title,
-  item,
   controls,
   close,
   range,
 }: {
   title: string;
-  item: Plot;
   controls: WindowControls;
   close: () => void;
   range: string;
 }) {
+  const [item] = controls.items;
   const [from, to] = controls.axis;
   return (
     <Dialog title={title} close={close}>
@@ -269,7 +263,7 @@ export function Inspector({
         </div>
         <Stats item={item} large />
         {!controls.live && <HistoryNote item={item} from={from} to={to} />}
-        <Canvas items={[item]} controls={controls} height={290} inspector />
+        <Canvas controls={controls} height={290} inspector />
         <Legend item={item} controls={controls} />
         <footer className="actions justify-end">
           <button className="btn btn-secondary" data-dismiss onClick={close}>

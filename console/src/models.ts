@@ -57,6 +57,7 @@ export interface Receipt {
   result?: { ok: boolean; error?: string; data: TaskData };
 }
 export interface Point {
+  placeholder?: boolean;
   outage?: boolean;
   partial?: boolean;
   intervals?: [number, number][];

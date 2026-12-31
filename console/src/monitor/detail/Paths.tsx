@@ -1,21 +1,24 @@
 import { lineCode } from "../../presentation/alerts";
-import { useState } from "react";
 import { phrase, txt } from "../../locale";
 import { exceeded, type Snapshot } from "../../telemetry";
 import type { Plot, series } from "../../series";
 import { Pill } from "../../ui/status";
 import { Trend, Legend } from "../charts/Trend";
-import { Canvas, type WindowControls } from "../charts/Canvas";
+import { Canvas } from "../charts/Canvas";
+import type { ChartControls, WindowControls } from "../charts/useCharts";
 type Lines = ReturnType<typeof series>["lines"];
-type Props = { lines: Lines; controls: WindowControls };
+type Props = { lines: Lines; controls: ChartControls; info: string };
 export function Compare({
   lines,
   controls,
+  hidden,
+  set,
 }: {
   lines: Lines;
   controls: WindowControls;
+  hidden: string[];
+  set: (ids: string[]) => void;
 }) {
-  const [hidden, set] = useState<string[]>([]);
   return (
     <div className="chart-card">
       <div className="carrier-card-head flex-wrap">
@@ -48,18 +51,13 @@ export function Compare({
         </div>
       </div>
       <div className="chart-pane">
-        <Canvas
-          items={lines
-            .filter((l) => !hidden.includes(l.id))
-            .map((l) => ({ ...l.latency, label: lineCode(l.id) }))}
-          controls={controls}
-          height={205}
-        />
+        <Canvas controls={controls} height={205} />
       </div>
     </div>
   );
 }
 export function Paths({
+  info,
   lines,
   host,
   controls,
@@ -75,9 +73,10 @@ export function Paths({
       <div className="section-bar">
         <h2 className="section-title">{phrase("线路质量")}</h2>
         <span className="section-bar-hint">
+          {info} ·{" "}
           {txt(
-            "标题显示当前状态，曲线显示所选时段。拖动框选放大。",
-            "Current status in header. Drag across a chart to zoom.",
+            "悬停、触摸或按 ← → 定位，拖动框选放大。",
+            "Hover, tap or use ← → to inspect. Drag to zoom.",
           )}
         </span>
       </div>
@@ -153,8 +152,7 @@ export function Paths({
                     <Trend
                       key={item.label}
                       prefix={l.name + " · "}
-                      item={item}
-                      controls={controls}
+                      controls={controls(item.id)}
                       inspect={() => view(item)}
                     />
                   ))}

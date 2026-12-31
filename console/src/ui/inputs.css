@@ -211,9 +211,11 @@ label .select-wrap > .select {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
   transition: transform var(--dur-base) var(--ease-spring);
 }
+.switch[aria-checked="true"] .switch-track,
 .switch input:checked + .switch-track {
   background: var(--accent);
 }
+.switch[aria-checked="true"] .switch-track::after,
 .switch input:checked + .switch-track::after {
   transform: translateX(16px);
 }
