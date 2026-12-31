@@ -1,15 +1,36 @@
 import { invalidate, lifetime, token as activeToken } from "./client/session";
 import { phrase } from "./locale";
-import type { Row, Receipt } from "./models";
+import type { Account, Row, Receipt } from "./models";
 export type { Row } from "./models";
 export const base = import.meta.env.VITE_HUB || "http://127.0.0.1:8080";
 export const monitor = import.meta.env.VITE_MONITOR || "http://127.0.0.1:8787";
-export async function request<T = Row>(
+export class TaskAttestationDenied extends Error {}
+export function submitTaskFence<T>(id: string, body: Row, signer: Account) {
+  return send<T>(
+    "/tasks/" + id + "/fence",
+    body,
+    "POST",
+    activeToken(),
+    undefined,
+    signer,
+  );
+}
+export function request<T = Row>(
   path: string,
   body?: Row,
   method = body ? "POST" : "GET",
   token = activeToken(),
   signal?: AbortSignal,
+) {
+  return send<T>(path, body, method, token, signal);
+}
+async function send<T>(
+  path: string,
+  body: Row | undefined,
+  method: string,
+  token: string | null,
+  signal?: AbortSignal,
+  signer?: Account,
 ): Promise<T> {
   const session = lifetime();
   const guard = AbortSignal.any([
@@ -35,6 +56,35 @@ export async function request<T = Row>(
       response.status === 401
         ? phrase("凭据无效或会话已过期，请重新登录")
         : phrase("当前角色或主机策略不允许此操作");
+    // A task's first signer is not exposed by GET /tasks. Only this POST
+    // can be a local countersignature refusal after a fresh identity check.
+    if (
+      response.status === 403 &&
+      signer &&
+      token &&
+      token === activeToken() &&
+      method === "POST" &&
+      /^\/tasks\/[1-9]\d{0,18}\/fence$/.test(path)
+    ) {
+      const fresh = await request<Account>(
+        "/me",
+        undefined,
+        "GET",
+        token,
+        guard,
+      ).catch(() => undefined);
+      if (
+        fresh &&
+        !guard.aborted &&
+        token === activeToken() &&
+        Array.isArray(fresh.permissions) &&
+        fresh.permissions.includes("admin") &&
+        !fresh.scope &&
+        (!fresh.menus?.length || fresh.menus.includes("hosts")) &&
+        JSON.stringify(fresh) === JSON.stringify(signer)
+      )
+        throw new TaskAttestationDenied(message);
+    }
     if (path !== "/sessions" && token === activeToken())
       invalidate(session, message);
     throw Object.assign(Error(message), { status: response.status });

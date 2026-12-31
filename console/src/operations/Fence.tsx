@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useConfirmation } from "../ui/confirmation";
 import { useAccess } from "../shell/Access";
 import { useQuery } from "../hooks/useQuery";
 import { QueryState } from "../ui/QueryState";
@@ -26,24 +27,36 @@ function Attestation({
     target.prior && (!check.data || target.prior.rev === check.data.rev)
       ? target.prior
       : undefined;
-  const { busy, error, receipt, submit } = useFence(target);
+  const { busy, error, receipt, submit } = useFence(target, me!);
+  const { ask, dialog } = useConfirmation();
   const [service, select] = useState(target.service ?? ""),
     [digest, input] = useState("");
   const [isolated, isolate] = useState(false),
     [expired, expire] = useState(false),
     [distinct, confirm] = useState(false);
-  const mismatch = prior && prior.evidence !== digest;
+  const mismatch = !!prior && prior.evidence !== digest;
   const self = prior && prior.by === me?.name;
-  const ready =
+  const verified =
     (!lookup || check.data?.revoked === true) &&
-    !self &&
-    !mismatch &&
     isolated &&
     expired &&
     distinct &&
     /^[\da-fA-F]{64}$/.test(digest) &&
     !/^0+$/.test(digest) &&
     /^[\w.-]{1,80}$/.test(service);
+  const ready = verified && !self && !mismatch;
+  const restart = async () => {
+    if (busy || !verified || !mismatch) return;
+    if (
+      await ask(
+        txt(
+          "新摘要会使原首签失效。发布仍将被阻断，并需要另一位在职管理员使用新摘要复签。确认重新发起首签？",
+          "The new digest replaces the original signature. The release stays blocked until a different active administrator signs the same new digest. Start over?",
+        ),
+      )
+    )
+      await submit(service, digest, true);
+  };
   return (
     <Dialog
       drawer
@@ -52,6 +65,7 @@ function Attestation({
       close={() => close(!!receipt)}
     >
       <section className="dialog fence-form">
+        {dialog}
         <h2>
           {label}
           <Button variant="ghost" data-dismiss disabled={busy}>
@@ -80,7 +94,7 @@ function Attestation({
             )}
           </p>
         )}
-        {prior && (
+        {prior && !receipt && (
           <p>
             {txt("首签管理员", "First signer")} · {prior.by}
             <code>{prior.evidence}</code>
@@ -94,7 +108,7 @@ function Attestation({
             )}
           </p>
         )}
-        {self && (
+        {self && !receipt && (!digest || !mismatch) && (
           <p role="alert">
             {txt(
               "不能复签自己的证据。",
@@ -136,69 +150,90 @@ function Attestation({
               if (ready) void submit(service, digest);
             }}
           >
-            <label>
-              {phrase("服务")}
-              <input
-                name="service"
-                required
-                value={service}
-                readOnly={!!target.service}
-                onChange={(e) => select(e.target.value)}
-              />
-            </label>
-            <label>
-              {txt("隔离证据摘要", "Isolation evidence")} · SHA-256
-              <input
-                name="evidence_sha256"
-                required
-                autoComplete="off"
-                maxLength={64}
-                value={digest}
-                onChange={(e) => input(e.target.value)}
-              />
-            </label>
-            {digest && mismatch && (
-              <p role="alert">
-                {txt("与首签摘要不一致", "Digest differs from first signature")}
-              </p>
-            )}
-            <label>
-              <input
-                type="checkbox"
-                checked={isolated}
-                onChange={(e) => isolate(e.target.checked)}
-              />
-              {txt(
-                "已确认退役、物理隔离并撤销凭据",
-                "Retirement, physical isolation and revocation verified",
+            <fieldset disabled={busy}>
+              <label>
+                {phrase("服务")}
+                <input
+                  name="service"
+                  required
+                  value={service}
+                  readOnly={!!target.service}
+                  onChange={(e) => select(e.target.value)}
+                />
+              </label>
+              <label>
+                {txt("隔离证据摘要", "Isolation evidence")} · SHA-256
+                <input
+                  name="evidence_sha256"
+                  required
+                  autoComplete="off"
+                  maxLength={64}
+                  value={digest}
+                  onChange={(e) => input(e.target.value)}
+                />
+              </label>
+              {digest && mismatch && (
+                <p role="alert">
+                  {txt(
+                    "与首签摘要不一致",
+                    "Digest differs from first signature",
+                  )}
+                </p>
               )}
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={expired}
-                onChange={(e) => expire(e.target.checked)}
-              />
-              {txt(
-                "原任务已超期，结果仍未知",
-                "Original deadline passed and result still unknown",
-              )}
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={distinct}
-                onChange={(e) => confirm(e.target.checked)}
-              />
-              {txt(
-                "已独立核对证据。如为复签，我与首签人不同且摘要完全一致。",
-                "I independently verified the evidence. If countersigning, I am a different administrator using the identical digest.",
-              )}
-            </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={isolated}
+                  onChange={(e) => isolate(e.target.checked)}
+                />
+                {txt(
+                  "已确认退役、物理隔离并撤销凭据",
+                  "Retirement, physical isolation and revocation verified",
+                )}
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={expired}
+                  onChange={(e) => expire(e.target.checked)}
+                />
+                {txt(
+                  "原任务已超期，结果仍未知",
+                  "Original deadline passed and result still unknown",
+                )}
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={distinct}
+                  onChange={(e) => confirm(e.target.checked)}
+                />
+                {txt(
+                  "已独立核对证据。如为复签，我与首签人不同且摘要完全一致。",
+                  "I independently verified the evidence. If countersigning, I am a different administrator using the identical digest.",
+                )}
+              </label>
+            </fieldset>
             {error && <p role="alert">{error}</p>}
             <Button disabled={!ready || busy} variant="destructive">
               {txt("提交隔离证据", "Submit attestation")}
             </Button>
+            {mismatch && digest && (
+              <div className="actions">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="danger-outline max-w-full whitespace-normal"
+                  disabled={!verified || busy}
+                  onClick={restart}
+                >
+                  {txt(
+                    "提交新摘要并重新发起首签",
+                    "Replace digest and sign again",
+                  )}
+                </Button>
+              </div>
+            )}
           </form>
         )}
       </section>
@@ -233,6 +268,7 @@ export function Fence({
       </Button>
       {open && (
         <Attestation
+          key={JSON.stringify([target.task, target.prior])}
           target={target}
           close={(changed) => {
             set(false);

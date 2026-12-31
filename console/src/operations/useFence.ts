@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { request } from "../api";
+import type { Account } from "../models";
+import { request, submitTaskFence, TaskAttestationDenied } from "../api";
 import { txt } from "../locale";
 
 export type FenceTarget = {
@@ -11,11 +12,11 @@ export type FenceTarget = {
 };
 type Receipt = { state: string; requires_second_admin?: boolean };
 
-export function useFence(target: FenceTarget) {
+export function useFence(target: FenceTarget, signer: Account) {
   const [busy, wait] = useState(false),
     [error, fail] = useState(""),
     [receipt, record] = useState<Receipt>();
-  async function submit(service: string, evidence: string) {
+  async function submit(service: string, evidence: string, restart = false) {
     if (busy || receipt) return;
     wait(true);
     fail("");
@@ -28,10 +29,11 @@ export function useFence(target: FenceTarget) {
             task: Number(task),
             action: "fence",
           })
-        : await request<Receipt>("/tasks/" + task + "/fence", body);
+        : await submitTaskFence<Receipt>(task, body, signer);
       if (
         (r.requires_second_admin === true && r.state === "unknown") ||
-        (!r.requires_second_admin &&
+        (!restart &&
+          !r.requires_second_admin &&
           r.state === (release ? "aborted" : "resolved"))
       )
         record(r);
@@ -43,6 +45,15 @@ export function useFence(target: FenceTarget) {
           ),
         );
     } catch (e) {
+      if (e instanceof TaskAttestationDenied) {
+        fail(
+          txt(
+            "不能复签自己的证据。请确认首签人仍有管理权限，并由另一位在职管理员核签。",
+            "You cannot countersign your own evidence. Verify the first signer still has admin access and ask a different active administrator to sign.",
+          ),
+        );
+        return;
+      }
       fail(
         (e as { status?: number }).status === 409
           ? txt(

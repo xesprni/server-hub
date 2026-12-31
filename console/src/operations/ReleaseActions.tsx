@@ -42,7 +42,7 @@ export function ReleaseActions({
   const cannotInspect =
     target.loading || !!target.error || blocked || !last?.task;
   const prior =
-    last?.action === "fence" && last.by && last.evidence
+    last?.action === "fence" && last.task && last.by && last.evidence
       ? { by: last.by, evidence: last.evidence, rev: last.rev }
       : undefined;
   const names: Record<string, string> = {
