@@ -21,6 +21,7 @@ export function Buy({
     "/auth?next=" +
     encodeURIComponent("products/" + p.slug + "?months=" + price.months);
   const add = async () => {
+    if (busy) return;
     if (!profile) {
       navigate(signIn);
       return;
@@ -33,7 +34,7 @@ export function Buy({
         <button
           className="secondary"
           data-add={p.slug}
-          disabled={busy}
+          aria-disabled={busy}
           onClick={add}
         >
           <ShoppingBag />

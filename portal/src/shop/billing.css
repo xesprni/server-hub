@@ -229,31 +229,28 @@
     flex-wrap: wrap;
   }
 }
+
+.shop.printed-copy {
+  display: none;
+}
+.balance-card strong {
+  color: white;
+}
 @media print {
-  body:has(.receipt) #root * {
-    visibility: hidden;
+  body:has(.printed-copy) #root,
+  body:has(.printed-copy) dialog.sheet,
+  body:has(.printed-copy) dialog.sheet::backdrop {
+    display: none !important;
   }
-  body:has(.receipt) dialog.sheet,
-  body:has(.receipt) dialog.sheet .receipt,
-  body:has(.receipt) dialog.sheet .receipt * {
-    visibility: visible;
-  }
-  body:has(.receipt) dialog.sheet {
-    position: absolute;
-    inset: 0;
-    inline-size: 100%;
-    block-size: auto;
-    box-shadow: none;
-    overflow: visible;
+  body .shop.printed-copy {
+    display: grid;
+    position: static;
     background: white;
     color: black;
-    animation: none;
-  }
-  body:has(.receipt) dialog.sheet::backdrop {
-    background: white;
-  }
-  body:has(.receipt) dialog.sheet .buttons,
-  body:has(.receipt) .dialog-inner header {
-    display: none;
+    --ink: #121520;
+    --text: #354050;
+    --muted: #445566;
+    --line: #ccd2da;
+    padding: 12mm;
   }
 }
