@@ -31,7 +31,9 @@ export default function Auth() {
     login = mode === "login";
   const next = new URLSearchParams(location.search).get("next");
   const target =
-    next && ["account", "services", "finance"].includes(next)
+    next &&
+    (["account", "services", "finance", "cart", "products"].includes(next) ||
+      /^products\/[a-z][a-z0-9-]{1,63}\?months=(1|3|6|12)$/.test(next))
       ? "/" + next
       : "/account";
   useEffect(() => {

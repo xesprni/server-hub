@@ -22,9 +22,9 @@
   "retry": "Reload",
   "failed": "Unable to load. Check your connection and try again.",
   "cartEmpty": "Your cart is empty",
-  "cartText": "Explore and compare plans now. Cart and checkout will open later.",
-  "financeText": "Orders and balances are coming later. Your transactions will appear here.",
-  "servicesText": "Subscriptions are not on sale yet. Compare data, regions and terms to find the right plan.",
+  "cartText": "Choose a plan and return here to check out.",
+  "financeText": "View balances, orders and receipts here.",
+  "servicesText": "Your plans and expiry dates appear here after purchase.",
   "messagesText": "No messages yet. Service updates will appear here once available.",
   "signInText": "Sign in to manage your profile and security.",
   "explore": "Explore plans and pricing",
@@ -54,6 +54,7 @@
   "SESSION_EXPIRED": "Session expired. Sign in again.",
   "tryAgain": "Try again",
   "renderError": "Unable to display this page. Try again.",
-  "servicesGuest": "Sign in to see subscriptions, track data usage and find app import guides once purchases open in the next release.",
-  "financeGuest": "Sign in to view your balance, orders and receipts once top-ups and payments open in the next release."
+  "servicesGuest": "Sign in to review subscriptions, data allowances and import options.",
+  "financeGuest": "Sign in to manage your balance, top up online, track orders and print receipts.",
+  "INSUFFICIENT_FUNDS": "There are not enough funds. Refresh and review your payment."
 }

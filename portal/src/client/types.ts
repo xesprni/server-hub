@@ -23,6 +23,7 @@ export type Price = {
   exponent: 2;
 };
 export type Offer = {
+  revision: number;
   slug: string;
   title: string;
   description: string;

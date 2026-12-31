@@ -262,3 +262,20 @@
     padding-block-end: 10px;
   }
 }
+.buy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.buy-row .secondary,
+.buy-row .primary {
+  flex: 1;
+  padding-inline: 10px;
+  margin-block-start: 0;
+}
+.buy-row .link {
+  padding: 10px;
+}

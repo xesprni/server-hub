@@ -1,3 +1,4 @@
+import { Buy } from "./Buy";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -108,7 +109,7 @@ function Detail({ p }: { p: Offer }) {
             </button>
           ))}
           <Cost detail price={price} />
-          <p>{t("checkout")}</p>
+          <Buy p={p} price={price} detail />
           <Link className="secondary" to="/products">
             {t("more")}
           </Link>
@@ -135,6 +136,7 @@ function Card({ p, price }: { p: Offer; price: Price }) {
         {t("choose")}
         <ArrowRight className="forward" />
       </Link>
+      <Buy p={p} price={price} />
     </article>
   );
 }

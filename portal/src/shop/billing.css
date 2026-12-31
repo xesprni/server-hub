@@ -1,0 +1,259 @@
+.shop .balance-card {
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+  min-block-size: 238px;
+  max-inline-size: none;
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse at 75% 118%, #446cc8, transparent 58%),
+    linear-gradient(112deg, #0b152c, #163454 68%, #26355a);
+  color: white;
+  padding: clamp(28px, 4vw, 56px);
+  text-align: start;
+  box-shadow: var(--shadow);
+  margin-block-end: 36px;
+}
+.balance-card::before,
+.balance-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block-start: 8%;
+  inset-inline-start: 29%;
+  inline-size: 93%;
+  block-size: 110%;
+  border: 1px solid #baf7ff50;
+  border-radius: 50%;
+  transform: rotate(-18deg);
+  box-shadow:
+    0 0 60px #b4f9fe25,
+    inset 0 0 44px #b4f9fe23;
+}
+.balance-card::after {
+  transform: rotate(-28deg);
+  inset-block-start: 36%;
+}
+.balance-card strong {
+  font-size: clamp(2.5rem, 5.2vw, 4.35rem);
+  letter-spacing: -0.055em;
+  display: block;
+}
+.balance-card .primary {
+  background: white;
+  color: #101622;
+  border-radius: 30px;
+}
+.shop .balance-card small,
+.balance-card span {
+  color: #e0ebff;
+}
+.finance {
+  max-inline-size: 1040px;
+}
+.history,
+.shop .picker {
+  margin-block: 22px;
+}
+.history select {
+  inline-size: auto;
+  max-inline-size: 55%;
+  font-size: 0.875rem;
+}
+.shop .order-line {
+  text-align: start;
+  transition: background-color 0.18s;
+  padding-inline: 6px;
+  border-radius: 6px;
+}
+.order-line:hover {
+  background: var(--subtle);
+}
+.entry div:last-child {
+  text-align: end;
+}
+.mini {
+  inline-size: 42px;
+  block-size: 42px;
+  background: var(--tint);
+  color: var(--accent);
+  justify-content: center;
+  border-radius: 14px;
+  flex: none;
+}
+.shop .pill[data-status="fulfilled"] {
+  background: color-mix(in srgb, var(--ok) 9%, transparent);
+  color: var(--ok);
+}
+.shop-empty {
+  text-align: center;
+  padding-block: 50px;
+}
+.fund input {
+  font-size: 1.6rem;
+  block-size: 64px;
+}
+.payment {
+  justify-items: center;
+  text-align: center;
+  gap: 14px;
+  padding-block: 44px;
+}
+.payment h1 {
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+}
+.outcome {
+  inline-size: 44px;
+  block-size: 44px;
+  color: var(--accent);
+  stroke-width: 1.5;
+}
+[data-state="fulfilled"] .outcome {
+  color: var(--ok);
+}
+.pay-total {
+  font-size: 1.6rem;
+}
+.copy-field {
+  text-align: start;
+  font: 0.92rem var(--mono);
+  padding: 8px 12px;
+  flex-wrap: wrap;
+}
+.copy-field bdi {
+  flex: 1;
+}
+.transfer,
+.coin-pay,
+.simulation {
+  inline-size: min(100%, 440px);
+  margin-block: 8px;
+}
+.coin-pay {
+  justify-items: center;
+}
+.code-box {
+  inline-size: 172px;
+  block-size: 172px;
+  border-radius: 12px;
+}
+.simulation {
+  border: 1px dashed var(--strong);
+  border-radius: 18px;
+  padding: 18px;
+}
+.simulation strong {
+  color: var(--text);
+  font-size: 0.82rem;
+}
+.simulation .buttons {
+  margin-block-start: 12px;
+  gap: 6px;
+}
+.simulation button {
+  background: var(--subtle);
+  border-radius: 20px;
+  font-size: 0.8rem;
+  padding: 8px 14px;
+  min-block-size: 40px;
+}
+.simulation button:hover,
+.simulation [data-scenario="success"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.services-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  margin-block: 20px;
+}
+.service {
+  align-content: start;
+}
+.service h2 {
+  font-size: 1.6rem;
+}
+.service .shop-row {
+  padding: 4px 0;
+}
+.service .link {
+  justify-self: center;
+}
+@media (max-width: 850px) {
+  .checkout-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .shop .balance-card {
+    flex-direction: column;
+    align-items: start;
+    gap: 24px;
+    min-block-size: 0;
+  }
+  .shop .history {
+    padding-inline: 14px;
+  }
+  .shop .shop-row {
+    gap: 8px;
+  }
+  .order-line {
+    display: grid;
+    grid-template-columns: 1fr auto 18px;
+  }
+  .order-line .pill {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+  }
+  .order-line .usd {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .order-line svg {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .method-list {
+    grid-template-columns: 1fr;
+  }
+  .method-list button {
+    min-block-size: 52px;
+  }
+  .shop .entry .mini {
+    display: none;
+  }
+  .shop-head {
+    margin-block-end: 22px;
+  }
+  .shop .due {
+    flex-wrap: wrap;
+  }
+}
+@media print {
+  body:has(.receipt) #root * {
+    visibility: hidden;
+  }
+  body:has(.receipt) dialog.sheet,
+  body:has(.receipt) dialog.sheet .receipt,
+  body:has(.receipt) dialog.sheet .receipt * {
+    visibility: visible;
+  }
+  body:has(.receipt) dialog.sheet {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: auto;
+    box-shadow: none;
+    overflow: visible;
+    background: white;
+    color: black;
+    animation: none;
+  }
+  body:has(.receipt) dialog.sheet::backdrop {
+    background: white;
+  }
+  body:has(.receipt) dialog.sheet .buttons,
+  body:has(.receipt) .dialog-inner header {
+    display: none;
+  }
+}

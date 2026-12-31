@@ -100,7 +100,7 @@ function Languages({ close }: { close: () => void }) {
     </div>
   );
 }
-function Panel({
+export function Panel({
   children,
   title,
   close,
@@ -115,8 +115,13 @@ function Panel({
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
+    const trigger = document.activeElement;
     d.showModal();
-    return () => d.close();
+    return () => {
+      d.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected)
+        trigger.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <dialog
@@ -140,11 +145,17 @@ function Panel({
     </dialog>
   );
 }
-export function Sheet({ close }: { close: () => void }) {
+export function Sheet({
+  close,
+  children,
+}: {
+  close: () => void;
+  children?: ReactNode;
+}) {
   const { t } = useI18n();
   return (
     <Panel title={t("cart")} close={close} drawer>
-      <Empty area="cart" done={close} />
+      {children ?? <Empty area="cart" done={close} />}
     </Panel>
   );
 }

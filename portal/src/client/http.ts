@@ -46,10 +46,11 @@ export async function change<T = void>(
   path: string,
   body: unknown = {},
   method = "POST",
+  key?: string,
 ) {
   const { profile } = await read<Context>("/auth/context");
   if (
-    (path.startsWith("/me") || path === "/auth/logout") &&
+    (path.startsWith("/me") || key || path === "/auth/logout") &&
     (!profile || profile.id !== actor)
   ) {
     window.dispatchEvent(new Event("session-ended"));
@@ -63,7 +64,11 @@ export async function change<T = void>(
   if (!csrf) throw new ApiError("FORBIDDEN");
   return call<T>(path, {
     method,
-    headers: { "Content-Type": "application/json", "X-Portal-Csrf": csrf },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Portal-Csrf": csrf,
+      ...(key ? { "Idempotency-Key": key } : {}),
+    },
     body: JSON.stringify(body),
   });
 }

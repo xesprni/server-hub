@@ -29,6 +29,11 @@ import {
   Loading,
 } from "./ui/Boundary";
 import { Ambient } from "./ui/Ambient";
+const Checkout = page("Checkout", () => import("./shop/Checkout")),
+  Finance = page("Finance", () => import("./shop/Finance")),
+  Services = page("Services", () => import("./shop/Services")),
+  Payment = page("Payment", () => import("./shop/Payment")),
+  Cart = page("Cart", () => import("./shop/Cart"));
 const Home = page("Home", () => import("./home/Home")),
   Catalog = page("Catalog", () => import("./catalog/Catalog")),
   Auth = page("Auth", () => import("./auth/Auth")),
@@ -42,7 +47,7 @@ export default function App() {
     [contextError, contextFailure] = useState(""),
     [siteError, siteFailure] = useState(""),
     [retry, retryLoad] = useState(0),
-    [bag, cart] = useState(path === "/cart");
+    [bag, cart] = useState(false);
   const messages = usePack(lang, "common");
   const t = useMemo(() => format(lang, messages ?? {}), [lang, messages]);
   const revision = useRef(0);
@@ -220,11 +225,31 @@ export default function App() {
                       )
                     }
                   />
-                  {["services", "finance", "cart"].map((key) => (
+                  {Object.entries({
+                    services: Services,
+                    finance: Finance,
+                    cart: Cart,
+                    checkout: Checkout,
+                    "payment/:id": Payment,
+                  }).map(([key, View]) => (
                     <Route
                       key={key}
                       path={"/" + key}
-                      element={<Empty area={key} />}
+                      element={
+                        profile ? (
+                          <Namespace name="shop">
+                            <View key={profile.id} />
+                          </Namespace>
+                        ) : (
+                          <Empty
+                            area={
+                              ["checkout", "payment/:id"].includes(key)
+                                ? "finance"
+                                : key
+                            }
+                          />
+                        )
+                      }
                     />
                   ))}
                   <Route path="*" element={<Empty area="notFound" />} />
@@ -241,7 +266,19 @@ export default function App() {
               <span>USD</span>
             </footer>
           )}
-          {bag && <Sheet close={() => cart(false)} />}
+          {bag && (
+            <Sheet close={() => cart(false)}>
+              {profile ? (
+                <ChunkBoundary fallback={(retry) => <Problem retry={retry} />}>
+                  <Suspense fallback={<Loading />}>
+                    <Namespace name="shop">
+                      <Cart close={() => cart(false)} key={profile.id} />
+                    </Namespace>
+                  </Suspense>
+                </ChunkBoundary>
+              ) : null}
+            </Sheet>
+          )}
         </Store.Provider>
       )}
     </I18n.Provider>

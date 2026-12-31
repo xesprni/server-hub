@@ -19,10 +19,11 @@
   "total": "Term total",
   "average": "Monthly equivalent",
   "choose": "Select this plan",
-  "checkout": "Explore plans now. Checkout and activation will be available later.",
   "match": "No plans match this term and use case.",
   "reset": "Clear filters",
   "modeSmart": "Includes managed rules that separate direct and proxied connections.",
   "modeDirect": "Includes node settings. Keep your own routing rules in your app.",
-  "localized": "Plan details are shown in {lang}."
+  "localized": "Plan details are shown in {lang}.",
+  "addBag": "Add to cart",
+  "buyNow": "Buy now"
 }

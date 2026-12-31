@@ -100,17 +100,21 @@ export const I18n = createContext<{
 }>(null!);
 export const useI18n = () => useContext(I18n);
 export function money(minor: string, lang: string) {
-  const value = BigInt(minor);
+  const signed = BigInt(minor);
+  const value = signed < 0n ? -signed : signed;
   const result = new Intl.NumberFormat(lang, {
     style: "currency",
     currency: "USD",
     currencyDisplay: "narrowSymbol",
     minimumFractionDigits: 2,
   });
-  return result
-    .formatToParts(value / 100n)
-    .map((p) =>
-      p.type === "fraction" ? String(value % 100n).padStart(2, "0") : p.value,
-    )
-    .join("");
+  return (
+    (signed < 0n ? "−" : "") +
+    result
+      .formatToParts(value / 100n)
+      .map((p) =>
+        p.type === "fraction" ? String(value % 100n).padStart(2, "0") : p.value,
+      )
+      .join("")
+  );
 }
