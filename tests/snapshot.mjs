@@ -3,7 +3,7 @@ import {
   remember,
   snapshot,
   startOfCycle,
-} from "../monitor-worker/domain/snapshot.js";
+} from "../monitor-worker/sampling/snapshot.js";
 const at = (m, d) => Date.UTC(2024, m - 1, d) / 1000;
 assert.equal(startOfCycle(at(2, 28), 31), at(1, 31));
 assert.equal(startOfCycle(at(2, 29), 31), at(2, 29));
@@ -42,7 +42,7 @@ assert.equal(snapshot(cfg, at(3, 1)).traffic.start, at(2, 29));
 console.log(
   "PASS UTC billing cycle, signed adjustment, offline, missing, interrupted",
 );
-const { renewal } = await import("../monitor-worker/domain/expiry.js");
+const { renewal } = await import("../monitor-worker/alerts/expiry.js");
 const server = {
   host: "lab",
   rules: { renewal: { expires: at(4, 1), lead: 7 }, muteUntil: at(3, 28) },

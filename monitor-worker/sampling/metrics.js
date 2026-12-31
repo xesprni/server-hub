@@ -1,9 +1,4 @@
 import { observe } from "./gauges.js";
-import * as core from "../build/index_bg.js";
-export { core };
-export const time = () => Math.floor(Date.now() / 1000);
-export const valid = (s) =>
-  typeof s === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(s);
 export function bucket(previous, host, s, at, step, ok) {
   const b = previous || {
     host,

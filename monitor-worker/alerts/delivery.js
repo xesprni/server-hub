@@ -1,5 +1,5 @@
-import { notify } from "../notifications.js";
-import { time, core } from "../domain/metrics.js";
+import { notify } from "./notifications.js";
+import { time, core } from "../runtime/clock.js";
 
 // Channel leases belong to the same durable job as the incident, independent of D1.
 export class Delivery {
@@ -113,4 +113,23 @@ export async function runQueue(m) {
     });
   } else if (!gate.closed && prev?.failures)
     await m.state.deferArchive({ failures: 0, retry: 0 });
+}
+
+export function drain(m) {
+  if (m.draining) {
+    m.more = true;
+    return m.draining;
+  }
+  m.draining = (async () => {
+    let left = 4;
+    try {
+      do {
+        m.more = false;
+        await runQueue(m);
+      } while (m.more && --left > 0);
+    } finally {
+      m.draining = null;
+    }
+  })();
+  return m.draining;
 }

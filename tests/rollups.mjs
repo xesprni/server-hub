@@ -7,7 +7,7 @@ import {
   snapBucket,
   readingAt,
 } from "../console/src/chart.ts";
-import { observe, ioRates } from "../monitor-worker/domain/gauges.js";
+import { observe, ioRates } from "../monitor-worker/sampling/gauges.js";
 const b = {};
 for (const v of [95, 20])
   observe(b, {

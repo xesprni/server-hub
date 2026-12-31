@@ -1,4 +1,4 @@
-import { retry } from "../notifications.js";
+import { retry } from "./notifications.js";
 import { drain } from "./events.js";
 
 // Cleanup, hot delivery and archival are independent. A failed work item never
@@ -38,7 +38,7 @@ export async function maintenance(m, { at, batch = [], frames = [] }) {
   if (!before.retry || before.retry <= at) {
     await attempt("feed", () => state.migrate(history));
     await attempt("old-events", () => drain(state, history, () => {}));
-    m.live.defer(retry(history, m.env, m.transport));
+    m.live.defer(retry(m.leases, m.env, m.transport));
   }
   if (errors.length) {
     const failures = Math.min(8, (before.failures || 0) + 1);

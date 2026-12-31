@@ -43,3 +43,13 @@ mod tests {
         assert_eq!(metric_step(60, 30, 100000), 144);
     }
 }
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+pub fn bucket(seconds: u32, step: u32) -> u32 {
+    seconds / step.max(1) * step.max(1)
+}
+
+#[test]
+fn bucket_boundary() {
+    assert_eq!(bucket(599, 300), 300);
+}

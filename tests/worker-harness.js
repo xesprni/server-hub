@@ -10,7 +10,7 @@ export function faultHarness(base) {
       this.database = env.DB;
       this.meter = { read: 0, write: 0, alarm: 0, deleted: 0, max: 0 };
       instrument(this.monitor.state, this.meter);
-      const history = this.monitor.history;
+      instrument(this.monitor.tickets, this.meter);
       for (const fn of [
         "record",
         "claim",
@@ -24,6 +24,9 @@ export function faultHarness(base) {
         "incremental",
         "settle",
       ]) {
+        const history = this.monitor.history[fn]
+          ? this.monitor.history
+          : this.monitor.leases;
         if (!history[fn]) continue;
         const original = history[fn].bind(history);
         history[fn] = async (...args) => {
@@ -102,7 +105,7 @@ export function faultHarness(base) {
           if (v.lab === "testLease") {
             let denied = false;
             try {
-              await this.monitor.history.claim("lab-legacy", "webhook", 1);
+              await this.monitor.leases.claim("lab-legacy", "webhook", 1);
             } catch {
               denied = true;
             }

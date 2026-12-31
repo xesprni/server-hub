@@ -5,7 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 const { CONTROL_KEY, MONITOR_URL } = process.env;
 assert(MONITOR_URL.startsWith("http://127.0.0.1:"));
 const alerts = [];
-const { estimate } = await import("../monitor-worker/domain/resources.js");
+const { estimate } = await import("../monitor-worker/sampling/resources.js");
 const estimate30 = estimate(
   Array.from({ length: 30 }, (_, i) => ({
     probes: i < 3 ? Array.from({ length: 10 }, (_, n) => "probe" + n) : [],

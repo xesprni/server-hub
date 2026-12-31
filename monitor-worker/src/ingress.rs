@@ -64,7 +64,7 @@ pub async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response
         }
     }
     let len = req.headers().get("Content-Length")?;
-    let check = crate::length_status(len.as_deref());
+    let check = crate::limits::length_status(len.as_deref());
     if check != 200 {
         return reject(check);
     }
@@ -79,7 +79,7 @@ pub async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response
         }
         body.extend_from_slice(&bytes);
     }
-    if !crate::allowed_length(len.as_deref(), body.len()) {
+    if !crate::limits::allowed_length(len.as_deref(), body.len()) {
         return reject(400);
     }
     let headers = Headers::new();

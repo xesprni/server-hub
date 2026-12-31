@@ -1,8 +1,8 @@
 import { randomUUID, createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
-import { drain, enqueue } from "../monitor-worker/service/events.js";
-import { notify } from "../monitor-worker/notifications.js";
+import { drain, enqueue } from "../monitor-worker/alerts/events.js";
+import { notify } from "../monitor-worker/alerts/notifications.js";
 const {
   MONITOR_URL: base,
   CONTROL_KEY: key,

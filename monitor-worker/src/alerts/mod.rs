@@ -1,8 +1,9 @@
 //! Deterministic fleet decisions. The JS adapter supplies a read snapshot and persists
 //! the returned latches and events atomically. No network or storage calls here.
-use super::{classify, observation, transition};
+mod transition;
 use serde_json::{Value as V, json};
 use std::collections::BTreeSet;
+use transition::{classify, observation, severity, transition};
 #[cfg(target_arch = "wasm32")]
 use worker::wasm_bindgen::prelude::*;
 fn observing(host: &V, source: &str) -> bool {
@@ -155,7 +156,7 @@ fn reduce(input: &V) -> Option<V> {
                     regions.insert(p["region"].as_str().or(p["host"].as_str())?);
                 }
             }
-            level = super::severity(regions.len() as u32);
+            level = severity(regions.len() as u32);
         }
         events.push(event(source, &r, kind(source), !raised, level, points, at));
     }

@@ -1,5 +1,6 @@
 import { ioRates } from "./gauges.js";
-import { core, bucket, time } from "./metrics.js";
+import { bucket } from "./metrics.js";
+import { core, time } from "../runtime/clock.js";
 const snapshot = (c) => ({
   host: c.host,
   region: c.region,
