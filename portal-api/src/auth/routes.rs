@@ -1,10 +1,11 @@
+use super::presenter as controller;
 use super::{
     domain::Credentials,
     factors::{self, Change},
     service,
     sessions::{self, Remove},
 };
-use crate::{controller, domain::*, service::Portal};
+use crate::{domain::*, service::Portal};
 use axum::{
     Extension, Json, Router,
     extract::{Path, State},

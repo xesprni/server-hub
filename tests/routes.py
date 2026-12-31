@@ -7,8 +7,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 
 
-def inventory(base):
-    src = base / "hub-api/src"
+def api_routes(src, name):
     routes = []
     sources = sorted(src.rglob("*.rs"))
     mounted = (src / "lib.rs").read_text()
@@ -19,7 +18,7 @@ def inventory(base):
             "display"
             if file.relative_to(src).as_posix()
             in {"display/stream.rs", "controller/display.rs"}
-            else "hub"
+            else name
         )
         methods = re.findall(r'\(\s*"(get|post|put|patch)",\s*"(/[^"]+)"', code)
         direct = re.findall(
@@ -47,6 +46,13 @@ def inventory(base):
             assert literals == {path for _, path in methods}, file
         routes.extend((listener, method.upper(), path) for method, path in methods)
 
+    return routes
+
+
+def inventory(base):
+    routes = api_routes(base / "hub-api/src", "hub")
+    if (base / "portal-api/src").is_dir():
+        routes.extend(api_routes(base / "portal-api/src", "portal"))
     worker = (base / "monitor-worker/src/ingress.rs").read_text()
     paths = re.findall(r'"(/[^"]+)"', worker.split("const ROUTES:")[1].split("];")[0])
     assert 'if path == "/live"' in worker
@@ -59,6 +65,10 @@ def inventory(base):
         assert sorted(paths) == sorted(internal), internal
     routes.extend(("worker", "GET" if p == "/live" else "POST", p) for p in paths)
     assert len(routes) == len(set(routes))
+    shapes = {
+        (label, verb, re.sub(r"\{[^}]+\}", "{}", path)) for label, verb, path in routes
+    }
+    assert len(shapes) == len(routes)
     assert all(not re.search(r"/v\d+(/|$)", path) for _, _, path in routes)
     return sorted(routes)
 

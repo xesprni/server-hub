@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from boundaries import HUB, check_rust
+from boundaries import HUB, PORTAL, check_rust
 from rust_layers import check_sql, worker_unit
 
 
@@ -93,6 +93,48 @@ def exercise(root):
         worker,
     )
     case("alerts/mod.rs", "\n" * 351, "Worker size", worker_unit, worker)
+    portal = root / "portal-api/src"
+
+    def public(path, text):
+        return check_rust(path, text, PORTAL)
+
+    case(
+        "commerce/service.rs",
+        "use crate::{routing as r}; r::repository::load();",
+        "private dependency",
+    )
+    case(
+        "commerce/domain/mod.rs", "use crate::commerce::service::save;", "reverse layer"
+    )
+    case(
+        "account/service.rs",
+        "use portal_api::{auth as a}; a::repository::login();",
+        "private dependency",
+        public,
+        portal,
+    )
+    case("auth/mod.rs", "use crate::account::profile;", "direction", public, portal)
+    case(
+        "auth/domain/mod.rs",
+        "use crate::auth::service::login;",
+        "reverse layer",
+        public,
+        portal,
+    )
+    case(
+        "catalog/service.rs",
+        "use sea_orm::EntityTrait;",
+        "SQL outside adapter",
+        check_sql,
+        portal,
+    )
+    case(
+        "site/mod.rs",
+        "pub(crate) mod repository;",
+        "exposed repository",
+        public,
+        portal,
+    )
     # Positive examples deliberately use grouped aliases, scoped visibility and the
     # word 'select' as a normal program identifier.
     rust(Path("nodes/service.rs"), "use crate::{billing as b}; b::report();")

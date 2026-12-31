@@ -18,10 +18,7 @@ pub fn routes(portal: Portal) -> Router {
         .merge(catalog::routes())
         .merge(auth::routes())
         .merge(account::routes())
-        .route_layer(middleware::from_fn_with_state(
-            portal.clone(),
-            controller::guard,
-        ))
+        .route_layer(middleware::from_fn_with_state(portal.clone(), auth::guard))
         .layer(axum::extract::DefaultBodyLimit::max(16 * 1024))
         .layer(tower_http::timeout::TimeoutLayer::with_status_code(
             axum::http::StatusCode::REQUEST_TIMEOUT,

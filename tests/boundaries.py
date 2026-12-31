@@ -3,7 +3,16 @@
 import re
 from pathlib import Path
 
+PORTAL = {
+    "controller": {"i18n"},
+    "site": {"i18n"},
+    "catalog": {"i18n"},
+    "auth": {"i18n", "site"},
+    "account": {"i18n", "auth"},
+    "i18n": set(),
+}
 HUB = {
+    "commerce": {"registry", "routing"},
     "routing": {"accounts", "billing"},
     "accounts": set(),
     "hosts": {"accounts"},
@@ -31,7 +40,7 @@ WORKER = {
     "alerts": {"runtime"},
     "sampling": {"runtime", "alerts"},
 }
-PRIVATE = {"repository", "entity", "service", "domain", "routes", "integration"}
+PRIVATE = {"repository", "entity", "service", "domain", "routes", "integration", "presenter"}
 
 
 def acyclic(edges):
@@ -78,7 +87,7 @@ def rust_paths(source, path, rules):
     def resolve(item):
         parts = item.split("::")
         first = parts[0]
-        if first in {"crate", "hub_api"}:
+        if first in {"crate", "hub_api", "portal_api"}:
             return parts[1:]
         if first in {"super", "self"}:
             scope = here.copy()
@@ -101,7 +110,7 @@ def rust_paths(source, path, rules):
     for item in re.findall(r"\b\w+(?:::\w+)+", calls):
         first, second, *_ = item.split("::")
         if (
-            first in {"crate", "super", "self", "hub_api"}
+            first in {"crate", "super", "self", "hub_api", "portal_api"}
             or first in aliases
             or first in rules
             and (rules is not HUB or second in PRIVATE)
@@ -178,7 +187,7 @@ def check_rust(path, text, rules):
             continue
         target = parts[0]
         if target == owner:
-            if rules is HUB and inner and len(parts) > 1:
+            if rules in (HUB, PORTAL) and inner and len(parts) > 1:
                 module = parts[1]
                 allowed = {inner, "domain", "*", "scope"}
                 assert not module[0].islower() or module in allowed, (
@@ -194,14 +203,14 @@ def check_rust(path, text, rules):
         assert not PRIVATE.intersection(parts[1:]) and "*" not in parts, (
             f"private dependency {path} -> {'::'.join(parts)}"
         )
-        if rules is HUB and len(parts) > 2:
+        if rules in (HUB, PORTAL) and len(parts) > 2:
             assert parts[1] == "scope" or parts[1][0].isupper(), (
                 f"private module {path} -> {'::'.join(parts)}"
             )
         if "scope" in parts[1:]:
             assert "repository" in path.parts, f"query outside adapter {path}"
         edges.add(target)
-    if rules is HUB and owner in HUB:
+    if rules in (HUB, PORTAL) and owner in rules:
         check_adapter(path, text)
     return edges
 

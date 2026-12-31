@@ -46,6 +46,8 @@ def check_mount(origin, label):
 
 
 check_mount(hub, "hub")
+if os.getenv("TEST_PORTAL"):
+    check_mount(os.environ["TEST_PORTAL"], "portal")
 if os.getenv("TEST_DISPLAY"):
     check_mount(os.environ["TEST_DISPLAY"], "display")
 
@@ -78,6 +80,9 @@ for path in (
 for directory in [
     "hub-api/migrations",
     "hub-api/src",
+    "portal-api/src",
+    "portal-api/migrations",
+    "portal/src",
     "agent/src",
     "console/src",
     "deploy",
