@@ -1,3 +1,4 @@
+import { useAccess } from "../shell/Access";
 import { useState } from "react";
 import { txt, phrase } from "../locale";
 import { useQuery } from "../hooks/useQuery";
@@ -28,11 +29,16 @@ export function Context({
 }) {
   const [pages, turn] = useState<string[]>([""]);
   const id = encodeURIComponent(host.id);
+  const { canOpen, me } = useAccess();
+  // With unrestricted menus, monitor-only readers still have the original
+  // read-only policy summary. A restricted menu can hide either half.
+  const policy = tab === "alerts" && (!me?.menus?.length || canOpen("alerts"));
+  const incidents = tab === "alerts" && canOpen("notifications");
   const events = useQuery<Row[]>(
-    tab === "alerts" ? "/incidents?host=" + id : undefined,
+    incidents ? "/incidents?host=" + id : undefined,
   );
   const rules = useQuery<{ rules: Row; revision: number; synced: boolean }>(
-    tab === "alerts" ? "/alert-rules?host=" + id : undefined,
+    policy ? "/alert-rules?host=" + id : undefined,
   );
   const releases = useQuery<RecordItem[]>(
     tab === "deployments" ? "/releases" + pages.at(-1) : undefined,
@@ -119,17 +125,19 @@ export function Context({
   return (
     <section>
       <div className="line">
-        <h2>{txt("当前策略", "Current policy")}</h2>
+        {policy && <h2>{txt("当前策略", "Current policy")}</h2>}
         <Button variant="outline" onClick={() => run(details.capacity)}>
           {phrase("监控用量")}
         </Button>
-        <Button variant="outline" onClick={() => run(details.events)}>
-          {phrase("告警事件")}
-        </Button>
+        {incidents && (
+          <Button variant="outline" onClick={() => run(details.events)}>
+            {phrase("告警事件")}
+          </Button>
+        )}
       </div>
       <QueryState state={rules} />
       {rules.data && <Fields value={rules.data} />}
-      <h2>{txt("近期事件", "Recent incidents")}</h2>
+      {incidents && <h2>{txt("近期事件", "Recent incidents")}</h2>}
       <QueryState state={events} />
       {events.data?.length === 0 && <p>{phrase("尚无记录")}</p>}
       {!!events.data?.length && (

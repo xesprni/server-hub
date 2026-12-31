@@ -278,7 +278,7 @@ export function SourceStrip({
   reload,
 }: {
   s: Source;
-  history: () => void;
+  history?: () => void;
   reload: () => void;
 }) {
   const { apply, dialog } = useImpact(),
@@ -328,12 +328,14 @@ export function SourceStrip({
           ) : (
             <Badge>{period(s.intervalHours)}</Badge>
           )}
-          <Button variant="outline" onClick={history}>
-            <History />
-            {s.canEdit
-              ? t("历史与回滚", "History & rollback")
-              : t("版本历史", "History")}
-          </Button>
+          {history && (
+            <Button variant="outline" onClick={history}>
+              <History />
+              {s.canEdit
+                ? t("历史与回滚", "History & rollback")
+                : t("版本历史", "History")}
+            </Button>
+          )}
           {s.canEdit && (
             <Button
               disabled={busy || !s.enabled || s.state === "syncing"}
@@ -458,8 +460,10 @@ export function SourcesPage({ store }: { store: Store }) {
         <div key={s.id} className="rt-card">
           <SourceStrip
             s={s}
-            history={() =>
-              location.assign("/routing?tab=history&source=" + s.id)
+            history={
+              canOpen("routing")
+                ? () => location.assign("/routing?tab=history&source=" + s.id)
+                : undefined
             }
             reload={store.reload}
           />

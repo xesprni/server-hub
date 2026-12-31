@@ -1,15 +1,16 @@
 import { lazyChunk } from "../ui/ChunkBoundary";
 import { useState } from "react";
-import { ChevronDown, Rocket } from "lucide-react";
+import { HostSwitch, switchUrl } from "./HostSwitch";
+import { Rocket } from "lucide-react";
 import { phrase, txt } from "../locale";
 import { useAccess } from "../shell/Access";
-import { useQuery } from "../hooks/useQuery";
+
 import { useDetail } from "../hooks/useDetail";
 import type { Form, Run } from "../forms-model";
 import { forms } from "../forms-model";
 import type { Host as HostData, RecordItem } from "../models";
 import type { Snapshot } from "../telemetry";
-import { QueryState } from "../ui/QueryState";
+
 import { Button } from "../ui/button";
 import { More } from "../ui/More";
 import { useConfirmation } from "../ui/confirmation";
@@ -34,74 +35,6 @@ const History = lazyChunk(
   (m) => m.default,
   (p) => p.close(),
 );
-function switchUrl(page: string, id: string, tab = "") {
-  const url = new URL(location.href);
-  url.pathname = "/" + page + "/" + encodeURIComponent(id);
-  if (tab) url.searchParams.set("tab", tab);
-  else url.searchParams.delete("tab");
-  return url.pathname + url.search + url.hash;
-}
-function Switch({
-  id,
-  page,
-  others,
-  tab,
-}: {
-  id: string;
-  page: string;
-  others?: string[];
-  tab: string;
-}) {
-  const [open, toggle] = useState(false),
-    [query, find] = useState("");
-  const directory = useQuery<{ id: string }[]>(
-    open && page === "hosts" ? "/hosts" : undefined,
-  );
-  const options = others ?? directory.data?.map((h) => h.id) ?? [];
-  return (
-    <details
-      className="quick-switch"
-      onToggle={(e) => toggle(e.currentTarget.open)}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.currentTarget.open = false;
-          e.currentTarget.querySelector("summary")?.focus();
-        }
-      }}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget))
-          e.currentTarget.open = false;
-      }}
-    >
-      <summary className="chip-toggle" title={id}>
-        <h1 className="page-title">{id}</h1>
-        <ChevronDown size={16} />
-      </summary>
-      <div className="host-switch">
-        <input
-          type="search"
-          aria-label={phrase("搜索主机")}
-          value={query}
-          onChange={(e) => find(e.target.value)}
-          placeholder={phrase("搜索主机")}
-        />
-        <QueryState state={directory} />
-        {[id, ...options.filter((k) => k !== id).slice(0, 7)]
-          .filter((k) => k.toLowerCase().includes(query.toLowerCase()))
-          .map((n) => (
-            <a
-              key={n}
-              aria-current={id === n ? "page" : undefined}
-              href={switchUrl(page, n, tab)}
-            >
-              {n}
-            </a>
-          ))}
-        <a href={"/" + page}>{txt("查看全部", "View all")}</a>
-      </div>
-    </details>
-  );
-}
 type Props = {
   page: string;
   detail: string;
@@ -132,6 +65,9 @@ export default function HostWorkbench({
       (!h.revoked &&
         h.caps.includes("monitor") &&
         h.policy.includes("monitor")));
+  const editAlerts = monitor && canOpen("alerts");
+  const billing = monitor && canOpen("billing");
+  const editBilling = billing && can("rules");
   const tabs = [
     { id: "monitor", name: txt("实时监控", "Monitoring"), allowed: monitor },
     {
@@ -142,12 +78,12 @@ export default function HostWorkbench({
     {
       id: "alerts",
       name: txt("告警与规则", "Alerts & rules"),
-      allowed: monitor,
+      allowed: editAlerts || (monitor && canOpen("notifications")),
     },
     {
       id: "billing",
       name: txt("流量与计费", "Traffic & billing"),
-      allowed: monitor,
+      allowed: billing,
     },
     {
       id: "deployments",
@@ -162,13 +98,13 @@ export default function HostWorkbench({
       (!ops && ["alerts", "billing"].includes(requested)))
       ? requested
       : page;
-  const canEdit = monitor && can("rules");
+
   return (
     <article className="host-workbench">
       {dialog}
       <header className="workbench-head">
         <div className="workbench-identity">
-          <Switch
+          <HostSwitch
             id={id}
             page={page}
             tab={active === page ? "" : active}
@@ -191,7 +127,7 @@ export default function HostWorkbench({
           )}
         </div>
         <div className="detail-actions">
-          {canEdit && (
+          {editAlerts && (
             <Button
               variant="outline"
               onClick={() => details.editRules(edit)}
@@ -271,7 +207,7 @@ export default function HostWorkbench({
       {active === "monitor" ? (
         <Monitor
           host={host}
-          calibrate={canEdit ? () => details.editTraffic(edit) : undefined}
+          calibrate={editBilling ? () => details.editTraffic(edit) : undefined}
           history={() => inspect(true)}
         />
       ) : active === "hosts" ? (
@@ -283,7 +219,7 @@ export default function HostWorkbench({
           details={details}
           edit={edit}
           run={run}
-          canEdit={canEdit}
+          canEdit={editBilling}
         />
       )}
       {history && <History host={host} close={() => inspect(false)} />}

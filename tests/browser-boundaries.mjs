@@ -42,6 +42,19 @@ try {
     await p.locator('a[href="/routing"],a[href^="/routing?"]').count(),
     0,
   );
+  await p.locator(".rt-strip").first().waitFor();
+  const history = p.getByRole("button", { name: /^(历史与回滚|版本历史)$/ });
+  assert.equal(await history.count(), 0);
+  menus = ["routing"];
+  await p.reload();
+  await history.first().click();
+  await p.waitForURL(
+    (url) =>
+      url.pathname === "/routing" && url.searchParams.get("tab") === "history",
+  );
+  console.log(
+    "PASS source-only menu hides history, inherited menu opens history",
+  );
   menus = ["releases"];
   let state,
     actor = "someone",
