@@ -1,13 +1,28 @@
+\set ON_ERROR_STOP on
 \getenv password APP_KEY
 SELECT 'CREATE ROLE hub_app LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='hub_app') \gexec
-ALTER ROLE hub_app PASSWORD :'password';
+ALTER ROLE hub_app LOGIN NOINHERIT PASSWORD :'password';
+ALTER ROLE hub_app SET search_path = pg_catalog,public,pg_temp;
 SELECT format('GRANT CONNECT ON DATABASE %I TO hub_app',current_database()) \gexec
--- Newly created tables are private until reviewed and granted by this migration step.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC,hub_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC,hub_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+REVOKE ALL ON SCHEMA public FROM PUBLIC,hub_app;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC,hub_app;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC,hub_app;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC,hub_app;
 GRANT USAGE ON SCHEMA public TO hub_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO hub_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO hub_app;
-REVOKE ALL ON _sqlx_migrations FROM hub_app;
-REVOKE UPDATE,DELETE ON audit FROM hub_app;
+GRANT SELECT ON public.balances,public.entitlements TO hub_app;
+GRANT SELECT,INSERT ON public.audit,public.resets,public.quota_events,public.routing_history TO hub_app;
+GRANT SELECT,INSERT,UPDATE ON public.roles,public.principals,public.policies,public.artifacts,
+ public.releases,public.machines,public.nodes,public.subscriptions,public.reports,public.usage,
+ public.monitor_settings,public.routing_sources,public.routing_plans,public.routing_links TO hub_app;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.hosts,public.instances,public.sessions,public.locks,
+ public.tasks,public.metric_1h,public.archive_cursors,public.incidents,public.file_transfers,
+ public.transfer_steps,public.upgrades,public.command_keys,public.live_events,public.display_grants,
+ public.routing_versions,public.routing_files TO hub_app;
+GRANT USAGE ON SEQUENCE public.audit_id_seq,public.artifacts_id_seq,public.releases_id_seq,
+ public.tasks_id_seq,public.machines_id_seq,public.nodes_id_seq,public.subscriptions_id_seq,
+ public.reports_id_seq,public.resets_id_seq,public.upgrades_id_seq,public.live_events_id_seq,
+ public.routing_sources_id_seq,public.routing_history_id_seq,public.routing_plans_id_seq,
+ public.routing_links_id_seq TO hub_app;

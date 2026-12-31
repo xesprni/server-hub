@@ -36,6 +36,22 @@ impl Store {
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(max.clamp(1, 128))
             .acquire_timeout(Duration::from_secs(4))
+            .after_connect(move |db,_|Box::pin(async move {
+                if migrate {
+                    let role:String=sqlx::query_scalar("SELECT session_user::text").fetch_one(&mut *db).await?;
+                    if role=="hub_migrator" {
+                        sqlx::query("SET ROLE hub_owner").execute(&mut *db).await?;
+                    }
+                    sqlx::query("SET search_path=public").execute(&mut *db).await?;
+                    let valid:bool=sqlx::query_scalar("SELECT current_schema()='public' AND NOT EXISTS (SELECT FROM pg_class WHERE oid=to_regclass('_sqlx_migrations') AND (relowner<>current_user::regrole OR relnamespace<>'public'::regnamespace))").fetch_one(db).await?;
+                    if !valid{return Err(sqlx::Error::Protocol("invalid Hub migration context".into()))}
+                } else {
+                    sqlx::query("SET search_path=pg_catalog,public,pg_temp").execute(&mut *db).await?;
+                    let allowed:bool=sqlx::query_scalar("SELECT NOT rolsuper AND NOT rolbypassrls AND NOT has_schema_privilege('public','CREATE') FROM pg_roles WHERE rolname=current_user").fetch_one(db).await?;
+                    if !allowed{return Err(sqlx::Error::Protocol("unsafe Hub runtime role".into()))}
+                }
+                Ok(())
+            }))
             .connect_with(options)
             .await?;
         if migrate {

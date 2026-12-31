@@ -1,6 +1,6 @@
 [workspace]
 resolver="2"
-members=["shared","hub-api","agent","monitor-worker"]
+members=["shared","hub-api","portal-api","agent","monitor-worker"]
 [workspace.dependencies]
 shared={path="shared"}
 tokio={version="1",features=["full"]}

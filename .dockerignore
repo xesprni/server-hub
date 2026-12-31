@@ -20,3 +20,7 @@
 **/.wrangler/**
 **/node_modules/**
 **/core.wasm
+!portal-api
+!portal-api/Cargo.toml
+!portal-api/src/**
+!portal-api/migrations/**
