@@ -1,3 +1,4 @@
+import { phrase } from "./locale";
 import { AssetText, World } from "./world";
 import { useState } from "react";
 import {
@@ -22,15 +23,15 @@ import {
   finite,
 } from "./telemetry";
 const modes = [
-  ["条形", ChartNoAxesColumn],
-  ["环形", ChartPie],
-  ["列表", Rows3],
-  ["地图", MapPin],
+  [phrase("条形"), ChartNoAxesColumn],
+  [phrase("环形"), ChartPie],
+  [phrase("列表"), Rows3],
+  [phrase("地图"), MapPin],
 ] as const;
 const meters = [
   ["cpu", "CPU"],
-  ["memory", "内存"],
-  ["disk", "磁盘"],
+  ["memory", phrase("内存")],
+  ["disk", phrase("磁盘")],
 ] as const;
 function Gauge({
   value,
@@ -69,7 +70,7 @@ export function Usage({ h }: { h: Snapshot }) {
   const t = h.traffic;
   return (
     <div className="usage">
-      <span>本期流量</span>
+      <span>{phrase("本期流量")}</span>
       <strong
         className={t?.limit && Number(t.bytes) >= t.limit * 0.85 ? "hot" : ""}
       >
@@ -93,8 +94,8 @@ function Machine({ h, mode }: { h: Snapshot; mode: number }) {
             {h.online
               ? uptime(h.uptime)
               : h.at
-                ? "上次 " + new Date(h.at * 1000).toLocaleString()
-                : "尚未采集"}
+                ? phrase("上次 ") + new Date(h.at * 1000).toLocaleString()
+                : phrase("尚未采集")}
           </small>
         </div>
         <span className="health">{risk(h)}</span>
@@ -124,18 +125,21 @@ function Machine({ h, mode }: { h: Snapshot; mode: number }) {
               <small>{lineName(s.source, s.carrier)}</small>
               <b className={h.online && slow(s) ? "hot" : ""}>
                 {!h.online || !s.at
-                  ? "缺测"
+                  ? phrase("缺测")
                   : !s.ok
-                    ? "中断"
+                    ? phrase("中断")
                     : format(s.ms, " ms")}
               </b>
               {h.online && s.loss != null && s.loss > 0 && (
-                <small className="hot">丢包 {format(s.loss * 100, "%")}</small>
+                <small className="hot">
+                  {phrase("丢包")}
+                  {format(s.loss * 100, "%")}
+                </small>
               )}
             </div>
           ))
         ) : (
-          <small>未配置线路</small>
+          <small>{phrase("未配置线路")}</small>
         )}
       </div>
     </a>
@@ -157,13 +161,13 @@ export function Overview({
     [q, setQuery] = useState(""),
     [sort, setSort] = useState("risk"),
     [filter, select] = useState("");
-  if (error) return <p>无法读取监控，请检查连接与权限后刷新。</p>;
+  if (error) return <p>{phrase("无法读取监控，请检查连接与权限后刷新。")}</p>;
   if (!rows.length)
     return (
       <p>
         {loading
-          ? "正在读取监控…"
-          : "暂无可查看的主机。请确认主机已接入并开启监控授权。"}
+          ? phrase("正在读取监控…")
+          : phrase("暂无可查看的主机。请确认主机已接入并开启监控授权。")}
       </p>
     );
   const all = rows.filter(
@@ -209,33 +213,36 @@ export function Overview({
           aria-pressed={filter === "risk"}
           onClick={() => select(filter === "risk" ? "" : "risk")}
         >
-          <small>需关注</small>
-          <b className={affected.length ? "hot" : ""}>{affected.length} 台</b>
+          <small>{phrase("需关注")}</small>
+          <b className={affected.length ? "hot" : ""}>
+            {affected.length}
+            {phrase("台")}
+          </b>
         </button>
         <button
           aria-pressed={filter === "online"}
           onClick={() => select(filter === "online" ? "" : "online")}
         >
-          <small>在线 / 总数</small>
+          <small>{phrase("在线 / 总数")}</small>
           <b>
             {online.length} / {all.length}
           </b>
         </button>
         <div>
-          <small>本期总流量</small>
+          <small>{phrase("本期总流量")}</small>
           <b>{sum("bytes")}</b>
         </div>
         <div>
           <small>
             <ArrowDown />
-            实时下载
+            {phrase("实时下载")}
           </small>
           <b>{sum("rx")}</b>
         </div>
         <div>
           <small>
             <ArrowUp />
-            实时上传
+            {phrase("实时上传")}
           </small>
           <b>{sum("tx")}</b>
         </div>
@@ -260,26 +267,26 @@ export function Overview({
             type="search"
             value={q}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索主机或分组"
-            aria-label="搜索主机"
+            placeholder={phrase("搜索主机或分组")}
+            aria-label={phrase("搜索主机")}
           />
         </div>
         <select
-          aria-label="主机组"
+          aria-label={phrase("主机组")}
           value={group}
           onChange={(e) => setGroup(e.target.value)}
         >
-          <option value="">全部分组</option>
+          <option value="">{phrase("全部分组")}</option>
           {[...new Set(rows.map((h) => h.grp))].sort().map((g) => (
             <option key={g}>{g}</option>
           ))}
         </select>
         <select
-          aria-label="地区"
+          aria-label={phrase("地区")}
           value={region}
           onChange={(e) => setRegion(e.target.value)}
         >
-          <option value="">全部地区</option>
+          <option value="">{phrase("全部地区")}</option>
           {[...new Set(rows.map((h) => h.asset?.region).filter(Boolean))].map(
             (n) => (
               <option key={n}>{n}</option>
@@ -287,26 +294,26 @@ export function Overview({
           )}
         </select>
         <select
-          aria-label="标签"
+          aria-label={phrase("标签")}
           value={tag}
           onChange={(e) => setTag(e.target.value)}
         >
-          <option value="">全部标签</option>
+          <option value="">{phrase("全部标签")}</option>
           {[...new Set(rows.flatMap((h) => h.asset?.tags || []))].map((n) => (
             <option key={n}>{n}</option>
           ))}
         </select>
         <select
-          aria-label="排序"
+          aria-label={phrase("排序")}
           value={sort}
           onChange={(e) => setSort(e.target.value)}
         >
-          <option value="risk">异常优先</option>
-          <option value="renew">最近到期</option>
-          <option value="name">按名称</option>
-          <option value="cpu">CPU 从高到低</option>
-          <option value="traffic">流量从高到低</option>
-          <option value="latency">延迟从高到低</option>
+          <option value="risk">{phrase("异常优先")}</option>
+          <option value="renew">{phrase("最近到期")}</option>
+          <option value="name">{phrase("按名称")}</option>
+          <option value="cpu">{phrase("CPU 从高到低")}</option>
+          <option value="traffic">{phrase("流量从高到低")}</option>
+          <option value="latency">{phrase("延迟从高到低")}</option>
         </select>
         <div className="modes">
           {modes.map(([n, Icon], i) => (
@@ -323,10 +330,12 @@ export function Overview({
       </div>
       {filter && (
         <button className="clear-filter" onClick={() => select("")}>
-          仅看{filter === "risk" ? "需关注" : "在线"}主机　×
+          {phrase("仅看")}
+          {filter === "risk" ? phrase("需关注") : phrase("在线")}
+          {phrase("主机　×")}
         </button>
       )}
-      {!results.length && <p>没有匹配的主机，请调整筛选条件。</p>}
+      {!results.length && <p>{phrase("没有匹配的主机，请调整筛选条件。")}</p>}
       {mode === 3 ? (
         <World hosts={results} />
       ) : (

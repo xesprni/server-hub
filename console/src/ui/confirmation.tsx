@@ -1,3 +1,4 @@
+import { phrase } from "../locale";
 import { useState } from "react";
 import { Dialog } from "./controls";
 import { Button } from "./button";
@@ -12,15 +13,15 @@ export function useConfirmation() {
     return new Promise<boolean>((resolve) => open({ message, resolve }));
   }
   const dialog = pending && (
-    <Dialog title="确认操作" close={() => close(false)}>
+    <Dialog title={phrase("确认操作")} close={() => close(false)}>
       <section className="dialog">
-        <h2>确认操作</h2>
+        <h2>{phrase("确认操作")}</h2>
         <p className="whitespace-pre-wrap break-words">{pending.message}</p>
         <div className="actions justify-end">
           <Button variant="outline" onClick={() => close(false)}>
-            取消
+            {phrase("取消")}
           </Button>
-          <Button onClick={() => close(true)}>确认执行</Button>
+          <Button onClick={() => close(true)}>{phrase("确认执行")}</Button>
         </div>
       </section>
     </Dialog>

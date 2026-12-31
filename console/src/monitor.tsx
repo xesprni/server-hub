@@ -1,3 +1,4 @@
+import { english, phrase } from "./locale";
 import { AssetText } from "./world";
 import { useMemo, useState } from "react";
 import { Expand, X, RefreshCw } from "lucide-react";
@@ -7,14 +8,14 @@ import { Usage } from "./overview";
 import { series, type Plot, show } from "./series";
 import { Dialog } from "./ui/controls";
 const ranges = [
-  ["live", "实时"],
-  ["1", "1 小时"],
-  ["6", "6 小时"],
-  ["24", "24 小时"],
-  ["168", "7 天"],
-  ["744", "31 天"],
-  ["2160", "90 天"],
-  ["8760", "一年"],
+  ["live", phrase("实时")],
+  ["1", phrase("1 小时")],
+  ["6", phrase("6 小时")],
+  ["24", phrase("24 小时")],
+  ["168", phrase("7 天")],
+  ["744", phrase("31 天")],
+  ["2160", phrase("90 天")],
+  ["8760", phrase("一年")],
 ];
 export function Monitor({ host }: { host: Snapshot }) {
   const { range, setRange, info, axis, points, reload } = useMonitor(host.id);
@@ -71,7 +72,7 @@ export function Monitor({ host }: { host: Snapshot }) {
         type="button"
         className="plot"
         key={key}
-        aria-label={large ? "关闭放大" : "放大" + key}
+        aria-label={large ? phrase("关闭放大") : phrase("放大") + key}
         onClick={() => expand(large ? "" : key)}
         onPointerMove={(e) => {
           const r = e.currentTarget
@@ -96,7 +97,7 @@ export function Monitor({ host }: { host: Snapshot }) {
           className="graph"
           viewBox="0 0 400 100"
           preserveAspectRatio="none"
-          aria-label={key + "趋势"}
+          aria-label={key + phrase("趋势")}
         >
           {[4, 50, 96].map((y) => (
             <path
@@ -123,14 +124,14 @@ export function Monitor({ host }: { host: Snapshot }) {
             />
           )}
         </svg>
-        {!path && <em>暂无读数</em>}
+        {!path && <em>{phrase("暂无读数")}</em>}
         <small>
           <span>{stamp(from)}</span>
           <strong>
             {cursor != null
               ? new Date(cursor * 1000).toLocaleTimeString()
               : path
-                ? "峰值 " + show(peak, unit)
+                ? phrase("峰值 ") + show(peak, unit)
                 : ""}
           </strong>
           <span>{stamp(to)}</span>
@@ -142,13 +143,19 @@ export function Monitor({ host }: { host: Snapshot }) {
   return (
     <>
       <div className="machine-meta">
-        <b className={risk(host) !== "正常" ? "hot" : ""}>{risk(host)}</b>
+        <b className={risk(host) !== phrase("正常") ? "hot" : ""}>
+          {risk(host)}
+        </b>
         <span>{host.grp}</span>
         <span>{uptime(host.uptime)}</span>
         <Usage h={host} />
         {t && (
           <small>
-            每月 {t.reset} 日重置（UTC），已记录 {t.days} 天
+            {phrase("每月")}
+            {t.reset}
+            {phrase("日重置（UTC），已记录")}
+            {t.days}
+            {phrase("天")}
           </small>
         )}
       </div>
@@ -166,25 +173,32 @@ export function Monitor({ host }: { host: Snapshot }) {
             {label}
           </button>
         ))}
-        <button aria-label="重新读取趋势" onClick={reload}>
+        <button aria-label={phrase("重新读取趋势")} onClick={reload}>
           <RefreshCw size={15} />
         </button>
       </div>
       <p role="status">{info}</p>
-      <h2>线路质量</h2>
-      {!lines.length && <p>尚未选择本机允许探测的线路。</p>}
+      <h2>
+        {phrase("线路质量")}
+        <small>
+          {english
+            ? "Current status beside each path. Charts show the selected period."
+            : "标题旁为当前状态，曲线显示所选时段。"}
+        </small>
+      </h2>
+      {!lines.length && <p>{phrase("尚未选择本机允许探测的线路。")}</p>}
       <div className="charts lines">
         {lines.map((l) => {
           const current = host.lines?.find((x) => x.source === l.id);
           const state =
             !host.online || !current?.at
-              ? "缺测"
+              ? phrase("缺测")
               : current.ok === false
-                ? "中断"
+                ? phrase("中断")
                 : Number(current.ms) >= 180
-                  ? "偏慢"
+                  ? phrase("偏慢")
                   : Number(current.loss) > 0
-                    ? "丢包"
+                    ? phrase("丢包")
                     : "";
 
           return (
@@ -194,7 +208,7 @@ export function Monitor({ host }: { host: Snapshot }) {
                 <small>
                   {["ct", "cu", "cm", "bgp", l.name].includes(l.id) ? "" : l.id}
                 </small>
-                <b className="hot" title="最近上报">
+                <b className="hot" title={phrase("最近上报")}>
                   {state}
                 </b>
               </div>
@@ -204,7 +218,7 @@ export function Monitor({ host }: { host: Snapshot }) {
           );
         })}
       </div>
-      <h2>资源与网络</h2>
+      <h2>{phrase("资源与网络")}</h2>
       <div className="charts">{trends.map((t) => plot(t))}</div>
       {zoom && plots.has(zoom) && (
         <Dialog title={zoom} close={() => expand("")}>

@@ -1,3 +1,4 @@
+import { phrase } from "../locale";
 import { useState, useEffect, useRef } from "react";
 import type { Host, Instance } from "../models";
 import { task } from "../api";
@@ -63,7 +64,7 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       const controller = new AbortController();
       inflight.current = controller;
       change(controller);
-      update("正在计算文件校验值");
+      update(phrase("正在计算文件校验值"));
       const result = await upload(
         binary,
         host,
@@ -76,20 +77,20 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       if (generation !== context.current) return;
       controller.signal.throwIfAborted();
       setVersion(result.version);
-      setProgress("上传已核验");
+      setProgress(phrase("上传已核验"));
       return result;
     }
     if (op === "download") {
       const verified = await download(host, service, path, update);
       if (generation !== context.current) return;
       setVersion(verified);
-      setProgress("下载已核验");
+      setProgress(phrase("下载已核验"));
       return;
     }
     const bytes =
       op === "write" ? new TextEncoder().encode(body) : new Uint8Array();
     if (bytes.length > 262144)
-      throw Error("在线编辑上限为 256 KiB，请用分片上传");
+      throw Error(phrase("在线编辑上限为 256 KiB，请用分片上传"));
     const data = await task(
       host,
       op,
@@ -109,7 +110,9 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
     if (generation !== context.current) return;
     if (op === "list" && Array.isArray(data)) {
       list(data.filter((s): s is string => typeof s === "string"));
-      setProgress(data.length ? "选择文件或目录" : "此范围内没有可见文件");
+      setProgress(
+        data.length ? phrase("选择文件或目录") : phrase("此范围内没有可见文件"),
+      );
       return;
     }
     if (op === "read" && data.body != null) {
@@ -133,15 +136,17 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
     } catch (e) {
       if (generation !== context.current) return;
       if (/edit conflict|state changed|source changed/.test(String(e))) {
-        setProgress("文件版本冲突。请先保存本地编辑，再重新读取并合并。");
-        throw Error("文件版本冲突，未覆盖远端内容");
+        setProgress(
+          phrase("文件版本冲突。请先保存本地编辑，再重新读取并合并。"),
+        );
+        throw Error(phrase("文件版本冲突，未覆盖远端内容"));
       }
-      if (String(e).includes("取消未确认")) {
-        setProgress("取消未确认，请刷新检查传输状态");
+      if (String(e).includes(phrase("取消未确认"))) {
+        setProgress(phrase("取消未确认，请刷新检查传输状态"));
         return;
       }
       if (e instanceof DOMException && e.name === "AbortError") {
-        setProgress("上传已取消");
+        setProgress(phrase("上传已取消"));
         return;
       }
       throw e;
@@ -158,8 +163,8 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       host + " / " + i.id,
       preview.instance.info.runtime,
       preview.instance.info.version,
-      "关联节点 " + (preview.instance.nodes.join("、") || "无"),
-      i.adopted ? "确认解除管理？" : "确认接管？",
+      phrase("关联节点 ") + (preview.instance.nodes.join("、") || phrase("无")),
+      i.adopted ? phrase("确认解除管理？") : phrase("确认接管？"),
     ]
       .filter(Boolean)
       .join("\n");
@@ -169,9 +174,13 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
   const [uncertain, changeTask] = useState("");
   const inspect = async () => {
     if (!/^[1-9][0-9]{0,18}$/.test(uncertain))
-      throw Error("请输入有效任务编号");
+      throw Error(phrase("请输入有效任务编号"));
     if (
-      !(await ask("只读核对任务 " + uncertain + " 的当前文件版本或运行状态？"))
+      !(await ask(
+        phrase("只读核对任务 ") +
+          uncertain +
+          phrase(" 的当前文件版本或运行状态？"),
+      ))
     )
       return;
     return hosts.inspect(uncertain);
@@ -188,14 +197,14 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       setBody("");
       setVersion("");
       setBinary(undefined);
-      setProgress(p.endsWith("/") ? "点击目录进入此路径" : "");
+      setProgress(p.endsWith("/") ? phrase("点击目录进入此路径") : "");
     },
     loadingError,
     adopt,
     runTask: (op: string, id?: string) => task(host, op, id),
     revoke: () => hosts.revoke(host),
     cancel:
-      abort && !progress.startsWith("正在提交")
+      abort && !progress.startsWith(phrase("正在提交"))
         ? () => abort.abort()
         : undefined,
     host,

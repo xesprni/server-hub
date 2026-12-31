@@ -6,6 +6,8 @@ let socket, timer;
 function closeBoard() {
   clearTimeout(timer);
   socket?.close();
+  socket = undefined;
+  window.dispatchEvent(new Event("board:clear"));
   board.replaceChildren();
   statusLine.textContent = "展示已结束，请重新授权。";
   form.hidden = false;
@@ -70,6 +72,7 @@ form.onsubmit = (e) => {
         return card;
       }),
     );
+    window.dispatchEvent(new Event("board:update"));
   };
   current.onclose = () => {
     if (socket === current) closeBoard();

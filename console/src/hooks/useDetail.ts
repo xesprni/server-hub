@@ -1,3 +1,4 @@
+import { phrase } from "../locale";
 import { useState } from "react";
 import type { Form } from "../forms-model";
 import { monitoring, subscription, releases } from "../client/actions";
@@ -45,7 +46,7 @@ export function useDetail(
         const t = rules.traffic as
           { limit: number; adjust: number; reset: number } | undefined;
         edit({
-          title: "保存服务器月流量",
+          title: phrase("保存服务器月流量"),
           path: "/alert-rules",
           values: {
             limitGB: (t?.limit ?? 0) / 1e9,
@@ -69,7 +70,7 @@ export function useDetail(
             ),
         });
       } catch {
-        fail("无法读取当前流量设置，请检查授权。");
+        fail(phrase("无法读取当前流量设置，请检查授权。"));
       }
     },
     async editRules(
@@ -82,7 +83,10 @@ export function useDetail(
         const { rules, revision } = await monitoring.rules(id);
         edit({
           editor,
-          title: editor === "asset" ? "保存地区与续费" : "配置监控规则",
+          title:
+            editor === "asset"
+              ? phrase("保存地区与续费")
+              : phrase("配置监控规则"),
           path: "/alert-rules",
           values: rules,
           send: (v) =>
@@ -93,7 +97,7 @@ export function useDetail(
             ),
         });
       } catch {
-        fail("无法读取当前规则，请检查授权或重试。");
+        fail(phrase("无法读取当前规则，请检查授权或重试。"));
       }
     },
     subscription,

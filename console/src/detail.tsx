@@ -1,3 +1,4 @@
+import { phrase } from "./locale";
 import type { Host as HostData, RecordItem } from "./models";
 import { useDetail } from "./hooks/useDetail";
 import { forms, type Form, type Run } from "./forms-model";
@@ -53,12 +54,12 @@ export function Detail({
           <div className="actions">
             {can("hosts") && (
               <Button asChild>
-                <a href={"/hosts/" + detail}>进入主机运维</a>
+                <a href={"/hosts/" + detail}>{phrase("进入主机运维")}</a>
               </Button>
             )}
             {can("rules") && (
               <Button variant="outline" onClick={() => editTraffic(edit)}>
-                月流量设置
+                {phrase("月流量设置")}
               </Button>
             )}
             {can("rules") && (
@@ -66,17 +67,19 @@ export function Detail({
                 variant="outline"
                 onClick={() => editRules(edit, "asset")}
               >
-                地区与续费
+                {phrase("地区与续费")}
               </Button>
             )}
             <Button variant="outline" onClick={() => run(events)}>
-              告警事件
+              {phrase("告警事件")}
             </Button>
             <Button variant="outline" onClick={() => run(capacity)}>
-              监控用量
+              {phrase("监控用量")}
             </Button>
             {can("rules") && (
-              <Button onClick={() => editRules(edit)}>告警规则</Button>
+              <Button onClick={() => editRules(edit)}>
+                {phrase("告警规则")}
+              </Button>
             )}
             {ruleError && <p role="alert">{ruleError}</p>}
           </div>
@@ -91,22 +94,22 @@ export function Detail({
                   key={action}
                   disabled={busy}
                   onClick={async () =>
-                    (await ask("确认执行 " + action + "？")) &&
+                    (await ask(phrase("确认执行 ") + action + "？")) &&
                     run(() => decide(action))
                   }
                 >
                   {
                     (
                       {
-                        start: "执行已批准发布",
-                        inspect: "核验实际版本",
-                        approve: "批准",
-                        reject: "拒绝",
-                        exception: "批准恢复例外",
-                        retry: "重试",
-                        skip: "跳过",
-                        rollback: "回滚",
-                        abort: "终止",
+                        start: phrase("执行已批准发布"),
+                        inspect: phrase("核验实际版本"),
+                        approve: phrase("批准"),
+                        reject: phrase("拒绝"),
+                        exception: phrase("批准恢复例外"),
+                        retry: phrase("重试"),
+                        skip: phrase("跳过"),
+                        rollback: phrase("回滚"),
+                        abort: phrase("终止"),
                       } as Record<string, string>
                     )[action]
                   }
@@ -117,7 +120,7 @@ export function Detail({
                 <Button
                   onClick={() =>
                     edit({
-                      title: "修改订阅",
+                      title: phrase("修改订阅"),
                       method: "PATCH",
                       path: path + "/" + detail,
                       values: Object.fromEntries(
@@ -129,17 +132,17 @@ export function Detail({
                     })
                   }
                 >
-                  修改订阅
+                  {phrase("修改订阅")}
                 </Button>
                 {can("rotate") && (
                   <Button
                     variant="outline"
                     onClick={async () =>
-                      (await ask("旧链接会立即失效，确认换发？")) &&
+                      (await ask(phrase("旧链接会立即失效，确认换发？"))) &&
                       run(() => subscription(detail, "rotate-link"))
                     }
                   >
-                    换发链接
+                    {phrase("换发链接")}
                   </Button>
                 )}
                 {can("rotate") && (
@@ -147,22 +150,22 @@ export function Detail({
                     variant="outline"
                     onClick={async () =>
                       (await ask(
-                        "换发节点凭据后需要所有设备刷新，确认继续？",
+                        phrase("换发节点凭据后需要所有设备刷新，确认继续？"),
                       )) && run(() => subscription(detail, "rotate-credential"))
                     }
                   >
-                    换发节点凭据
+                    {phrase("换发节点凭据")}
                   </Button>
                 )}
                 {can("reset") && (
                   <Button
                     variant="outline"
                     onClick={async () =>
-                      (await ask("开始新计费周期？")) &&
+                      (await ask(phrase("开始新计费周期？"))) &&
                       run(() => subscription(detail, "reset"))
                     }
                   >
-                    重置用量
+                    {phrase("重置用量")}
                   </Button>
                 )}
               </>

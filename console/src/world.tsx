@@ -1,3 +1,4 @@
+import { phrase } from "./locale";
 import { useState, useRef, useEffect } from "react";
 import {
   cycles,
@@ -36,7 +37,7 @@ export function AssetText({ asset: a }: { asset?: Asset }) {
       {!!a.expires && (
         <span className={renewal(a) ? "hot" : ""}>
           {renewal(a) ||
-            new Date(a.expires * 1000).toLocaleDateString() + " 到期"}
+            new Date(a.expires * 1000).toLocaleDateString() + phrase(" 到期")}
         </span>
       )}
     </div>
@@ -103,11 +104,12 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
   }, [hasPins]);
   const pins = positions(groups, width);
   const chosen = groups.has(city) ? city : "";
-  if (!groups.size) return <p>暂无坐标。请在主机详情中设置地区和经纬度。</p>;
+  if (!groups.size)
+    return <p>{phrase("暂无坐标。请在主机详情中设置地区和经纬度。")}</p>;
   return (
     <section className="atlas">
       <div className="map" ref={box}>
-        <svg viewBox="-180 -90 360 180" aria-label="主机分布示意图">
+        <svg viewBox="-180 -90 360 180" aria-label={phrase("主机分布示意图")}>
           <g transform="scale(1 -1)">
             {land.map((p, i) => (
               <polygon points={p} key={i} />
@@ -126,7 +128,7 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
           ))}
         </svg>
         {pins.map(({ name, rows, left, top }) => {
-          const title = name + " · " + rows.length + " 台";
+          const title = name + " · " + rows.length + phrase(" 台");
           return (
             <button
               key={name}
@@ -147,7 +149,7 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
       </div>
       <div className="cities">
         <button aria-pressed={!chosen} onClick={() => select("")}>
-          全部地区
+          {phrase("全部地区")}
         </button>
         {[...groups].map(([name, rows]) => (
           <button
@@ -168,7 +170,7 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
           >
             <span className="health">{h.id}</span>
             {" · "}
-            {h.asset?.region || "未定位"}
+            {h.asset?.region || phrase("未定位")}
           </a>
         ))}
       </div>

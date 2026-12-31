@@ -1,3 +1,4 @@
+import { phrase } from "../locale";
 import { useState } from "react";
 import { base } from "../api";
 import { submit } from "../client/forms";
@@ -29,9 +30,9 @@ export function useOutput(data: Row) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(secret);
-      setNotice("已复制");
+      setNotice(phrase("已复制"));
     } catch {
-      setNotice("剪贴板不可用，请手动选择并复制凭据");
+      setNotice(phrase("剪贴板不可用，请手动选择并复制凭据"));
     }
   }
   return { secret, notice, copy, send: (v: Row) => releases.submit(data, v) };

@@ -1,3 +1,4 @@
+import { phrase } from "./locale";
 import type { Row, Receipt } from "./models";
 export type { Row } from "./models";
 export const base = import.meta.env.VITE_HUB || "http://127.0.0.1:8080";
@@ -20,13 +21,14 @@ export async function request<T = Row>(
   });
   if (response.status === 401) {
     sessionStorage.clear();
-    throw Error("凭据无效或会话已过期，请重新登录");
+    throw Error(phrase("凭据无效或会话已过期，请重新登录"));
   }
-  if (response.status === 403) throw Error("当前角色或主机策略不允许此操作");
+  if (response.status === 403)
+    throw Error(phrase("当前角色或主机策略不允许此操作"));
   if (!response.ok)
     throw Error(
       (await response.json().catch(() => null))?.error ||
-        "暂时无法连接，请稍后刷新",
+        phrase("暂时无法连接，请稍后刷新"),
     );
   return response.json();
 }
@@ -35,7 +37,7 @@ export const sleep = (ms: number) =>
 export function checkUncertain(state: string, url: string) {
   if (state === "unknown")
     throw Error(
-      "任务结果待核实，请勿重复执行。任务编号 " + url.split("/").at(-1),
+      phrase("任务结果待核实，请勿重复执行。任务编号 ") + url.split("/").at(-1),
     );
 }
 export async function task(
@@ -57,5 +59,5 @@ export async function task(
     if (!r.result?.ok) throw Error(r.result?.error || r.state);
     return r.result.data;
   }
-  throw Error("任务仍在执行，可通过 " + url + " 查询结果");
+  throw Error(phrase("任务仍在执行，可通过 ") + url + phrase(" 查询结果"));
 }

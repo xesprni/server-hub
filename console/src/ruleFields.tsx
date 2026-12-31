@@ -1,3 +1,4 @@
+import { phrase } from "./locale";
 import { useState } from "react";
 import { cycles, lineName, targetName, type Asset } from "./telemetry";
 import type { Row } from "./models";
@@ -14,7 +15,7 @@ export function AssetFields({ asset: a }: { asset?: Asset }) {
   return (
     <div className="form-grid">
       <label>
-        地区或城市
+        {phrase("地区或城市")}
         <input
           name="region"
           value={region}
@@ -23,11 +24,11 @@ export function AssetFields({ asset: a }: { asset?: Asset }) {
         />
       </label>
       <label>
-        标签（逗号分隔）
+        {phrase("标签（逗号分隔）")}
         <input name="tags" defaultValue={a?.tags.join(", ")} />
       </label>
       <label>
-        纬度（南纬为负）
+        {phrase("纬度（南纬为负）")}
         <input
           name="lat"
           type="number"
@@ -40,7 +41,7 @@ export function AssetFields({ asset: a }: { asset?: Asset }) {
         />
       </label>
       <label>
-        经度（西经为负）
+        {phrase("经度（西经为负）")}
         <input
           name="lon"
           type="number"
@@ -53,7 +54,7 @@ export function AssetFields({ asset: a }: { asset?: Asset }) {
         />
       </label>
       <label>
-        价格
+        {phrase("价格")}
         <input
           name="price"
           type="number"
@@ -64,7 +65,7 @@ export function AssetFields({ asset: a }: { asset?: Asset }) {
         />
       </label>
       <label>
-        币种
+        {phrase("币种")}
         <select name="currency" defaultValue={a?.currency}>
           {["USD", "CNY", "HKD", "EUR", "JPY", "GBP", "TWD"].map((n) => (
             <option key={n}>{n}</option>
@@ -72,7 +73,7 @@ export function AssetFields({ asset: a }: { asset?: Asset }) {
         </select>
       </label>
       <label>
-        续费周期
+        {phrase("续费周期")}
         <select name="cycle" defaultValue={a?.cycle}>
           {Object.entries(cycles).map(([k, n]) => (
             <option key={k} value={k}>
@@ -82,7 +83,7 @@ export function AssetFields({ asset: a }: { asset?: Asset }) {
         </select>
       </label>
       <label>
-        提前提醒天数
+        {phrase("提前提醒天数")}
         <input
           name="lead"
           type="number"
@@ -93,7 +94,7 @@ export function AssetFields({ asset: a }: { asset?: Asset }) {
         />
       </label>
       <label className="whole">
-        到期时间（本地时间，留空不提醒）
+        {phrase("到期时间（本地时间，留空不提醒）")}
         <input
           name="expires"
           type="datetime-local"
@@ -105,8 +106,8 @@ export function AssetFields({ asset: a }: { asset?: Asset }) {
   );
 }
 const channels = {
-  inbox: "站内",
-  smtp: "邮件",
+  inbox: phrase("站内"),
+  smtp: phrase("邮件"),
   webhook: "Webhook",
   telegram: "Telegram",
 };
@@ -131,10 +132,10 @@ export function RuleFields({ rules: r }: { rules: Row }) {
     ]),
   ];
   const shape = [
-    ["idle", "常规采集间隔（秒）", 60, 2, 3600],
-    ["fast", "实时采集间隔（秒）", 2, 1, 60],
-    ["offline", "离线判定（秒）", 180, 5, 86400],
-    ["failures", "连续异常次数", 3, 1, 100],
+    ["idle", phrase("常规采集间隔（秒）"), 60, 2, 3600],
+    ["fast", phrase("实时采集间隔（秒）"), 2, 1, 60],
+    ["offline", phrase("离线判定（秒）"), 180, 5, 86400],
+    ["failures", phrase("连续异常次数"), 3, 1, 100],
   ] as const;
   return (
     <>
@@ -153,7 +154,7 @@ export function RuleFields({ rules: r }: { rules: Row }) {
           </label>
         ))}
         <label className="whole">
-          本机已授权的线路目标名（逗号分隔）
+          {phrase("本机已授权的线路目标名（逗号分隔）")}
           <input
             name="probes"
             value={probes}
@@ -162,16 +163,16 @@ export function RuleFields({ rules: r }: { rules: Row }) {
           />
         </label>
         <label>
-          通知级别
+          {phrase("通知级别")}
           <select
             name="priority"
             defaultValue={String(r.priority ?? "warning")}
           >
             {Object.entries({
-              info: "提示",
-              warning: "警告",
-              high: "高",
-              critical: "严重",
+              info: phrase("提示"),
+              warning: phrase("警告"),
+              high: phrase("高"),
+              critical: phrase("严重"),
               ...(!["info", "warning", "high", "critical"].includes(
                 String(r.priority),
               ) && r.priority
@@ -185,7 +186,7 @@ export function RuleFields({ rules: r }: { rules: Row }) {
           </select>
         </label>
         <label>
-          接收人别名
+          {phrase("接收人别名")}
           <input
             name="recipient"
             required
@@ -193,7 +194,7 @@ export function RuleFields({ rules: r }: { rules: Row }) {
           />
         </label>
         <label className="whole">
-          静默至（本地日期与时间）
+          {phrase("静默至（本地日期与时间）")}
           <input
             name="muteUntil"
             type="datetime-local"
@@ -203,7 +204,7 @@ export function RuleFields({ rules: r }: { rules: Row }) {
         </label>
       </div>
       <fieldset className="checks">
-        <legend>通知渠道</legend>
+        <legend>{phrase("通知渠道")}</legend>
         {Object.entries(channels).map(([k, name]) => (
           <label key={k}>
             <input
@@ -223,11 +224,11 @@ export function RuleFields({ rules: r }: { rules: Row }) {
             name="recovery"
             defaultChecked={r.recovery !== false}
           />
-          恢复通知
+          {phrase("恢复通知")}
         </label>
       </fieldset>
       <label>
-        默认上限（留空仅判定失败）
+        {phrase("默认上限（留空仅判定失败）")}
         <input
           name="max"
           type="number"
@@ -236,9 +237,11 @@ export function RuleFields({ rules: r }: { rules: Row }) {
         />
       </label>
       <fieldset className="targets">
-        <legend>目标上限与连续次数</legend>
+        <legend>{phrase("目标上限与连续次数")}</legend>
         <small>
-          留空继承默认值。勾选要独立采样的资源，线路由上方目标列表启用。
+          {phrase(
+            "留空继承默认值。勾选要独立采样的资源，线路由上方目标列表启用。",
+          )}
         </small>
         {names.map((k) => {
           const t = targets[k] || {},
@@ -277,20 +280,20 @@ export function RuleFields({ rules: r }: { rules: Row }) {
               </label>
               <input
                 name={"max." + k}
-                aria-label={label + "上限"}
+                aria-label={label + phrase("上限")}
                 type="number"
                 step="any"
                 defaultValue={t.max as number}
-                placeholder="上限"
+                placeholder={phrase("上限")}
               />
               <input
                 name={"failures." + k}
-                aria-label={label + "连续次数"}
+                aria-label={label + phrase("连续次数")}
                 type="number"
                 min="1"
                 max="100"
                 defaultValue={t.failures as number}
-                placeholder="次数"
+                placeholder={phrase("次数")}
               />
             </div>
           );

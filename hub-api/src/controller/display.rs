@@ -82,6 +82,15 @@ pub async fn serve(hub: Hub) -> anyhow::Result<()> {
                 )
             }),
         )
+        .route(
+            "/widget.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript")],
+                    include_str!("../../display/widget.js"),
+                )
+            }),
+        )
         .route("/status", get(status))
         .route("/stream", get(stream))
         .with_state(hub)

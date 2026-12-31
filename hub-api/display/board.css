@@ -66,3 +66,24 @@ b {
     background: #223948;
   }
 }
+.widget {
+  padding: 12px;
+  min-width: 220px;
+}
+.widget h1,
+.widget p {
+  margin: 0;
+  font-size: 14px;
+}
+.widget section {
+  margin-top: 9px;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.widget article {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.widget b {
+  font-size: 14px;
+}

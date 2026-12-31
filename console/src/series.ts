@@ -1,3 +1,4 @@
+import { phrase } from "./locale";
 import {
   bytes,
   format,
@@ -25,9 +26,9 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
     by.get(s.source)!.push(s);
   }
   const trends: Plot[] = [];
-  const teal = "#098574",
-    blue = "#286bb1",
-    amber = "#b55d18";
+  const teal = "var(--wave)",
+    blue = "var(--blue)",
+    amber = "var(--amber)";
   function chart(
     label: string,
     unit: string,
@@ -64,19 +65,21 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
       : [];
   const ratio = (v: unknown, all: unknown) =>
     finite(v) && finite(all) && all > 0 ? (100 * v) / all : null;
-  hostMetric("CPU 使用率", "%", (s) => s.value);
-  hostMetric("内存使用率", "%", (s) => ratio(s.detail?.ram, s.detail?.memory));
-  hostMetric("磁盘使用率", "%", (s) =>
+  hostMetric(phrase("CPU 使用率"), "%", (s) => s.value);
+  hostMetric(phrase("内存使用率"), "%", (s) =>
+    ratio(s.detail?.ram, s.detail?.memory),
+  );
+  hostMetric(phrase("磁盘使用率"), "%", (s) =>
     Math.max(...disks(s).map((d) => 100 * (1 - d.free / d.size))),
   );
-  hostMetric("交换分区", "%", (s) =>
+  hostMetric(phrase("交换分区"), "%", (s) =>
     ratio(s.detail?.swap, s.detail?.swapTotal),
   );
-  hostMetric("网络下载", "B/s", (s) => s.detail?.rx, blue);
-  hostMetric("网络上传", "B/s", (s) => s.detail?.tx);
+  hostMetric(phrase("网络下载"), "B/s", (s) => s.detail?.rx, blue);
+  hostMetric(phrase("网络上传"), "B/s", (s) => s.detail?.tx);
   for (const k of ["read", "written"] as const)
     hostMetric(
-      k === "read" ? "磁盘读取" : "磁盘写入",
+      k === "read" ? phrase("磁盘读取") : phrase("磁盘写入"),
       "B/s",
       (s, p) => {
         if (
@@ -105,13 +108,13 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
       },
       blue,
     );
-  hostMetric("系统负载 · 1 分钟", "", (s) => s.detail?.load);
+  hostMetric(phrase("系统负载 · 1 分钟"), "", (s) => s.detail?.load);
   for (const [k, n, u] of [
-    ["processes", "进程数", " 个"],
-    ["connections", "TCP 连接", " 个"],
-    ["gpu", "GPU 使用率", "%"],
-    ["gpu_temperature", "GPU 温度", " °C"],
-    ["vram_bytes", "显存占用", "B"],
+    ["processes", phrase("进程数"), phrase(" 个")],
+    ["connections", phrase("TCP 连接"), phrase(" 个")],
+    ["gpu", phrase("GPU 使用率"), "%"],
+    ["gpu_temperature", phrase("GPU 温度"), " °C"],
+    ["vram_bytes", phrase("显存占用"), "B"],
   ]) {
     const plot = chart(
       n,
@@ -147,9 +150,9 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
     return {
       id: k,
       name: lineName(k, typeof carrier === "string" ? carrier : alias),
-      latency: chart("延迟", " ms", k, (s) => s.value, blue),
+      latency: chart(phrase("延迟"), " ms", k, (s) => s.value, blue),
       loss: chart(
-        "丢包",
+        phrase("丢包"),
         "%",
         k,
         (s) => (finite(s.detail?.loss) ? s.detail.loss * 100 : null),

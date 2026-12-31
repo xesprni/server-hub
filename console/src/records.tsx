@@ -1,3 +1,4 @@
+import { phrase } from "./locale";
 import { type Row, type RecordItem, time } from "./models";
 import { Table, Input, Badge } from "./ui/controls";
 import { Button } from "./ui/button";
@@ -5,55 +6,55 @@ import { forms, type Form } from "./forms-model";
 import { targetName } from "./telemetry";
 import { Search } from "lucide-react";
 const labels: Record<string, string> = {
-  owner: "所有者",
-  revoked: "已撤销",
-  generation: "凭据版本",
-  id: "编号",
-  source: "目标",
-  host: "主机",
-  hosts: "升级顺序",
-  step: "已处理",
-  priority: "级别",
-  status: "状态",
-  attempts: "邮件尝试",
-  delivered: "邮件送达",
-  period_start: "周期开始",
-  used: "已用 B",
-  grp: "主机组",
-  os: "系统",
-  arch: "架构",
-  version: "版本",
-  seen: "最近连接",
-  policy: "已启用",
-  scope: "服务与环境",
-  actor: "操作者",
-  artifact: "制品",
-  state: "状态",
-  cursor: "批次",
-  event: "事件",
-  rev: "修订版",
-  settings: "设置",
-  name: "名称",
-  address: "地址",
-  port: "端口",
-  enabled: "已启用",
-  active: "生效中",
-  expires: "到期时间",
-  up: "上行 B",
-  down: "下行 B",
-  quota: "配额 B",
-  subscription: "订阅",
-  node: "节点",
-  total: "合计 B",
-  reports: "上报数",
-  unkeyed: "待核对",
-  permissions: "权限",
-  groups: "授权组",
-  role: "角色",
-  at: "时间",
-  action: "操作",
-  target: "目标",
-  result: "结果",
+  owner: phrase("所有者"),
+  revoked: phrase("已撤销"),
+  generation: phrase("凭据版本"),
+  id: phrase("编号"),
+  source: phrase("目标"),
+  host: phrase("主机"),
+  hosts: phrase("升级顺序"),
+  step: phrase("已处理"),
+  priority: phrase("级别"),
+  status: phrase("状态"),
+  attempts: phrase("邮件尝试"),
+  delivered: phrase("邮件送达"),
+  period_start: phrase("周期开始"),
+  used: phrase("已用 B"),
+  grp: phrase("主机组"),
+  os: phrase("系统"),
+  arch: phrase("架构"),
+  version: phrase("版本"),
+  seen: phrase("最近连接"),
+  policy: phrase("已启用"),
+  scope: phrase("服务与环境"),
+  actor: phrase("操作者"),
+  artifact: phrase("制品"),
+  state: phrase("状态"),
+  cursor: phrase("批次"),
+  event: phrase("事件"),
+  rev: phrase("修订版"),
+  settings: phrase("设置"),
+  name: phrase("名称"),
+  address: phrase("地址"),
+  port: phrase("端口"),
+  enabled: phrase("已启用"),
+  active: phrase("生效中"),
+  expires: phrase("到期时间"),
+  up: phrase("上行 B"),
+  down: phrase("下行 B"),
+  quota: phrase("配额 B"),
+  subscription: phrase("订阅"),
+  node: phrase("节点"),
+  total: phrase("合计 B"),
+  reports: phrase("上报数"),
+  unkeyed: phrase("待核对"),
+  permissions: phrase("权限"),
+  groups: phrase("授权组"),
+  role: phrase("角色"),
+  at: phrase("时间"),
+  action: phrase("操作"),
+  target: phrase("目标"),
+  result: phrase("结果"),
 };
 const display = (k: string, v: unknown) =>
   v == null
@@ -72,8 +73,8 @@ const display = (k: string, v: unknown) =>
             ? v.join(" · ")
             : typeof v === "boolean"
               ? v
-                ? "是"
-                : "否"
+                ? phrase("是")
+                : phrase("否")
               : typeof v === "object"
                 ? JSON.stringify(v)
                 : String(v);
@@ -102,10 +103,10 @@ export function Records({
     <>
       {page === "traffic" && (
         <form className="actions">
-          <Input name="subscription" placeholder="订阅编号" />
-          <Input name="node" placeholder="节点编号" />
-          <Input name="from" placeholder="开始时间（Unix 秒）" />
-          <Input name="until" placeholder="结束时间（Unix 秒）" />
+          <Input name="subscription" placeholder={phrase("订阅编号")} />
+          <Input name="node" placeholder={phrase("节点编号")} />
+          <Input name="from" placeholder={phrase("开始时间（Unix 秒）")} />
+          <Input name="until" placeholder={phrase("结束时间（Unix 秒）")} />
           <Button
             onClick={(e) => {
               e.preventDefault();
@@ -116,19 +117,22 @@ export function Records({
               location.search = params.toString();
             }}
           >
-            筛选
+            {phrase("筛选")}
           </Button>
         </form>
       )}
       <div className="toolbar">
         <Search size={17} />
         <Input
-          aria-label="搜索"
+          aria-label={phrase("搜索")}
           value={q}
           onChange={(e) => filter(e.target.value)}
-          placeholder={"搜索" + title}
+          placeholder={phrase("搜索") + title}
         />
-        <span>{visible.length} 条记录</span>
+        <span>
+          {visible.length}
+          {phrase("条记录")}
+        </span>
       </div>
       <section className="scroll">
         <Table>
@@ -136,7 +140,9 @@ export function Records({
             <tr>
               {columns.split(" ").map((k) => (
                 <th key={k}>
-                  {page === "nodes" && k === "grp" ? "节点组" : labels[k]}
+                  {page === "nodes" && k === "grp"
+                    ? phrase("节点组")
+                    : labels[k]}
                 </th>
               ))}
               <th />
@@ -151,8 +157,8 @@ export function Records({
                       <i
                         className={r.online ? "on" : ""}
                         role="img"
-                        aria-label={r.online ? "在线" : "离线"}
-                        title={r.online ? "在线" : "离线"}
+                        aria-label={r.online ? phrase("在线") : phrase("离线")}
+                        title={r.online ? phrase("在线") : phrase("离线")}
                       />
                     )}
                     {[
@@ -187,13 +193,13 @@ export function Records({
                       variant="ghost"
                       onClick={() =>
                         edit({
-                          title: "确认撤销展示授权",
+                          title: phrase("确认撤销展示授权"),
                           path: "/display-grants/" + r.name + "/revoke",
                           values: {},
                         })
                       }
                     >
-                      撤销
+                      {phrase("撤销")}
                     </Button>
                   )}
                   {["nodes", "machines"].includes(page) && (
@@ -206,14 +212,16 @@ export function Records({
                             edit({
                               title:
                                 action === "revoke"
-                                  ? "确认撤销凭据"
-                                  : "确认轮换密钥",
+                                  ? phrase("确认撤销凭据")
+                                  : phrase("确认轮换密钥"),
                               path: "/" + page + "/" + r.id + "/" + action,
                               values: {},
                             })
                           }
                         >
-                          {action === "revoke" ? "撤销" : "轮换"}
+                          {action === "revoke"
+                            ? phrase("撤销")
+                            : phrase("轮换")}
                         </Button>
                       ))}
                     </div>
@@ -221,14 +229,14 @@ export function Records({
                   {["hosts", "monitor", "subscriptions", "releases"].includes(
                     page,
                   ) ? (
-                    <a href={"/" + page + "/" + r.id}>详情</a>
+                    <a href={"/" + page + "/" + r.id}>{phrase("详情")}</a>
                   ) : page === "nodes" ? (
                     <div className="flex gap-2">
                       <Button
                         variant="outline"
                         onClick={() =>
                           edit({
-                            title: "修改节点",
+                            title: phrase("修改节点"),
                             path: "/nodes/" + r.id,
                             method: "PATCH",
                             values: {
@@ -245,7 +253,7 @@ export function Records({
                           })
                         }
                       >
-                        编辑
+                        {phrase("编辑")}
                       </Button>
                       {can("deploy") && !!r.host && (
                         <Button
@@ -256,13 +264,13 @@ export function Records({
                             })
                           }
                         >
-                          发布
+                          {phrase("发布")}
                         </Button>
                       )}
                     </div>
                   ) : (
                     <Button variant="ghost" onClick={() => show(r)}>
-                      查看
+                      {phrase("查看")}
                     </Button>
                   )}
                 </td>
@@ -272,7 +280,7 @@ export function Records({
         </Table>
         {!visible.length && (
           <p className="p-12 text-center">
-            {q ? "没有匹配的记录" : "尚无记录"}
+            {q ? phrase("没有匹配的记录") : phrase("尚无记录")}
           </p>
         )}
       </section>

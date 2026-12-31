@@ -1,3 +1,4 @@
+import { phrase } from "./locale";
 import { createRoot } from "react-dom/client";
 import {
   LogOut,
@@ -15,6 +16,8 @@ import { Records } from "./records";
 import { Button } from "./ui/button";
 import "./style.css";
 import "./monitor.css";
+import "./themes.css";
+import { Appearance } from "./appearance";
 import { Overview } from "./overview";
 import type { Snapshot } from "./telemetry";
 const logo = (
@@ -62,10 +65,13 @@ function App() {
             await login(String(new FormData(e.currentTarget).get("key")));
           }}
         >
-          {logo}
-          <h1>登录运维台</h1>
+          <div className="line">
+            {logo}
+            <Appearance />
+          </div>
+          <h1>{phrase("登录运维台")}</h1>
           <label>
-            个人访问密钥
+            {phrase("个人访问密钥")}
             <input
               type="password"
               name="key"
@@ -76,7 +82,7 @@ function App() {
           </label>
           {error && <p role="alert">{error}</p>}
           <Button disabled={busy} className="w-full">
-            登录
+            {phrase("登录")}
           </Button>
         </form>
       </main>
@@ -103,7 +109,7 @@ function App() {
         </nav>
         <Button variant="ghost" onClick={logout}>
           <LogOut />
-          {me.name}　退出
+          {me.name} {phrase("退出")}
         </Button>
       </aside>
       <main>
@@ -111,7 +117,7 @@ function App() {
           <Button
             className="md:hidden"
             variant="ghost"
-            aria-label="导航"
+            aria-label={phrase("导航")}
             onClick={() => menu(!mobile)}
           >
             <PanelLeft />
@@ -120,20 +126,21 @@ function App() {
           {selected && (
             <>
               <ChevronRight size={15} />
-              {detail}
+              <strong className="crumb">{detail}</strong>
             </>
           )}
           {import.meta.env.VITE_DEMO === "1" && (
-            <small className="demo">本机演示数据</small>
+            <small className="demo">{phrase("本机演示数据")}</small>
           )}
           <span className="ml-auto">
             {busy
-              ? "操作中…"
+              ? phrase("操作中…")
               : last
-                ? "更新于 " + new Date(last).toLocaleTimeString()
-                : "未同步"}
+                ? phrase("更新于 ") + new Date(last).toLocaleTimeString()
+                : phrase("未同步")}
           </span>
-          <Button aria-label="刷新" variant="ghost" onClick={refresh}>
+          <Appearance />
+          <Button aria-label={phrase("刷新")} variant="ghost" onClick={refresh}>
             <RefreshCw />
           </Button>
         </header>
@@ -145,19 +152,19 @@ function App() {
                 variant="outline"
                 onClick={() =>
                   edit({
-                    title: "调整汇总与保留周期",
+                    title: phrase("调整汇总与保留周期"),
                     path: "/monitor-settings",
                     method: "PUT",
                     values: { window: 300, retention: 30 },
                   })
                 }
               >
-                汇总与保留周期
+                {phrase("汇总与保留周期")}
               </Button>
             )}
             {page === "nodes" && can("nodes") && (
               <Button variant="outline" onClick={() => edit(forms.machines)}>
-                签发机器凭据
+                {phrase("签发机器凭据")}
               </Button>
             )}
             {!selected &&
@@ -179,7 +186,7 @@ function App() {
           </div>
           {error && <p role="alert">{error}</p>}
           {!pages.length ? (
-            <p>此账号尚未分配菜单权限。</p>
+            <p>{phrase("此账号尚未分配菜单权限。")}</p>
           ) : page === "monitor" && !selected ? (
             <Overview
               rows={rows as Snapshot[]}
@@ -210,12 +217,12 @@ function App() {
                 <div className="actions">
                   {!!location.search && (
                     <Button variant="outline" onClick={() => history.back()}>
-                      返回上一页
+                      {phrase("返回上一页")}
                     </Button>
                   )}
                   {rows.length > 0 && (
                     <Button variant="ghost" onClick={next}>
-                      下一页
+                      {phrase("下一页")}
                     </Button>
                   )}
                 </div>

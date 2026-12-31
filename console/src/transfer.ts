@@ -1,3 +1,4 @@
+import { phrase } from "./locale";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { Task, Transfer, Receipt } from "./models";
@@ -14,7 +15,7 @@ async function receipt(task: Task) {
     if (!r.result?.ok) throw Error(r.result?.error || r.state);
     return r.result.data;
   }
-  throw Error("主机未及时回执，可稍后用同一文件续传");
+  throw Error(phrase("主机未及时回执，可稍后用同一文件续传"));
 }
 async function checksum(file: File, signal: AbortSignal) {
   signal.throwIfAborted();
@@ -35,7 +36,8 @@ export async function upload(
   progress: (s: string) => void,
   signal: AbortSignal,
 ) {
-  if (file.size > 32 * 1024 * 1024) throw Error("单个文件不能超过 32 MiB");
+  if (file.size > 32 * 1024 * 1024)
+    throw Error(phrase("单个文件不能超过 32 MiB"));
   const hash = await checksum(file, signal);
   signal.throwIfAborted();
   const key = "upload:" + JSON.stringify([host, service, path, hash, version]);
@@ -59,7 +61,7 @@ export async function upload(
         info.meta.size !== file.size ||
         info.meta.mode !== "write")
     )
-      throw Error("续传记录与文件不符");
+      throw Error(phrase("续传记录与文件不符"));
     if (info?.meta.state === "complete") {
       sessionStorage.removeItem(key);
       return { version: hash };
@@ -81,7 +83,7 @@ export async function upload(
   const url = "/transfers/" + info!.transfer;
   let cancellation: Promise<boolean> | undefined;
   const cancel = () => {
-    progress("正在确认取消");
+    progress(phrase("正在确认取消"));
     cancellation ??= request(url + "/cancel", {})
       .then((r) => {
         if (r.state !== "cancelled") return false;
@@ -113,7 +115,8 @@ export async function upload(
       );
       if (pending.length >= 4 || i === info!.parts - 1) {
         await Promise.all(pending.splice(0));
-        if (!signal.aborted) progress("上传 " + (i + 1) + "/" + info!.parts);
+        if (!signal.aborted)
+          progress(phrase("上传 ") + (i + 1) + "/" + info!.parts);
       }
     }
     await Promise.all(pending);
@@ -123,12 +126,12 @@ export async function upload(
     signal.removeEventListener("abort", cancel);
   }
   if (cancellation) {
-    if (!(await cancellation)) throw Error("取消未确认");
-    throw new DOMException("上传已取消", "AbortError");
+    if (!(await cancellation)) throw Error(phrase("取消未确认"));
+    throw new DOMException(phrase("上传已取消"), "AbortError");
   }
-  progress("正在提交，已不能取消");
+  progress(phrase("正在提交，已不能取消"));
   const result = await receipt(await request<Task>(url + "/complete", {}));
-  if (result.version !== hash) throw Error("整文件校验失败");
+  if (result.version !== hash) throw Error(phrase("整文件校验失败"));
   sessionStorage.removeItem(key);
   return result;
 }
@@ -153,17 +156,17 @@ export async function download(
     async pull(controller) {
       if (i === parts) {
         if (bytesToHex(hasher.digest()) !== meta.version)
-          throw Error("文件校验失败");
+          throw Error(phrase("文件校验失败"));
         controller.close();
         return;
       }
       const data = await receipt(await request<Task>(url + "/parts/" + i, {}));
       const bytes = decode(data.body);
       if (data.version !== meta.version || digest(bytes) !== data.sha256)
-        throw Error("版本冲突或分片损坏");
+        throw Error(phrase("版本冲突或分片损坏"));
       hasher.update(bytes);
       controller.enqueue(bytes);
-      progress("下载 " + ++i + "/" + parts);
+      progress(phrase("下载 ") + ++i + "/" + parts);
     },
   });
   try {

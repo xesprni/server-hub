@@ -1,3 +1,4 @@
+import { phrase } from "../locale";
 import { useEffect, useState } from "react";
 import type { Sample, Frame } from "../models";
 import { monitoring } from "../client/actions";
@@ -17,7 +18,7 @@ export function useMonitor(host: string) {
     draw([]);
     function reconnect() {
       if (closed) return;
-      notify("实时连接中断，正在重试");
+      notify(phrase("实时连接中断，正在重试"));
       timer = window.setTimeout(open, delay);
       delay = Math.min(delay * 2, 30000);
     }
@@ -29,7 +30,7 @@ export function useMonitor(host: string) {
         ws.onopen = () => {
           if (!closed) {
             delay = 2000;
-            notify("实时已连接，等待新数据");
+            notify(phrase("实时已连接，等待新数据"));
           }
         };
         ws.onmessage = (e) => {
@@ -42,13 +43,13 @@ export function useMonitor(host: string) {
             ].slice(-8000),
           );
           bounds([frame.at - 900, frame.at]);
-          notify("实时 · 最近 15 分钟");
+          notify(phrase("实时 · 最近 15 分钟"));
         };
         ws.onclose = (e) => {
           if (closed) return;
           if (e.code === 1008) {
             draw([]);
-            notify("授权失效，请刷新后重新连接");
+            notify(phrase("授权失效，请刷新后重新连接"));
             return;
           }
           reconnect();
@@ -62,14 +63,14 @@ export function useMonitor(host: string) {
     }
     if (range === "live") {
       bounds([now - 900, now]);
-      notify("正在连接…");
+      notify(phrase("正在连接…"));
       open();
     } else {
       const hours = Number(range),
         until = hours > 24 ? Math.floor(now / 3600) * 3600 : now,
         from = until - hours * 3600;
       bounds([from, until]);
-      notify("正在读取历史…");
+      notify(phrase("正在读取历史…"));
       monitoring
         .trends(host, from, until)
         .then((rows) => {
@@ -77,13 +78,13 @@ export function useMonitor(host: string) {
           draw(rows);
           notify(
             rows.length
-              ? (hours > 24 ? "小时汇总" : "近期汇总") +
-                  "，空白处为缺测，辅助指标取窗口末次读数"
-              : "此时段暂无历史样本",
+              ? (hours > 24 ? phrase("小时汇总") : phrase("近期汇总")) +
+                  phrase("，空白处为缺测，辅助指标取窗口末次读数")
+              : phrase("此时段暂无历史样本"),
           );
         })
         .catch(() => {
-          if (!closed) notify("历史暂不可用，请重试");
+          if (!closed) notify(phrase("历史暂不可用，请重试"));
         });
     }
     return () => {

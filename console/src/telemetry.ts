@@ -1,3 +1,4 @@
+import { phrase } from "./locale";
 import type { RecordItem } from "./models";
 export type PlotPoint = { at: number; value: number | null; gap?: number };
 export type Reading = {
@@ -20,16 +21,20 @@ export interface Asset {
   lead: number;
 }
 export const cycles: Record<string, string> = {
-  day: "日",
-  month: "月",
-  quarter: "季",
-  year: "年",
-  once: "一次性",
+  day: phrase("日"),
+  month: phrase("月"),
+  quarter: phrase("季"),
+  year: phrase("年"),
+  once: phrase("一次性"),
 };
 export function renewal(a?: Asset) {
   if (!a?.expires) return "";
   const days = Math.ceil((a.expires - Date.now() / 1000) / 86400);
-  return days <= 0 ? "已到期" : days <= a.lead ? days + " 天后到期" : "";
+  return days <= 0
+    ? phrase("已到期")
+    : days <= a.lead
+      ? days + phrase(" 天后到期")
+      : "";
 }
 export interface Snapshot extends RecordItem {
   asset?: Asset;
@@ -72,57 +77,60 @@ export function bytes(v?: number | null, rate = false) {
   );
 }
 export function uptime(v?: number) {
-  if (!finite(v)) return "运行时间未知";
+  if (!finite(v)) return phrase("运行时间未知");
   return (
-    "运行 " +
-    (v >= 86400 ? Math.floor(v / 86400) + " 天 " : "") +
+    phrase("运行 ") +
+    (v >= 86400 ? Math.floor(v / 86400) + phrase(" 天 ") : "") +
     (v < 3600
-      ? Math.floor(v / 60) + " 分钟"
-      : Math.floor((v % 86400) / 3600) + " 小时")
+      ? Math.floor(v / 60) + phrase(" 分钟")
+      : Math.floor((v % 86400) / 3600) + phrase(" 小时"))
   );
 }
 export const resourceNames: Record<string, string> = {
-  renewal: "续费提醒",
+  renewal: phrase("续费提醒"),
   host: "CPU",
-  offline: "离线",
-  memory: "内存",
-  disk: "磁盘",
-  rx: "下载",
-  tx: "上传",
-  load: "负载",
+  offline: phrase("离线"),
+  memory: phrase("内存"),
+  disk: phrase("磁盘"),
+  rx: phrase("下载"),
+  tx: phrase("上传"),
+  load: phrase("负载"),
   gpu: "GPU",
-  processes: "进程",
-  connections: "连接",
+  processes: phrase("进程"),
+  connections: phrase("连接"),
 };
 export const targetName = (s: string) =>
   resourceNames[s.replace(/^resource-/, "")] ||
-  s.replace(/^resource-/, "").replace(/^svc-/, "服务 ");
+  s.replace(/^resource-/, "").replace(/^svc-/, phrase("服务 "));
 const carriers: Record<string, string> = {
-  ct: "电信",
-  cu: "联通",
-  cm: "移动",
+  ct: phrase("电信"),
+  cu: phrase("联通"),
+  cm: phrase("移动"),
   bgp: "BGP",
-  telecom: "电信",
-  unicom: "联通",
-  mobile: "移动",
+  telecom: phrase("电信"),
+  unicom: phrase("联通"),
+  mobile: phrase("移动"),
 };
 export const lineName = (s: string, c?: string) =>
-  carriers[(c || s).toLowerCase()] || c || targetName(s);
+  carriers[(c || s).toLowerCase()] ||
+  carriers[s.toLowerCase()] ||
+  c ||
+  targetName(s);
 export const slow = (s: Reading) =>
   s.ok === false || Number(s.loss) > 0 || Number(s.ms) >= 180;
 export function risk(h: Snapshot) {
   const t = h.traffic;
-  if (h.online === false) return "离线";
-  if (!h.online) return "等待采集";
-  if (h.lines?.some((s) => s.ok === false)) return "线路中断";
+  if (h.online === false) return phrase("离线");
+  if (!h.online) return phrase("等待采集");
+  if (h.lines?.some((s) => s.ok === false)) return phrase("线路中断");
   if ([h.cpu, h.memory, h.disk].some((n) => finite(n) && n >= 85))
-    return "资源紧张";
-  if (t?.limit && Number(t.bytes) >= t.limit * 0.85) return "流量预警";
-  if (h.lines?.some(slow)) return "线路波动";
+    return phrase("资源紧张");
+  if (t?.limit && Number(t.bytes) >= t.limit * 0.85) return phrase("流量预警");
+  if (h.lines?.some(slow)) return phrase("线路波动");
   if (renewal(h.asset)) return renewal(h.asset);
-  if (h.alerts?.length) return "告警中";
-  if (h.lines?.some((s) => !s.at)) return "线路缺测";
-  return "正常";
+  if (h.alerts?.length) return phrase("告警中");
+  if (h.lines?.some((s) => !s.at)) return phrase("线路缺测");
+  return phrase("正常");
 }
 export const severity = (h: Snapshot) =>
-  h.online === false ? 3 : !h.online ? 1 : risk(h) === "正常" ? 0 : 2;
+  h.online === false ? 3 : !h.online ? 1 : risk(h) === phrase("正常") ? 0 : 2;

@@ -1,3 +1,4 @@
+import { phrase } from "../locale";
 import { useState, useEffect } from "react";
 import {
   output as result,
@@ -82,7 +83,7 @@ export function useConsole() {
   useEffect(() => {
     if (me) {
       if (route && !nav.some(([k]) => k === route)) {
-        setError("页面不存在");
+        setError(phrase("页面不存在"));
         return;
       }
       refresh();

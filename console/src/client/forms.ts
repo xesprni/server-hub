@@ -1,3 +1,4 @@
+import { phrase } from "../locale";
 import { parseMonitor } from "./rules";
 import { request } from "../api";
 import type { Row } from "../models";
@@ -12,7 +13,7 @@ export function submit(form: Form, fd: FormData) {
       try {
         data[k] = JSON.parse(val);
       } catch {
-        throw Error("请填写有效的 JSON");
+        throw Error(phrase("请填写有效的 JSON"));
       }
       continue;
     }

@@ -1,3 +1,4 @@
+import { phrase } from "./locale";
 import type { Row } from "./models";
 export type Run = (fn: () => Promise<unknown>) => void;
 export type Form = {
@@ -10,18 +11,22 @@ export type Form = {
 };
 export const forms: Record<string, Form> = {
   upgrades: {
-    title: "逐台升级探针",
+    title: phrase("逐台升级探针"),
     path: "/upgrades",
     values: { hosts: [], version: "", digest: "" },
   },
   hosts: {
-    title: "接入主机",
+    title: phrase("接入主机"),
     path: "/enrollments",
     values: { host: "", group: "" },
   },
-  machines: { title: "签发机器凭据", path: "/machines", values: { grp: "" } },
+  machines: {
+    title: phrase("签发机器凭据"),
+    path: "/machines",
+    values: { grp: "" },
+  },
   nodes: {
-    title: "添加节点",
+    title: phrase("添加节点"),
     path: "/nodes",
     values: {
       name: "",
@@ -35,7 +40,7 @@ export const forms: Record<string, Form> = {
     },
   },
   subscriptions: {
-    title: "创建订阅",
+    title: phrase("创建订阅"),
     path: "/subscriptions",
     values: {
       name: "",
@@ -47,22 +52,22 @@ export const forms: Record<string, Form> = {
     },
   },
   "display-grants": {
-    title: "签发或替换展示授权",
+    title: phrase("签发或替换展示授权"),
     path: "/display-grants",
     values: { name: "", groups: [], days: 30 },
   },
   roles: {
-    title: "保存角色",
+    title: phrase("保存角色"),
     path: "/roles",
     values: { name: "", permissions: [], groups: [], menus: [] },
   },
   grants: {
-    title: "签发或替换账号密钥",
+    title: phrase("签发或替换账号密钥"),
     path: "/grants",
     values: { name: "", role: "", enabled: true, scope: "" },
   },
   artifacts: {
-    title: "登记制品",
+    title: phrase("登记制品"),
     path: "/artifacts",
     values: {
       service: "",
@@ -78,7 +83,7 @@ export const forms: Record<string, Form> = {
     },
   },
   "release-policies": {
-    title: "配置发布策略",
+    title: phrase("配置发布策略"),
     path: "/release-policies",
     method: "PUT",
     values: {
@@ -92,7 +97,7 @@ export const forms: Record<string, Form> = {
     },
   },
   releases: {
-    title: "预览发布",
+    title: phrase("预览发布"),
     path: "/releases/preview",
     values: { artifact: 1 },
   },
