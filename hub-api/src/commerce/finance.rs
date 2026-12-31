@@ -117,8 +117,8 @@ fn channel(v: &V) -> Result<V> {
     let hooks = Keys::load("HOOK_KEYS").ok_or(DOWN)?;
     let key = env::var("PAYMENT_KEY_ID").map_err(|_| DOWN)?;
     if v.get("credential").is_some() || v.get("verifier").is_some() {
-        let api_value = string(v, "credential")?;
-        let verifier = string(v, "verifier")?;
+        let api_value = v["credential"].as_str().ok_or(BAD)?;
+        let verifier = v["verifier"].as_str().ok_or(BAD)?;
         for val in [api_value, verifier] {
             ensure(
                 (16..=8192).contains(&val.len()) && val.bytes().all(|b| b.is_ascii_graphic()),

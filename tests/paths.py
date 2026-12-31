@@ -48,6 +48,8 @@ def check_mount(origin, label):
 check_mount(hub, "hub")
 if os.getenv("TEST_PORTAL"):
     check_mount(os.environ["TEST_PORTAL"], "portal")
+if os.getenv("HOOK_URL"):
+    check_mount(os.environ["HOOK_URL"], "hook")
 if os.getenv("TEST_DISPLAY"):
     check_mount(os.environ["TEST_DISPLAY"], "display")
 

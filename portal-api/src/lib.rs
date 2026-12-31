@@ -9,6 +9,7 @@ mod fulfillment;
 mod i18n;
 mod orders;
 mod payments;
+pub use payments::private;
 mod repository;
 mod service;
 mod site;

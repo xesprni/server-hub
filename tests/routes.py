@@ -20,6 +20,9 @@ def api_routes(src, name):
             in {"display/stream.rs", "controller/display.rs"}
             else name
         )
+        if name == "portal" and file.relative_to(src).as_posix() == "payments/presenter.rs":
+            listener = "hook"
+            assert "portal_api::private(" in (src / "main.rs").read_text()
         methods = re.findall(r'\(\s*"(get|post|put|patch)",\s*"(/[^"]+)"', code)
         direct = re.findall(
             r'\.route\(\s*"(/[^"]*)",\s*(?:axum::routing::)?(get|post|put|patch)\(',

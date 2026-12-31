@@ -4,6 +4,7 @@ display	GET	/board.js
 display	GET	/status
 display	GET	/stream
 display	GET	/widget.js
+hook	POST	/webhooks/{channel}
 hub	GET	/alert-rules
 hub	GET	/api/server/UniProxy/config
 hub	GET	/api/server/UniProxy/user

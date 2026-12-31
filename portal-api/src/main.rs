@@ -6,6 +6,9 @@ async fn main() -> anyhow::Result<()> {
         return portal_api::migrate(&url).await;
     }
     let bind = env::var("BIND")?.parse::<SocketAddr>()?;
+    if let Some(kind @ ("hook" | "settle")) = env::args().nth(1).as_deref() {
+        return portal_api::private(&url, bind, kind == "hook").await;
+    }
     let settings = portal_api::config::Settings::load(bind)?;
     let api = portal_api::Portal::connect(&url, settings).await?;
     let listener = tokio::net::TcpListener::bind(bind).await?;
