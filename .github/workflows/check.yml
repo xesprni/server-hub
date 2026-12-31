@@ -31,7 +31,9 @@ jobs:
           rustup target add wasm32-unknown-unknown
           cargo fmt --all --check
           cargo clippy --all-targets --workspace --locked -- -D warnings
+          cargo clippy --all-targets --workspace --locked --all-features -- -D warnings
           cargo test --workspace --locked
+          cargo test --locked --release -p portal-api --features sandbox --test startup
           cargo build --workspace --locked
           cargo build -p monitor-worker --target wasm32-unknown-unknown --release --locked
           cargo install worker-build --version 0.10.0 --locked

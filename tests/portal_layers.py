@@ -24,7 +24,14 @@ def verify_portal(root):
                 data = json.loads(package.read_text())
                 assert all(isinstance(v, str) and v.strip() for v in data.values())
                 namespaces[package.stem] = set(data)
-        assert {"common", "home", "catalog", "auth", "account"} <= namespaces.keys()
+        assert {
+            "common",
+            "home",
+            "catalog",
+            "auth",
+            "account",
+            "shop",
+        } <= namespaces.keys()
         for key, fields in namespaces.items():
             if key != "common":
                 assert not fields.intersection(namespaces["common"]), (

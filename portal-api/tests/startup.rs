@@ -35,3 +35,43 @@ fn production_cannot_enable_local_receipts() {
         refuses("http://127.0.0.1:9000", "127.0.0.1:0", true);
     }
 }
+
+#[test]
+fn sandbox_requires_all_local_guards() {
+    for mode in ["", "settle", "hook"] {
+        for (environment, bind) in [
+            ("production", "127.0.0.1:0"),
+            ("development", "0.0.0.0:0"),
+            ("development", "127.0.0.1:0"),
+        ] {
+            let permitted = cfg!(all(feature = "sandbox", debug_assertions))
+                && bind.starts_with("127.")
+                && environment == "development";
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_portal-api"));
+            if !mode.is_empty() {
+                cmd.arg(mode);
+            }
+            let out = cmd
+                .env_clear()
+                .env("DATABASE_URL", "invalid")
+                .env("BIND", bind)
+                .env("PORTAL_ORIGIN", "https://example.invalid")
+                .env(
+                    "PORTAL_KEY",
+                    format!(
+                        "{}{}",
+                        uuid::Uuid::new_v4().simple(),
+                        uuid::Uuid::new_v4().simple()
+                    ),
+                )
+                .env("APP_ENV", environment)
+                .env("P2_SANDBOX", "1")
+                .output()
+                .unwrap();
+            assert!(!out.status.success());
+            if !permitted {
+                assert!(String::from_utf8_lossy(&out.stderr).contains("local sandbox forbidden"));
+            }
+        }
+    }
+}

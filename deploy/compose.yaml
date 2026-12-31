@@ -40,7 +40,10 @@ services:
       HUB_MIGRATION_KEY: ${HUB_MIGRATION_KEY:?required}
       PORTAL_MIGRATION_KEY: ${PORTAL_MIGRATION_KEY:?required}
       PORTAL_APP_KEY: ${PORTAL_APP_KEY:?required}
-    command: ["-f","/acl/identities.sql"]
+      SETTLEMENT_KEY: ${SETTLEMENT_KEY:?required}
+      HOOK_KEY: ${HOOK_KEY:?required}
+      FULFILL_KEY: ${FULFILL_KEY:?required}
+    command: ["-f","/acl/identities.sql","-f","/acl/payment-roles.sql"]
   migrate:
     image: ${HUB_IMAGE:-server-hub:local}
     build: *build
@@ -72,7 +75,7 @@ services:
     environment:
       PGPASSWORD: ${DB_OWNER_KEY:?required}
       APP_KEY: ${DB_APP_KEY:?required}
-    command: ["-f","/acl/runtime.sql","-f","/acl/portal-grants.sql"]
+    command: ["-f","/acl/runtime.sql","-f","/acl/portal-grants.sql","-f","/acl/fulfillment.sql"]
   hub:
     <<: *runtime
     image: ${HUB_IMAGE:-server-hub:local}
@@ -89,6 +92,10 @@ services:
       DATABASE_URL: postgres://hub_app:${DB_APP_KEY:?required}@postgres/hub
       CONSOLE_ORIGIN: ${CONSOLE_ORIGIN:?required}
       COMMERCE_ENABLED: ${COMMERCE_ENABLED:-0}
+      ALLOW_LIVE_PAYMENTS: ${ALLOW_LIVE_PAYMENTS:-0}
+      PAYMENT_KEYS: ${PAYMENT_KEYS:-}
+      PAYMENT_KEY_ID: ${PAYMENT_KEY_ID:-}
+      HOOK_KEYS: ${HOOK_KEYS:-}
       MONITOR_URL: ${MONITOR_URL:-}
       ROUTING_SIGNING_KEY: ${ROUTING_SIGNING_KEY:-}
       ROUTING_PUBLIC_ORIGIN: ${ROUTING_PUBLIC_ORIGIN:-}
@@ -110,6 +117,42 @@ services:
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
       PASSWORD_WORKERS: ${PASSWORD_WORKERS:-4}
       PORTAL_WRITES: ${PORTAL_WRITES:-0}
+  delivery:
+    <<: *runtime
+    image: ${HUB_IMAGE:-server-hub:local}
+    build: *build
+    command: ["fulfill"]
+    profiles: [portal]
+    networks: [storage]
+    environment:
+      DATABASE_URL: postgres://hub_fulfill:${FULFILL_KEY:?required}@postgres/hub
+  settlement:
+    <<: *runtime
+    image: ${PORTAL_IMAGE:-server-hub-portal:local}
+    build: *portal
+    command: ["settle"]
+    profiles: [payments]
+    networks: [storage, payment]
+    environment:
+      BIND: 127.0.0.1:0
+      DATABASE_URL: postgres://portal_settlement:${SETTLEMENT_KEY:?required}@postgres/hub
+      ALLOW_LIVE_PAYMENTS: ${ALLOW_LIVE_PAYMENTS:-0}
+      PORTAL_ORIGIN: ${PORTAL_ORIGIN:-}
+      HOOK_URL: ${HOOK_URL:-}
+      PAYMENT_KEYS: ${PAYMENT_KEYS:-}
+  payment-hook:
+    <<: *runtime
+    image: ${PORTAL_IMAGE:-server-hub-portal:local}
+    build: *portal
+    command: ["hook"]
+    profiles: [payments]
+    networks: [storage, payment]
+    ports: ["127.0.0.1:${HOOK_PORT:-8082}:8082"]
+    environment:
+      BIND: 0.0.0.0:8082
+      DATABASE_URL: postgres://portal_hook:${HOOK_KEY:?required}@postgres/hub
+      ALLOW_LIVE_PAYMENTS: ${ALLOW_LIVE_PAYMENTS:-0}
+      HOOK_KEYS: ${HOOK_KEYS:-}
 volumes:
   data: {}
 networks:
@@ -117,3 +160,4 @@ networks:
     internal: true
   operations: {}
   customers: {}
+  payment: {}

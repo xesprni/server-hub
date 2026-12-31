@@ -12,6 +12,7 @@ impl Settings {
         let origin = env::var("PORTAL_ORIGIN")?;
         let url = url::Url::parse(&origin)?;
         let local = cfg!(all(feature = "local-mailbox", debug_assertions))
+            && env::var("APP_ENV").as_deref() != Ok("production")
             && bind.ip().is_loopback()
             && url.scheme() == "http"
             && url.host_str() == Some("127.0.0.1");

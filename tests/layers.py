@@ -72,7 +72,7 @@ for p in portal.rglob("*.sql"):
 entities = list(src.rglob("repository/entity/*.rs"))
 assert len([p for p in entities if p.name != "mod.rs"]) >= 30
 portal_entities = list(portal.rglob("repository/entity/*.rs"))
-assert len([p for p in portal_entities if p.name != "mod.rs"]) >= 8
+assert len([p for p in portal_entities if p.name != "mod.rs"]) >= 27
 entities += portal_entities
 for p in entities:
     assert not re.search(r"\bSerialize\b", re.sub(r"//[^\n]*", "", p.read_text())), p
@@ -118,6 +118,9 @@ rust_graph(root / "agent/src", AGENT)
 worker_graph(root / "monitor-worker")
 check_worker(root / "monitor-worker/src")
 verify_portal(root)
+from shop_layers import verify_shop
+
+verify_shop(root)
 negative_checks()
 exercise(root)
 assert manifest(root) == (root / "tests/routes.tsv").read_text()
