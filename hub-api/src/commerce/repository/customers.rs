@@ -67,6 +67,7 @@ pub(in crate::commerce) async fn restrict(
         s::Entity::update_many()
             .col_expr(s::Column::Revoked, Expr::value(true))
             .filter(s::Column::CustomerId.eq(id))
+            .filter(s::Column::Revoked.eq(false))
             .exec(tx.connection())
             .await?;
     }

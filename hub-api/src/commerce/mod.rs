@@ -51,9 +51,24 @@ impl Action for Commerce {
         !op.ends_with(".read") && !op.ends_with(".detail")
     }
     async fn run(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> {
+        let product =
+            Self::idempotent(cmd.operation) && cmd.operation.starts_with("commerce.products.");
+        let before = if product && cmd.operation != "commerce.products.create" {
+            let id = string(cmd.body, "resource")?.parse().map_err(|_| BAD)?;
+            repository::price_snapshot(tx, a, id).await?
+        } else {
+            V::Null
+        };
         let result = service::execute(tx, a, cmd).await?;
         if Self::idempotent(cmd.operation) {
             let target = result["id"].as_str().unwrap_or(cmd.target);
+            let details = if product {
+                let id = target.parse().map_err(|_| DOWN)?;
+                let after = repository::price_snapshot(tx, a, id).await?;
+                json!({"before":before,"after":after})
+            } else {
+                json!({})
+            };
             repository::audit(
                 tx,
                 a,
@@ -61,6 +76,7 @@ impl Action for Commerce {
                 target,
                 string(cmd.body, "reason")?,
                 cmd.request_id,
+                details,
             )
             .await?;
         }

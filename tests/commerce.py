@@ -113,6 +113,13 @@ if __name__ == "__main__":
     path = "products/" + record["id"]
     assert not req("/commerce/products", key=outsider)["items"]
     public("/products/" + prefix, 404)
+    assert (
+        sql(
+            "SELECT count(*) FROM portal.live_catalog WHERE slug='" + prefix + "'",
+            "portal_runtime",
+        )
+        == "0"
+    )
     write(path + "/visibility", dict(expected=1, listed=True))
     row = public("/products/" + prefix + "?lang=zh-TW")
     assert row["resolved_locale"] == "zh-CN" and row["prices"][0]["minor"] == "199"
@@ -125,6 +132,19 @@ if __name__ == "__main__":
     write(path + "/visibility", dict(expected=3, listed=False))
     public("/products/" + prefix, 404)
     write(path + "/remove", dict(expected=4))
+    snapshots = [
+        json.loads(row)
+        for row in sql(
+            f"SELECT details FROM portal.operations WHERE target='{record['id']}' ORDER BY created_at"
+        ).splitlines()
+    ]
+    assert (
+        len(snapshots) == 5
+        and snapshots[0]["before"] is None
+        and snapshots[-1]["after"] is None
+    )
+    assert snapshots[2]["before"]["prices"][0]["minor"] == "199"
+    assert snapshots[2]["after"]["prices"][0]["minor"] == "399"
     print(
         "PASS group, plan, SKU, idempotency, visibility, fallback, stale edits, repricing and deletion"
     )
@@ -134,15 +154,29 @@ if __name__ == "__main__":
     path = "customers/" + id
     masked = req("/commerce/" + path, key=viewer)
     assert "@" not in masked["customer"]["email"] and "password" not in str(masked)
+    b.call("/auth/logout", {}, 204)
+    b.context()
+    b.call("/auth/login", user)
+    b.context()
+    history = (
+        "SELECT id,xmin::text FROM portal.sessions WHERE customer_id='"
+        + id
+        + "' AND revoked ORDER BY id"
+    )
+    old = sql(history)
+    assert old
     write(path + "/freeze", dict(expected=1), viewer, 403)
     write(path + "/freeze", dict(expected=1))
+    assert old in sql(history).splitlines()
     b.call("/me", status=401)
     b.call("/auth/login", user, 401)
     write(path + "/unfreeze", dict(expected=2))
     b.call("/me", status=401)
     b.call("/auth/login", user)
     b.context()
+    history_rows = set(sql(history).splitlines())
     write(path + "/revoke", dict(expected=3))
+    assert history_rows < set(sql(history).splitlines())
     b.call("/me", status=401)
     assert (
         sql(

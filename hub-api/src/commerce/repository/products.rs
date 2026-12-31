@@ -156,3 +156,26 @@ pub(in crate::commerce) async fn remove(tx: &Tx, id: Uuid, plan: Uuid) -> Result
     p::Entity::delete_by_id(id).exec(db).await?;
     Ok(json!({"id":id}))
 }
+
+// Price history is internal and immutable. Never copy arbitrary request JSON,
+// free-form descriptions or private customer data into the audit payload.
+pub(in crate::commerce) async fn price_snapshot(tx: &Tx, a: &Actor, id: Uuid) -> Result<V> {
+    let db = tx.connection();
+    let Some(row) = p::Entity::find_by_id(id).lock_exclusive().one(db).await? else {
+        return Ok(V::Null);
+    };
+    let plan = l::Entity::find()
+        .filter(l::Column::ProductId.eq(id))
+        .one(db)
+        .await?
+        .ok_or(DOWN)?;
+    a.group(&plan.group_code)?;
+    let prices=s::Entity::find().filter(s::Column::PlanId.eq(plan.id)).order_by_asc(s::Column::Months).all(db).await?
+      .into_iter().map(|s|json!({"id":s.id,"months":s.months,"minor":s.minor.to_string(),"currency":s.currency})).collect::<Vec<_>>();
+    Ok(json!({
+        "revision":row.revision, "slug":row.slug, "listed":row.listed,
+        "position":row.position, "featured":row.featured, "prices":prices,
+        "quota_gb":plan.quota_gb, "period_days":plan.period_days, "mbps":plan.mbps,
+        "devices":plan.devices, "routing_id":plan.routing_id, "routing_revision":plan.routing_revision
+    }))
+}

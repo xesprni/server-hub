@@ -15,6 +15,7 @@ pub(super) async fn audit(
     target: &str,
     reason: &str,
     rid: &str,
+    details: V,
 ) -> Result<()> {
     use entity::operations::*;
     Entity::insert(ActiveModel {
@@ -23,6 +24,7 @@ pub(super) async fn audit(
         target: Set(target.into()),
         reason: Set(reason.into()),
         request_id: Set(rid.into()),
+        details: Set(details),
         ..Default::default()
     })
     .exec(tx.connection())
