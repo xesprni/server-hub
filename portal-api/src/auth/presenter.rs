@@ -109,6 +109,7 @@ fn validate(api: &Portal, req: &Request, peer: SocketAddr) -> Result<Client> {
     let raw = cookie(h, &session_name(api));
     let client = Client {
         digest: auth::digest(&api.config.key, &raw),
+        proof: auth::signature(&api.config.key, "shop", &raw),
         source: api
             .config
             .proxy

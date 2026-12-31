@@ -1,9 +1,11 @@
+mod command;
 use crate::{domain::*, i18n};
 use axum::{
     Json,
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+pub(crate) use command::command;
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
         let (code, status) = i18n::code(self);

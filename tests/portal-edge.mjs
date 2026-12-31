@@ -27,6 +27,7 @@ for (const [name, method, path] of manifest) {
       assert.equal(init.method, method);
       assert.equal(init.redirect, "manual");
       assert.equal(init.headers.has("if-none-match"), false);
+      assert.equal(init.headers.get("idempotency-key"), "stable");
       assert.equal(init.headers.has("authorization"), false);
       assert.equal(init.headers.has("x-forwarded-for"), false);
       assert.equal(init.headers.get("cookie"), "__Host-portal=fixture");
@@ -38,6 +39,7 @@ for (const [name, method, path] of manifest) {
         headers: {
           origin,
           "If-None-Match": '"old"',
+          "idempotency-key": "stable",
           authorization: "must not pass",
           cookie: "unrelated=one; __Host-portal=fixture",
           "x-forwarded-for": "invalid",

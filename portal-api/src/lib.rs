@@ -1,15 +1,30 @@
 mod account;
 mod auth;
+mod cart;
 mod catalog;
 pub mod config;
 mod controller;
 mod domain;
+mod fulfillment;
 mod i18n;
+mod orders;
+mod payments;
 mod repository;
 mod service;
 mod site;
+mod wallet;
 use axum::{Router, middleware};
-pub use repository::migrate;
+pub async fn migrate(url: &str) -> anyhow::Result<()> {
+    let names = [
+        cart::tables(),
+        fulfillment::tables(),
+        wallet::tables(),
+        orders::tables(),
+        payments::tables(),
+    ]
+    .concat();
+    repository::migrate(url, names).await
+}
 pub use service::Portal;
 pub fn routes(portal: Portal) -> Router {
     Router::new()
@@ -18,6 +33,11 @@ pub fn routes(portal: Portal) -> Router {
         .merge(catalog::routes())
         .merge(auth::routes())
         .merge(account::routes())
+        .merge(cart::routes())
+        .merge(orders::routes())
+        .merge(payments::routes())
+        .merge(wallet::routes())
+        .merge(fulfillment::routes())
         .route_layer(middleware::from_fn_with_state(portal.clone(), auth::guard))
         .layer(axum::extract::DefaultBodyLimit::max(16 * 1024))
         .layer(tower_http::timeout::TimeoutLayer::with_status_code(

@@ -1,3 +1,4 @@
+mod shop;
 use crate::{
     domain::*,
     repository::{Store, Tx},

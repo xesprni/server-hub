@@ -61,12 +61,14 @@ pub(in crate::auth) async fn start(
     tx: &Tx,
     id: Uuid,
     digest: Vec<u8>,
+    shop_proof: Vec<u8>,
     device: String,
 ) -> Result<()> {
     Entity::insert(ActiveModel {
         id: Set(Uuid::new_v4()),
         customer_id: Set(id),
         digest: Set(digest),
+        shop_proof: Set(Some(shop_proof)),
         device: Set(device),
         expires_at: Set(Utc::now() + Duration::days(7)),
         ..Default::default()

@@ -41,6 +41,7 @@ pub(crate) fn resolve(locale: &str, content: &V) -> Result<(String, V)> {
 }
 pub(crate) fn code(error: Error) -> (&'static str, u16) {
     match error {
+        Error::Funds => ("INSUFFICIENT_FUNDS", 409),
         Error::Missing => ("NOT_FOUND", 404),
         Error::Invalid => ("INVALID_INPUT", 400),
         Error::Unavailable => ("UNAVAILABLE", 503),

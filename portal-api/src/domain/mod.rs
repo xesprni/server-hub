@@ -9,6 +9,7 @@ pub(crate) enum Error {
     Missing,
     Denied,
     Login,
+    Funds,
     Factor,
     Expired,
     Rate,
@@ -39,6 +40,7 @@ pub(crate) struct Profile {
 #[derive(Clone)]
 pub(crate) struct Client {
     pub digest: Vec<u8>,
+    pub proof: Vec<u8>,
     pub source: String,
     pub device: String,
 }

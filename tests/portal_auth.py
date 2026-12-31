@@ -24,12 +24,14 @@ class Browser:
     def context(self):
         return self.call("/auth/context")
 
-    def call(self, path, body=None, status=200, csrf=True, source=origin, method=None):
+    def call(self, path, body=None, status=200, csrf=True, source=origin, method=None, key=None):
         headers = {
             "Cookie": "; ".join(k + "=" + v for k, v in self.cookies.items()),
             "Origin": source,
             "Content-Type": "application/json",
         }
+        if key:
+            headers["Idempotency-Key"] = key
         if csrf:
             headers["X-Portal-Csrf"] = self.cookies.get(session_name + "-xsrf", "")
         try:

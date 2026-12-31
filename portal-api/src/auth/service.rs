@@ -124,7 +124,16 @@ pub(super) async fn new_session(
     device: String,
 ) -> Result<String> {
     let raw = HEXLOWER.encode(&crypto::random::<32>()?);
-    db::start(tx, id, crypto::digest(&api.config.key, &raw), device).await?;
+    let proof = crypto::signature(&api.config.key, "shop", &raw);
+    let hash = ring::digest::digest(&ring::digest::SHA256, &proof);
+    db::start(
+        tx,
+        id,
+        crypto::digest(&api.config.key, &raw),
+        hash.as_ref().to_vec(),
+        device,
+    )
+    .await?;
     Ok(raw)
 }
 pub(super) async fn login(

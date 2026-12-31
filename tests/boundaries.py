@@ -7,6 +7,12 @@ PORTAL = {
     "controller": {"i18n"},
     "site": {"i18n"},
     "catalog": {"i18n"},
+    "orders": {"controller"},
+    "cart": {"controller"},
+    "wallet": {"controller"},
+    "payments": {"controller"},
+    "fulfillment": {"controller"},
+
     "auth": {"i18n", "site"},
     "account": {"i18n", "auth"},
     "i18n": set(),

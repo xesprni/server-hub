@@ -5,6 +5,7 @@ edition = "2024"
 
 [features]
 local-mailbox = []
+sandbox = ["local-mailbox"]
 
 [dependencies]
 tokio.workspace = true

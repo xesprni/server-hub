@@ -6,6 +6,7 @@ pub struct Model {
     pub id: Uuid,
     pub customer_id: Uuid,
     pub digest: Vec<u8>,
+    pub shop_proof: Option<Vec<u8>>,
     pub device: String,
     pub last_seen: DateTimeUtc,
     pub expires_at: DateTimeUtc,

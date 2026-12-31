@@ -1,10 +1,10 @@
 const pages =
-  /^\/(?:index\.html|products(?:\/[a-z][a-z0-9-]{1,63})?|auth(?:\/(?:register|verify|recover|reset))?|account(?:\/(?:security|messages))?|finance|services|cart)?$/;
+  /^\/(?:index\.html|products(?:\/[a-z][a-z0-9-]{1,63})?|auth(?:\/(?:register|verify|recover|reset))?|account(?:\/(?:security|messages))?|finance|services|cart|checkout|payment\/[a-f0-9-]{36})?$/;
 const assets = /^\/assets\/[\w.-]+\.(?:js|css|woff2|svg)$/;
 const allowed = {
-  GET: /^\/(?:site-config|products(?:\/[a-z][a-z0-9-]{1,63})?|auth\/context|me(?:\/(?:sessions|security))?)$/,
-  POST: /^\/(?:auth\/(?:register|login|logout|verifications(?:\/confirm)?|recovery(?:\/confirm)?)|me\/(?:password|mfa\/(?:enroll|confirm|disable)|sessions\/(?:revoke-others|[a-f0-9-]{36}\/revoke)))$/,
-  PATCH: /^\/me$/,
+  GET: /^\/(?:cart|orders(?:\/[a-f0-9-]{36})?|wallet(?:\/ledger)?|services|site-config|products(?:\/[a-z][a-z0-9-]{1,63})?|auth\/context|me(?:\/(?:sessions|security))?)$/,
+  POST: /^\/(?:cart\/(?:items(?:\/[a-f0-9-]{36}\/remove)?|clear)|orders(?:\/[a-f0-9-]{36}\/(?:cancel|resume))?|auth\/(?:register|login|logout|verifications(?:\/confirm)?|recovery(?:\/confirm)?)|me\/(?:password|mfa\/(?:enroll|confirm|disable)|sessions\/(?:revoke-others|[a-f0-9-]{36}\/revoke)))$/,
+  PATCH: /^\/(?:me|cart\/items\/[a-f0-9-]{36})$/,
 };
 function secure(response, immutable = false) {
   const r = new Response(response.body, response);
@@ -82,6 +82,7 @@ export default {
         );
       if (cookies.length) headers.set("cookie", cookies.join("; "));
       for (const k of [
+        "idempotency-key",
         "origin",
         "x-portal-csrf",
         "content-type",

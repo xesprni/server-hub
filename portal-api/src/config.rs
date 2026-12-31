@@ -1,5 +1,6 @@
 use std::{env, path::PathBuf};
 pub struct Settings {
+    pub(crate) sandbox: bool,
     pub(crate) origin: String,
     pub(crate) key: [u8; 32],
     pub(crate) mailbox: Option<PathBuf>,
@@ -38,7 +39,10 @@ impl Settings {
                 );
             }
         }
+        let sandbox = sandbox_enabled(bind)?;
+        anyhow::ensure!(!sandbox || local, "development origin required");
         Ok(Self {
+            sandbox,
             proxy: crate::domain::proxy::Proxy::parse(
                 &env::var("TRUSTED_PROXY_CIDRS").unwrap_or_default(),
                 &env::var("CLIENT_IP_HEADER").unwrap_or_else(|_| "X-Portal-Client-IP".into()),
@@ -49,4 +53,17 @@ impl Settings {
             writes: env::var("PORTAL_WRITES").as_deref() == Ok("1"),
         })
     }
+}
+
+pub fn sandbox_enabled(bind: std::net::SocketAddr) -> anyhow::Result<bool> {
+    let enabled = env::var("P2_SANDBOX").as_deref() == Ok("1");
+    anyhow::ensure!(
+        !enabled
+            || (cfg!(all(feature = "sandbox", debug_assertions))
+                && bind.ip().is_loopback()
+                && env::var("APP_ENV").as_deref() == Ok("development")
+                && env::var("ALLOW_LIVE_PAYMENTS").as_deref() != Ok("1")),
+        "local sandbox forbidden"
+    );
+    Ok(enabled)
 }
