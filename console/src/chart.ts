@@ -1,5 +1,31 @@
 import type { Point } from "./models";
 
+// A partially covered bucket keeps its logical time for lookup and labels.
+// Only the drawn marker moves to the first observed interval.
+export const plottedAt = (p: Point) => p.intervals?.[0]?.[0] ?? p.at;
+export function highlightAt(points: Point[], cursor: number) {
+  const p = readingAt(points, cursor);
+  return p?.value != null && cursor === p.at ? plottedAt(p) : cursor;
+}
+export function snapBucket(
+  series: { points: Point[] }[],
+  at: number,
+  nearest: number,
+) {
+  let distance = Math.abs(nearest - at);
+  let key = nearest;
+  for (const { points } of series) {
+    const p = readingAt(points, at);
+    if (p?.value == null || plottedAt(p) === p.at) continue;
+    const d = Math.abs(plottedAt(p) - at);
+    if (d < distance) {
+      key = p.at;
+      distance = d;
+    }
+  }
+  return key;
+}
+
 // Null values and missing intervals start new paths. A lone observation
 // needs its own marker because a move-only SVG subpath is invisible.
 export function geometry(
@@ -33,7 +59,7 @@ export function geometry(
       continue;
     }
     if (!joins(points[i - 1], p)) finish();
-    const position = { x: x(p.intervals?.[0]?.[0] ?? p.at), y: y(p.value) };
+    const position = { x: x(plottedAt(p)), y: y(p.value) };
     if (!segment && !joins(p, points[i + 1])) dots.push(position);
     segment +=
       (segment ? "L" : "M") +

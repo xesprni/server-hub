@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { intervalPoint } from "../console/src/monitor/charts/interval.ts";
 import { stats, missing } from "../console/src/monitor/charts/model.ts";
-import { geometry } from "../console/src/chart.ts";
+import {
+  geometry,
+  highlightAt,
+  snapBucket,
+  readingAt,
+} from "../console/src/chart.ts";
 import { observe, ioRates } from "../monitor-worker/domain/gauges.js";
 const b = {};
 for (const v of [95, 20])
@@ -53,7 +58,18 @@ const sparse = intervalPoint(
 assert.deepEqual(missing([sparse], 0, 43200, false), [
   { from: 0, to: 39600, outage: false },
 ]);
+const series = [sparse, { at: 43200, value: 42, gap: 43200 }];
+const x = geometry(series, 0, 86400).x;
 assert.equal(geometry([sparse], 0, 43200).dots[0].x, 550);
+for (const at of [0, 39600]) {
+  const cursor = snapBucket([{ points: series }], at, at === 0 ? 0 : 43200);
+  assert.equal(cursor, 0);
+  assert.equal(x(highlightAt(series, cursor)), x(39600));
+  assert.equal(readingAt(series, cursor).coverage, 1 / 12);
+}
+assert.equal(snapBucket([{ points: series }], 43200, 43200), 43200);
+assert.equal(highlightAt(series, 43200), 43200);
+assert.equal(highlightAt([{ at: 0, value: null, intervals: [[1, 2]] }], 0), 0);
 const partial = intervalPoint(
   {
     at: 0,

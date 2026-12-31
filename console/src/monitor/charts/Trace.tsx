@@ -1,6 +1,6 @@
 import { memo, useId } from "react";
 import type { Plot } from "../../series";
-import { geometry } from "../../chart";
+import { geometry, plottedAt } from "../../chart";
 import { missing } from "./model";
 export type Box = {
   w: number;
@@ -46,7 +46,7 @@ export const Trace = memo(function Trace({
   const peaks: string[] = [],
     lossPeaks: string[] = [];
   for (const p of points) {
-    const at = p.intervals?.[0]?.[0] ?? p.at;
+    const at = plottedAt(p);
     if (p.peak != null && p.peak !== (p.value ?? null))
       (loss && p.peak === 100 ? lossPeaks : peaks).push(
         "M" + x(at).toFixed(2) + " " + y(p.peak).toFixed(2) + "h.1",
@@ -216,7 +216,7 @@ export const Trace = memo(function Trace({
           ))}
           {last?.value != null && (
             <circle
-              cx={x(last.intervals?.[0]?.[0] ?? last.at)}
+              cx={x(plottedAt(last))}
               cy={y(last.value)}
               r="2.9"
               fill={color}

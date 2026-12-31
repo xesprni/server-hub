@@ -2,7 +2,7 @@ import { CursorTip } from "./CursorTip";
 import { useId, useMemo, useLayoutEffect, useRef, useState } from "react";
 import type { Plot } from "../../series";
 import { Trace, scale } from "./Trace";
-import { readingAt } from "../../chart";
+import { readingAt, highlightAt, snapBucket } from "../../chart";
 import { ceiling, timeLabel, commonGaps, nearest } from "./model";
 import { phrase, txt } from "../../locale";
 import { show } from "../../series";
@@ -110,8 +110,13 @@ export function Canvas({
         ),
       ) *
         span;
-    return times[nearest(times, at)] ?? at;
+    const key = times[nearest(times, at)] ?? at;
+    return live ? key : snapBucket(items, at, key);
   };
+  const crosshair =
+    cursor != null && items.length === 1
+      ? highlightAt(items[0].points, cursor)
+      : cursor;
   const label = (n: number) =>
     inspector || unit.startsWith("B")
       ? show(n, unit)
@@ -288,14 +293,14 @@ export function Canvas({
                 )}
                 <path
                   className="chart-crosshair-line"
-                  d={"M" + x(cursor) + " " + box.top + "V" + box.base}
+                  d={`M${x(crosshair ?? cursor)} ${box.top}V${box.base}`}
                 />
                 {items.map((it, i) => {
                   const v = readingAt(it.points, cursor)?.value;
                   return v == null ? null : (
                     <circle
                       key={i}
-                      cx={x(cursor)}
+                      cx={x(highlightAt(it.points, cursor))}
                       cy={y(v)}
                       r="3"
                       stroke={it.color}

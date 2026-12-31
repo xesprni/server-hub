@@ -225,6 +225,9 @@
 .chart-stats-strip:not(.inspector-stats) > span {
   flex: none;
 }
+.inspector > .header-note {
+  margin-bottom: 8px;
+}
 .inspector .chart-stage:focus-visible {
   outline-offset: 4px;
 }
