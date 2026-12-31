@@ -89,7 +89,13 @@ export function Issue({
   reveal: (url: string) => void;
 }) {
   const [id, select] = useState(
-      initial || store.plans.find((p) => p.enabled)?.id,
+      initial ||
+        store.plans.find(
+          (p) =>
+            p.enabled &&
+            (!sub || !p.spec.proxyGroups || p.spec.groupSubscription === sub),
+        )?.id ||
+        store.plans.find((p) => p.enabled)?.id,
     ),
     [kind, choose] = useState(sub && store.sources.merged ? "merged" : "rules");
   const plan = store.plans.find((p) => p.id === id),
@@ -128,8 +134,8 @@ export function Issue({
     const c = new AbortController();
     setOptions(undefined);
     fail("");
-    if (merged && plan) {
-      if (plan.spec.proxyGroups) pick(plan.spec.groupSubscription || 0);
+    if (merged && plan && store.sources.merged) {
+      if (plan.spec.proxyGroups) pick(sub || plan.spec.groupSubscription || 0);
       routing
         .eligible(plan.group, c.signal)
         .then((items) => {
@@ -140,7 +146,15 @@ export function Issue({
         });
     }
     return () => c.abort();
-  }, [id, merged, plan?.group, plan?.spec.groupSubscription, store.epoch]);
+  }, [
+    id,
+    merged,
+    plan?.group,
+    plan?.spec.groupSubscription,
+    store.epoch,
+    sub,
+    store.sources.merged,
+  ]);
   const output = merged ? (mi ? "yaml" : "conf") : format;
   const payload = {
     name: name.trim(),
@@ -151,12 +165,17 @@ export function Issue({
     expires: expires ? Math.floor(new Date(expires).getTime() / 1000) : 0,
   };
   const available = !!options?.some((x) => x.id === subscription);
+  const mismatch = !!(
+    merged &&
+    plan?.spec.proxyGroups &&
+    subscription !== plan.spec.groupSubscription
+  );
   const compatible =
     !!plan?.enabled &&
     !plan.conflicts.length &&
     plan.health?.state !== "blocked" &&
     !!plan.health?.formats.includes(output) &&
-    (!merged || available);
+    (!merged || (store.sources.merged && available && !mismatch));
   const title = t("生成下发链接", "Create a link");
   return (
     <Panel title={title} close={close}>
@@ -241,6 +260,14 @@ export function Issue({
                 ))}
               </select>
             </label>
+            {mismatch && (
+              <p role="alert">
+                {t(
+                  "方案绑定了其他订阅，请更换方案或取消预选。",
+                  "This plan uses another subscription. Change plans or clear the preselection.",
+                )}
+              </p>
+            )}
             {problem && <p role="alert">{problem}</p>}
             {options && (!options.length || (!!subscription && !available)) && (
               <div className="rt-alert">
@@ -256,7 +283,7 @@ export function Issue({
                 >
                   {t("改为仅规则", "Switch to rules only")}
                 </button>{" "}
-                {store.sources.merged && (
+                {store.canOpenSubscriptions && store.sources.merged && (
                   <a href="/subscriptions">
                     {t("管理订阅", "Manage subscriptions")}
                   </a>
@@ -489,7 +516,7 @@ export function Links({
       <div className="rt-card rt-pad rt-stack">
         <div className="rt-bar">
           <h2>{t("专用下发链接", "Dedicated links")}</h2>
-          {store.sources.merged && (
+          {store.canOpenSubscriptions && store.sources.merged && (
             <a href="/subscriptions">
               {t("仅节点订阅", "Nodes only")}{" "}
               <SquareArrowOutUpRight size={13} />

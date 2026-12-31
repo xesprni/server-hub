@@ -250,6 +250,7 @@ export type EventRow = {
   details: Record<string, number>;
 };
 export type Store = {
+  canOpenSubscriptions: boolean;
   epoch?: number;
   sources: Sources;
   plans: Plan[];

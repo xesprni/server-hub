@@ -32,26 +32,47 @@ export function Routing(props: Parameters<typeof Workspace>[0]) {
     </HistoryNavigation>
   );
 }
+type Snapshot = Omit<Store, "reload" | "canOpenSubscriptions"> & {
+  requested?: number;
+  preselected?: number;
+};
+
+// A URL is only a hint. Check it against the same scoped options as the
+// delivery form before displaying a subscription identifier or return link.
+async function preselect(
+  plans: Store["plans"],
+  id: number,
+  signal: AbortSignal,
+) {
+  const groups = new Set(plans.map((p) => p.group));
+  for (const group of groups) {
+    if (signal.aborted) break;
+    const items = await routing.eligible(group, signal);
+    if (items.some((item) => item.id === id)) return id;
+  }
+}
+
 function Workspace({
   sourcesOnly,
   refreshAt,
-  canSubscribe,
+  canOpenSubscriptions,
 }: {
   sourcesOnly: boolean;
   refreshAt: number;
-  canSubscribe: boolean;
+  canOpenSubscriptions: boolean;
 }) {
   const { query, navigate, entry } = useHistoryNavigation();
+  const raw = query.get("subscription") || "";
   const sub =
-    canSubscribe && /^[1-9]\d*$/.test(query.get("subscription") || "")
-      ? Number(query.get("subscription"))
+    canOpenSubscriptions && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(+raw)
+      ? +raw
       : undefined;
   const tab = page(query);
   const source = Number(query.get("source")) || 0;
   const pick = (id: number) => navigate({ source: String(id) });
   const go = (tab: Tab, sourceId?: number) =>
     navigate({ tab, ...(sourceId ? { source: String(sourceId) } : {}) });
-  const [data, set] = useState<Omit<Store, "reload">>(),
+  const [data, set] = useState<Snapshot>(),
     [error, fail] = useState(""),
     [version, update] = useState(0);
   const [canIssue, setCanIssue] = useState<number>(0);
@@ -96,9 +117,20 @@ function Workspace({
           routing.plans(c.signal),
           routing.links(c.signal),
         ]);
+        const preselected =
+          sub && sources.merged
+            ? await preselect(plans, sub, c.signal)
+            : undefined;
         if (c.signal.aborted) return;
         fail("");
-        set({ sources, plans, links, epoch: Date.now() });
+        set({
+          sources,
+          plans,
+          links,
+          epoch: Date.now(),
+          requested: sub,
+          preselected,
+        });
         const busy =
           sources.pending?.state === "syncing" ||
           sources.items.some((s) => s.state === "syncing");
@@ -117,8 +149,8 @@ function Workspace({
       c.abort();
       clearTimeout(next);
     };
-  }, [version, refreshAt]);
-  if (!data)
+  }, [version, refreshAt, sub]);
+  if (!data || data.requested !== sub)
     return (
       <div className="rt">
         <p className={error ? "rt-alert" : "rt-card rt-empty rt-loading"}>
@@ -128,13 +160,10 @@ function Workspace({
     );
   const store = {
     ...data,
-    sources: { ...data.sources, merged: canSubscribe && data.sources.merged },
+    canOpenSubscriptions,
     reload,
   };
-  if (
-    query.has("subscription") &&
-    (!sub || !store.sources.merged || !Number.isSafeInteger(sub))
-  ) {
+  if (query.has("subscription") && (!sub || sub !== data.preselected)) {
     return (
       <section className="panel" role="alert">
         <h1>{t("无法预选该订阅", "Subscription unavailable")}</h1>
@@ -217,7 +246,7 @@ function Workspace({
               )}
             </div>
           </div>
-          {sub && canSubscribe && (
+          {sub && canOpenSubscriptions && (
             <div className="rt-bar rt-alert">
               <a href={back}>
                 <ArrowLeft size={14} />{" "}
@@ -297,7 +326,7 @@ function Workspace({
                 </button>
               ))}
             </nav>
-            {canSubscribe && (
+            {canOpenSubscriptions && (
               <a href={back}>
                 {sub
                   ? t("返回订阅", "Back to subscription")

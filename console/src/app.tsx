@@ -148,7 +148,7 @@ function App() {
             sourcesOnly={page === "routing/sources"}
             refreshAt={last}
             key={JSON.stringify(me)}
-            canSubscribe={state.canOpen("subscriptions")}
+            canOpenSubscriptions={state.canOpen("subscriptions")}
           />
         ) : page === "billing" ? (
           <Billing hosts={rows as Snapshot[]} />
