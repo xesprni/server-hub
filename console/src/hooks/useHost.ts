@@ -1,4 +1,4 @@
-import { phrase } from "../locale";
+import { phrase, txt } from "../locale";
 import { useState, useEffect, useRef } from "react";
 import type { Host, Instance } from "../models";
 import { task } from "../api";
@@ -9,6 +9,7 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
     [listing, list] = useState<string[]>([]),
     [service, setService] = useState(""),
     [path, setPath] = useState(""),
+    [saved, remember] = useState(""),
     [body, setBody] = useState(""),
     [version, setVersion] = useState(""),
     [binary, setBinary] = useState<File>(),
@@ -27,6 +28,7 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
     setPath("");
     setProgress("");
     setBody("");
+    remember("");
     setVersion("");
     setBinary(undefined);
   };
@@ -79,6 +81,8 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       if (generation !== context.current) return;
       controller.signal.throwIfAborted();
       setVersion(result.version);
+      setBody("");
+      remember("");
       setProgress(phrase("上传已核验"));
       return result;
     }
@@ -86,6 +90,8 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       const verified = await download(host, service, path, update);
       if (generation !== context.current) return;
       setVersion(verified);
+      setBody("");
+      remember("");
       setProgress(phrase("下载已核验"));
       return;
     }
@@ -118,16 +124,21 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       return;
     }
     if (op === "read" && data.body != null) {
-      setBody(
-        new TextDecoder().decode(
-          Uint8Array.from(atob(data.body), (c) => c.charCodeAt(0)),
-        ),
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(
+        Uint8Array.from(atob(data.body), (c) => c.charCodeAt(0)),
       );
+      setBody(text);
+      remember(text);
+      setProgress("");
       setVersion(data.version);
       setBinary(undefined);
       return;
     }
-    if (op === "write") setVersion(data.version);
+    if (op === "write") {
+      setVersion(data.version);
+      remember(body);
+      setProgress(txt("已保存", "Saved"));
+    }
     return data;
   };
 
@@ -165,6 +176,7 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       host + " / " + i.id,
       preview.instance.info.runtime,
       preview.instance.info.version,
+      txt("指纹", "Fingerprint") + " · " + preview.fingerprint,
       phrase("关联节点 ") + (preview.instance.nodes.join("、") || phrase("无")),
       i.adopted ? phrase("确认解除管理？") : phrase("确认接管？"),
     ]
@@ -204,7 +216,7 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
     loadingError,
     adopt,
     runTask: (op: string, id?: string) => task(host, op, id),
-    revoke: () => hosts.revoke(host),
+
     cancel:
       abort && !progress.startsWith(phrase("正在提交"))
         ? () => abort.abort()
@@ -222,6 +234,7 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       setPath(next);
     },
     body,
+    saved,
     setBody,
     version,
     binary,

@@ -199,3 +199,39 @@ button.fleet-kpi {
 .configured {
   color: var(--status-ok);
 }
+
+.fence-form code {
+  display: block;
+  margin: 10px 0;
+  padding: 10px;
+  background: var(--bg-well);
+  overflow-wrap: anywhere;
+}
+.fence-form .facts,
+.release-flow {
+  display: flex;
+  align-items: center;
+  gap: 10px 24px;
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+  background: var(--bg-well);
+  padding: 18px 12px;
+  margin-block: 16px;
+  border-radius: var(--r-sm);
+  overflow-wrap: anywhere;
+}
+.release-flow strong {
+  margin-left: auto;
+}
+.subscription-risk {
+  padding: 12px 0;
+  border-block: 1px solid var(--rule);
+  color: var(--status-warn);
+}
+.template-file {
+  align-self: flex-start;
+  position: relative;
+}
+.template-file:focus-within {
+  outline: 2px solid var(--accent);
+}

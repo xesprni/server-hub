@@ -42,34 +42,38 @@ export function Import({
           "Check the origin, license and SHA-256 independently. Bind authorized sources to import a draft.",
         )}
       </small>
-      <input
-        type="file"
-        accept=".json,application/json"
-        disabled={busy}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          set(undefined);
-          verify("");
-          confirm(false);
-          select([]);
-          if (file)
-            run(async () => {
-              if (file.size > 384 * 1024) throw Error();
-              const doc = JSON.parse(await file.text());
-              if (
-                doc?.schema !== 1 ||
-                !Array.isArray(doc.payload?.sources) ||
-                doc.payload.sources.length > 12 ||
-                !doc.payload.sources.every(
-                  (v: unknown) => v && typeof v === "object",
-                ) ||
-                typeof doc.sha256 !== "string"
-              )
-                throw Error();
-              set(doc);
-            });
-        }}
-      />
+      <label className="btn btn-secondary template-file">
+        {t("选择本机模板", "Choose local template")}
+        <input
+          className="sr-only"
+          type="file"
+          accept=".json,application/json"
+          disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            set(undefined);
+            verify("");
+            confirm(false);
+            select([]);
+            if (file)
+              run(async () => {
+                if (file.size > 384 * 1024) throw Error();
+                const doc = JSON.parse(await file.text());
+                if (
+                  doc?.schema !== 1 ||
+                  !Array.isArray(doc.payload?.sources) ||
+                  doc.payload.sources.length > 12 ||
+                  !doc.payload.sources.every(
+                    (v: unknown) => v && typeof v === "object",
+                  ) ||
+                  typeof doc.sha256 !== "string"
+                )
+                  throw Error();
+                set(doc);
+              });
+          }}
+        />
+      </label>
       {pack && input && (
         <>
           {spec.profile && (

@@ -1,3 +1,4 @@
+import { More } from "../ui/More";
 import { phrase, txt } from "../locale";
 import { Reading } from "../ui/fields";
 import {
@@ -11,6 +12,7 @@ import type { useHost } from "../hooks/useHost";
 type Context = ReturnType<typeof useHost>;
 export function Services({
   h,
+  configure,
   items,
   loadingError,
   adopt,
@@ -20,6 +22,7 @@ export function Services({
   run,
 }: {
   h: Host;
+  configure: (service: string) => void;
   items: Instance[];
   loadingError: string;
   adopt: Context["adopt"];
@@ -29,7 +32,6 @@ export function Services({
   run: Run;
 }) {
   const actions = {
-    logs: txt("日志", "Logs"),
     start: txt("启动", "Start"),
     stop: txt("停止", "Stop"),
     restart: txt("重启", "Restart"),
@@ -91,37 +93,61 @@ export function Services({
                               {txt("仅查看", "View only")}
                             </span>
                           )}
-                        {can("adopt") && (
+                        {i.adopted && can("logs") && (
                           <button
-                            className="btn btn-sm btn-secondary"
-                            onClick={() => run(() => adopt(i))}
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => run(() => runTask("logs", i.id))}
                           >
-                            {i.adopted
-                              ? phrase("解除管理")
-                              : phrase("预览接管")}
+                            {txt("日志", "Logs")}
                           </button>
                         )}
-                        {i.adopted &&
-                          Object.entries(actions).map(
-                            ([op, n]) =>
-                              can(op === "logs" ? "logs" : "control") && (
-                                <button
-                                  key={op}
-                                  className="btn btn-ghost btn-sm"
-                                  onClick={async () => {
-                                    if (
-                                      op === "logs" ||
-                                      (await ask(
-                                        n + " · " + h.id + " / " + i.id + " ?",
-                                      ))
-                                    )
-                                      run(() => runTask(op, i.id));
-                                  }}
-                                >
-                                  {n}
-                                </button>
-                              ),
-                          )}
+                        {i.adopted && (can("read") || can("write")) && (
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => configure(i.id)}
+                          >
+                            {txt("配置文件", "Files")}
+                          </button>
+                        )}
+                        {(can("adopt") || (i.adopted && can("control"))) && (
+                          <More title={i.id}>
+                            {can("adopt") && (
+                              <button
+                                className="btn btn-sm btn-secondary"
+                                onClick={() => run(() => adopt(i))}
+                              >
+                                {i.adopted
+                                  ? phrase("解除管理")
+                                  : phrase("预览接管")}
+                              </button>
+                            )}
+                            {i.adopted &&
+                              Object.entries(actions).map(
+                                ([op, n]) =>
+                                  can("control") && (
+                                    <button
+                                      key={op}
+                                      className="btn btn-ghost btn-sm"
+                                      onClick={async () => {
+                                        if (
+                                          await ask(
+                                            n +
+                                              " · " +
+                                              h.id +
+                                              " / " +
+                                              i.id +
+                                              " ?",
+                                          )
+                                        )
+                                          run(() => runTask(op, i.id));
+                                      }}
+                                    >
+                                      {n}
+                                    </button>
+                                  ),
+                              )}
+                          </More>
+                        )}
                       </div>
                     </td>
                   </tr>

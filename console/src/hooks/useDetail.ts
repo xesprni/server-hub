@@ -16,8 +16,14 @@ export function useDetail(
     exception = !!plan?.exception;
   const actions: string[] = [];
   if (current.state === "pending" && !own) {
-    if (can("approve")) actions.push("approve");
-    if (exception && can("exception")) actions.push("exception");
+    if (
+      can("approve") &&
+      !current.approvals?.approve &&
+      (!exception || current.plan?.settings.mode === "approval")
+    )
+      actions.push("approve");
+    if (exception && !current.approvals?.exception && can("exception"))
+      actions.push("exception");
     if (can("approve") || (exception && can("exception")))
       actions.push("reject");
   }

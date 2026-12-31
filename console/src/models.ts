@@ -99,13 +99,19 @@ export interface RecordItem extends Row {
   actor?: string;
   plan?: {
     exception?: boolean;
-    settings: { service: string };
+    settings: { service: string; mode?: string };
     targets: { host: string }[];
   };
   rules?: { probes?: string[] };
-  history?: { task?: number }[];
+  history?: {
+    task?: number;
+    action?: string;
+    by?: string;
+    rev?: number;
+    evidence?: string;
+  }[];
   cursor?: number;
-  approvals?: { approve?: { by?: string } };
+  approvals?: { exception?: { by?: string }; approve?: { by?: string } };
 }
 export function output(value: unknown): Row {
   return value && typeof value === "object" && !Array.isArray(value)

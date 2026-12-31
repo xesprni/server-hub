@@ -205,6 +205,7 @@ function App() {
             />
           ) : selected && current ? (
             <Detail
+              refresh={refresh}
               actor={me.name}
               canRoute={state.canOpen("routing") && !!can("routing")}
               {...{ page, detail, current, busy, can, run, edit, path }}
