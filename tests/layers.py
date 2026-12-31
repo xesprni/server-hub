@@ -3,19 +3,34 @@
 import re
 from pathlib import Path
 
+from boundaries import AGENT, HUB, negative_checks, rust_graph, worker_graph
+from routes import inventory, manifest
+
+assert __debug__, "assertions are required"
 root = Path(__file__).resolve().parents[1]
 src = root / "hub-api/src"
 for file in src.rglob("*.rs"):
-    layer = file.relative_to(src).parts[0]
+    parts = file.relative_to(src).parts
+    layer = parts[0]
+    if layer in HUB or layer == "background.rs":
+        if file.stem in {"routes", "stream", "formats"}:
+            layer = "controller"
+        else:
+            layer = next(
+                (k for k in ("domain", "repository", "integration") if k in parts),
+                "service",
+            )
     text = file.read_text()
     if layer != "repository":
         assert not re.search(
-            r"\b(?:sqlx|sea_orm|PgPool|PgRow|DatabaseConnection)\b|\b(?:select\s+\S+\s+from|insert into|update [a-z_]+ set|delete from)\b",
+            r"\b(?:sqlx|sea_orm|PgPool|PgRow|DatabaseConnection|DatabaseTransaction)\b|\.connection\s*\(|\b(?:select\s+\S+\s+from|insert into|update [a-z_]+ set|delete from)\b",
             text,
             re.I,
         ), file
     if layer in {"controller", "main.rs"}:
-        assert not re.search(r"\brepository\b|\.begin\(|\.commit\(", text), file
+        assert not re.search(
+            r"\brepository\b|\.begin\(|\.commit\(|\.rollback\(|\.store\b", text
+        ), file
     if layer in {"service", "repository", "domain", "integration"}:
         assert not re.search(r"\baxum\b|\bcontroller::", text), file
     if layer in {"repository", "domain", "integration"}:
@@ -29,7 +44,6 @@ for file in src.rglob("*.rs"):
             file
         )
     assert len(text.splitlines()) <= 350, file
-sql = src / "repository/sql"
 allowed = {
     "activate",
     "claim_mail",
@@ -43,20 +57,24 @@ allowed = {
     "traffic",
 }
 assert {p.stem for p in src.rglob("*.sql")} == allowed
+assert len(list(src.rglob("*.sql"))) == len(allowed)
 for p in src.rglob("*.sql"):
-    assert p.parent == sql and "$1" in p.read_text(), p
-for p in (src / "repository/entity").glob("*.rs"):
+    assert p.parent.parts[-2:] == ("repository", "sql") and "$1" in p.read_text(), p
+    assert p.relative_to(src).parts[0] in HUB, p
+entities = list(src.rglob("repository/entity/*.rs"))
+assert len([p for p in entities if p.name != "mod.rs"]) >= 30
+for p in entities:
     assert not re.search(r"\bSerialize\b", re.sub(r"//[^\n]*", "", p.read_text())), p
-for p in (root / "agent/src").glob("*.rs"):
+for p in (root / "agent/src").rglob("*.rs"):
     text = p.read_text()
     assert not re.search(r"\b(?:axum|hub_api|sea_orm|sqlx|PgPool)\b", text), p
-    if p.stem not in {
-        "main",
-        "client",
-        "metrics",
-        "policy",
-        "artifacts",
-        "release_asset",
+    if str(p.relative_to(root / "agent/src")) not in {
+        "main.rs",
+        "control/client.rs",
+        "monitoring/metrics.rs",
+        "policy/mod.rs",
+        "release/artifacts.rs",
+        "release/release_asset.rs",
     }:
         assert not re.search(r"\b(?:reqwest|client::post|/agent/)", text), p
     assert len(text.splitlines()) <= 350, p
@@ -69,17 +87,15 @@ for file in (root / "console/src").rglob("*.tsx"):
     assert not re.search(
         r"\b(?:fetch|request)\(|new WebSocket|sessionStorage", file.read_text()
     ), file
-worker = root / "monitor-worker"
-for file in [
-    worker / "index.js",
-    worker / "notifications.js",
-    *worker.glob("service/*.js"),
-    *worker.glob("integration/*.js"),
-    *worker.glob("domain/*.js"),
-]:
+for file in (root / "shared/src").rglob("*.rs"):
     assert not re.search(
-        r"\b(?:drizzle|select\s+.+\s+from|insert into|update\s+\w+\s+set|delete from)\b|\.prepare\(|\.storage\b|env\.DB\b",
-        file.read_text(),
-        re.I,
+        r"\b(?:hub_api|agent|axum|sea_orm|sqlx|tokio|reqwest)\b", file.read_text()
     ), file
+    assert len(file.read_text().splitlines()) <= 350, file
+rust_graph(src, HUB)
+rust_graph(root / "agent/src", AGENT)
+worker_graph(root / "monitor-worker")
+negative_checks()
+assert manifest(root) == (root / "tests/routes.tsv").read_text()
+print("PASS", len(inventory(root)), "registered routes")
 print("PASS boundaries, SQL isolation, component transport isolation, module size")

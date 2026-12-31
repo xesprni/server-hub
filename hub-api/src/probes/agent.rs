@@ -1,7 +1,7 @@
 use super::*;
 use std::collections::HashSet;
 impl Hub {
-    pub async fn register(&self, credential: String, v: &V) -> Result<V> {
+    pub(super) async fn register(&self, credential: String, v: &V) -> Result<V> {
         let control = token();
         let monitor = token();
         let registration = RegisteredAgent {
@@ -18,7 +18,7 @@ impl Hub {
         tx.commit().await?;
         Ok(json!({"host":host,"secret":control,"monitor":monitor}))
     }
-    pub async fn poll(&self, credential: &str, v: &V) -> Result<V> {
+    pub(super) async fn poll(&self, credential: &str, v: &V) -> Result<V> {
         let tx = self.store.begin().await?;
         let h = tx
             .heartbeat(credential, v["version"].as_str().filter(|s| id(s)))
@@ -93,7 +93,7 @@ impl Hub {
         tx.commit().await?;
         Ok(out)
     }
-    pub async fn receipt(&self, credential: &str, v: &V) -> Result<bool> {
+    pub(super) async fn receipt(&self, credential: &str, v: &V) -> Result<bool> {
         let id = num(v, "id")?;
         let result = &v["result"];
 

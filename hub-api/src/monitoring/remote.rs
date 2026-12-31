@@ -1,14 +1,14 @@
 use super::integration::worker::{recent, worker};
 use super::*;
 
-pub(crate) fn remote(c: &Command<'_>) -> bool {
+pub(super) fn remote(c: &Command<'_>) -> bool {
     matches!(
         c.operation,
         "overview" | "fleetTicket" | "trends" | "ticket" | "capacity" | "monitorSettings"
     ) || c.operation == "metrics" && c.body["step"] == "5m"
 }
 impl Hub {
-    pub(crate) async fn remote(&self, c: Command<'_>) -> Result<V> {
+    pub(super) async fn remote(&self, c: Command<'_>) -> Result<V> {
         let op = c.operation;
         let tx = self.store.begin().await?;
         if matches!(op, "ticket" | "fleetTicket") {
@@ -124,7 +124,7 @@ impl Hub {
         tx.commit().await?;
         Ok(data)
     }
-    pub(crate) async fn apply_settings(&self, input: V) -> Result<V> {
+    pub(super) async fn apply_settings(&self, input: V) -> Result<V> {
         let accepted = worker("settings", &input).await?;
         ensure(accepted["revision"] == input["revision"], CONFLICT)?;
         let tx = self.store.begin().await?;

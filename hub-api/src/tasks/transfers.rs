@@ -65,7 +65,7 @@ fn checked_part(v: &V, size: i64, part: i64) -> Result<&str> {
     )?;
     Ok(expected)
 }
-pub(crate) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
+pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     let tid = if op == "transfer" {
         create(tx, a, v).await?
     } else {

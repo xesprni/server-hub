@@ -17,7 +17,7 @@ async fn schedule(tx: &Tx, a: &Actor, j: &Batch, rev: i64) -> Result<()> {
         .await?;
     tx.schedule_batch(j.id, task).await
 }
-pub(crate) async fn manage(tx: &Tx, a: &Actor, v: &V, create: bool) -> Result<V> {
+pub(super) async fn manage(tx: &Tx, a: &Actor, v: &V, create: bool) -> Result<V> {
     a.require("upgrade")?;
     if !create {
         return tx.batches(a, before(v)).await;

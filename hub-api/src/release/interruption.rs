@@ -1,35 +1,33 @@
 use super::*;
-impl Tx {
-    pub(crate) async fn expire_deployments(&self, host: Option<&str>, at: i64) -> Result<()> {
-        for job in self.due_jobs(host, at).await? {
-            let id = job.release.ok_or(BAD)?;
-            let r = self.release(id, true).await?;
-            if r.state != "running" || self.last_step(id).await?.id != job.id {
-                continue;
-            }
-            let uncertain = job.state == "sent" || job.op == "release_check";
-            let state = rollout::interrupted_state(&job.op, uncertain);
-            let reason = if host.is_some() {
-                "revoked"
-            } else {
-                "deadline"
-            };
-            self.task_state(
-                job.id,
-                if uncertain { "unknown" } else { "denied" },
-                Some(json!({"ok":false,"error":reason})),
-            )
-            .await?;
-            self.transition(
-                id,
-                state,
-                r.cursor,
-                json!({"task":job.id,"host":job.host,"action":reason,"unknown":uncertain,"at":at}),
-            )
-            .await?;
+pub(crate) async fn expire_deployments(tx: &Tx, host: Option<&str>, at: i64) -> Result<()> {
+    for job in tx.due_jobs(host, at).await? {
+        let id = job.release.ok_or(BAD)?;
+        let r = tx.release(id, true).await?;
+        if r.state != "running" || tx.last_step(id).await?.id != job.id {
+            continue;
         }
-        Ok(())
+        let uncertain = job.state == "sent" || job.op == "release_check";
+        let state = rollout::interrupted_state(&job.op, uncertain);
+        let reason = if host.is_some() {
+            "revoked"
+        } else {
+            "deadline"
+        };
+        tx.task_state(
+            job.id,
+            if uncertain { "unknown" } else { "denied" },
+            Some(json!({"ok":false,"error":reason})),
+        )
+        .await?;
+        tx.transition(
+            id,
+            state,
+            r.cursor,
+            json!({"task":job.id,"host":job.host,"action":reason,"unknown":uncertain,"at":at}),
+        )
+        .await?;
     }
+    Ok(())
 }
 
 /// Probe dispatch already owns the task lock. Check the head again under the release lock.

@@ -1,5 +1,5 @@
 use super::*;
-use nodes::{Column as N, Entity as Nodes};
+use entity::nodes::{Column as N, Entity as Nodes};
 use sea_orm::PaginatorTrait;
 use std::collections::HashMap;
 impl From<nodes::Model> for Node {

@@ -79,7 +79,7 @@ impl Hub {
     }
     async fn watch(&self) -> Result<()> {
         let tx = self.store.begin().await?;
-        tx.expire_deployments(None, now()).await?;
+        crate::release::expire_deployments(&tx, None, now()).await?;
         tx.commit().await
     }
 

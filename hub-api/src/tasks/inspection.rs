@@ -5,7 +5,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 pub(crate) fn mutation(op: &str) -> bool {
     matches!(op, "write" | "file_finish" | "start" | "stop" | "restart")
 }
-pub(crate) async fn remember(tx: &Tx, id: i64, h: &Host, args: &V, op: &str) -> Result<()> {
+pub(super) async fn remember(tx: &Tx, id: i64, h: &Host, args: &V, op: &str) -> Result<()> {
     if !mutation(op) {
         return Ok(());
     }
@@ -52,7 +52,7 @@ async fn validate(tx: &Tx, h: &Host, t: &Task, a: &Actor) -> Result<()> {
         CONFLICT,
     )
 }
-pub(crate) async fn request(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
+pub(super) async fn request(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     let id = num(v, "task_id")?;
     if op == "fenceTask" {
         a.require("admin")?;

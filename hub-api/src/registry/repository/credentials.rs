@@ -1,6 +1,6 @@
 use super::*;
+use entity::nodes::{Column as N, Entity as Nodes};
 use machines::{Column as M, Entity as Machines};
-use nodes::{Column as N, Entity as Nodes};
 
 impl NodeCredentials for Tx {
     async fn machine(&self, digest: String, owner: &str, grp: Option<&str>) -> Result<i64> {

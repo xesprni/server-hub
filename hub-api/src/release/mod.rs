@@ -77,7 +77,7 @@ mod domain;
 use domain::rollout;
 use domain::{Asset, Policy, Release};
 mod interruption;
-pub(crate) use interruption::{dispatch_failed, uncertain};
+pub(crate) use interruption::{dispatch_failed, expire_deployments, uncertain};
 mod repository;
 pub(crate) trait ReleaseLedger {
     async fn release_floor(&self) -> Result<i64>;

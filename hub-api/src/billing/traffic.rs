@@ -1,5 +1,5 @@
 use super::*;
-pub(crate) async fn list(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
+pub(super) async fn list(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     a.require("traffic")?;
     if op == "reports" {
         return tx.report_list(v["node"].as_i64(), before(v)).await;

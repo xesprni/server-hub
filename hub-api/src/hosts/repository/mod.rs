@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    AccessClock, FeedConfig, FeedCursor, Fleet, Host, Instance, InstanceLocks, Inventory,
+    MonitorHost, RegisteredAgent,
+};
+use crate::domain::*;
 use crate::repository::*;
 mod entity;
 use entity::*;

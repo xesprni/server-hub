@@ -3,7 +3,7 @@ use crate::{
     monitoring::domain::metrics::{summarize, validate_rule},
     monitoring::integration::mail::Sender,
 };
-pub(crate) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
+pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     if op == "notifications" {
         a.require("monitor")?;
         return tx.notifications(a, before(v), after(v)).await;

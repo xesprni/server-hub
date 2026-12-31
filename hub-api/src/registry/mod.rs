@@ -1,4 +1,4 @@
-use crate::{domain::*, repository::Tx};
+use crate::domain::*;
 
 mod domain;
 pub(crate) use domain::{Node, NodeIdentity, Server};

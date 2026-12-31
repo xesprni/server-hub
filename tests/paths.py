@@ -6,14 +6,49 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request
 
-from e2e import req, urlopen
-
-root = Path(__file__).resolve().parents[1]
+from e2e import hub, req, urlopen
 from routes import inventory
 
-methods = [(method.lower(), path) for label, method, path in inventory(root) if label == "hub"]
+root = Path(__file__).resolve().parents[1]
+
+methods = [
+    (method.lower(), path) for label, method, path in inventory(root) if label == "hub"
+]
 all_routes = {path for _, path in methods}
 assert len(all_routes) >= 60
+
+
+def check_mount(origin, label):
+    assert re.fullmatch(r"http://127\.0\.0\.1:\d+", origin)
+    expected = {}
+    for listener, method, path in inventory(root):
+        if label == listener:
+            expected.setdefault(path, set()).add(method)
+    for path, verbs in expected.items():
+        target = re.sub(r"\{[^}]+\}", "1", path)
+        # No handler should run. Axum returns the actual method set at this mount.
+        probe = Request(origin + target, method="HUB-CHECK")
+        if label == "display":
+            probe.add_header("Origin", origin)
+        try:
+            response = urlopen(probe, timeout=5)
+        except HTTPError as e:
+            response = e
+        with response:
+            assert response.status == 405, (label, path, response.status)
+            allowed = {m.strip() for m in response.headers["Allow"].split(",")}
+            assert allowed == verbs | ({"HEAD"} if "GET" in verbs else set()), (
+                path,
+                allowed,
+                verbs,
+            )
+    print("PASS", label, len(expected), "live Allow headers agree with manifest")
+
+
+check_mount(hub, "hub")
+if os.getenv("TEST_DISPLAY"):
+    check_mount(os.environ["TEST_DISPLAY"], "display")
+
 negative = 0
 for method, path in methods:
     assert not re.search(r"/v\d+(/|$)", path)
@@ -136,6 +171,9 @@ if os.environ.get("MONITOR_URL"):
     paths = re.findall(r'"(/[^"]+)"', src.split("const ROUTES:")[1].split("];")[0])
     assert len(paths) >= 9
     for path in paths:
+        status(
+            os.environ["MONITOR_URL"] + path, "POST" if path == "/live" else "GET", 405
+        )
         for prefix in ["/v1", "/v2", "/api/v1"]:
             status(
                 os.environ["MONITOR_URL"] + prefix + path,

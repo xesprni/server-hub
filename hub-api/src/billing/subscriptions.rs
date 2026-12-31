@@ -60,7 +60,7 @@ async fn save(tx: &Tx, v: &V, edit: bool) -> Result<V> {
     })
 }
 impl Hub {
-    pub async fn download(&self, digest: String, group: Option<&str>) -> Result<SubConfig> {
+    pub(super) async fn download(&self, digest: String, group: Option<&str>) -> Result<SubConfig> {
         self.store.download(digest, group).await
     }
 }

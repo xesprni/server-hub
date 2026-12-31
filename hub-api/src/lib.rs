@@ -5,10 +5,11 @@ pub mod config;
 pub mod controller;
 pub mod display;
 pub mod domain;
-
+mod hosts;
 pub mod monitoring;
 mod nodes;
 mod probes;
+mod registry;
 mod release;
 mod repository;
 pub mod service;
@@ -25,6 +26,3 @@ pub fn routes() -> axum::Router<service::Hub> {
         .merge(nodes::routes())
         .merge(billing::routes())
 }
-mod hosts;
-
-mod registry;

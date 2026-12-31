@@ -12,7 +12,7 @@ fn config(n: &Server) -> V {
     json!({"node_id":n.id,"protocol":"shadowsocks","cipher":"aes-128-gcm","server_port":n.port,"listen_ip":if n.ready{"0.0.0.0"}else{"127.0.0.1"},"network":"tcp","base_config":settings(),"routes":n.routes})
 }
 impl Hub {
-    pub async fn panel(&self, identity: &NodeIdentity, kind: &str, v: &V) -> Result<V> {
+    pub(super) async fn panel(&self, identity: &NodeIdentity, kind: &str, v: &V) -> Result<V> {
         let tx = self.store.begin().await?;
         let apply = kind == "report" && v["metrics"].get("hub_users").is_some();
         let nodes = tx.servers(identity, apply).await?;
@@ -66,13 +66,13 @@ impl Hub {
             eprintln!("node heartbeat deferred")
         }
     }
-    pub async fn authorize_node(&self, identity: &NodeIdentity) -> Result<()> {
+    pub(super) async fn authorize_node(&self, identity: &NodeIdentity) -> Result<()> {
         let tx = self.store.begin().await?;
         tx.servers(identity, false).await?;
         self.authenticated(&identity.secret)?;
         tx.commit().await
     }
-    pub async fn node_snapshot(
+    pub(super) async fn node_snapshot(
         &self,
         identity: &NodeIdentity,
     ) -> Result<(Vec<V>, Vec<(i64, V, Vec<V>)>)> {

@@ -67,7 +67,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             a.require("admin")?;
             tx.revoke(host).await?;
             tx.cancel_host_parts(host).await?;
-            tx.expire_deployments(Some(host), now()).await?;
+            release::expire_deployments(tx, Some(host), now()).await?;
         }
         "instances" => {
             check(tx, a, host, "hosts").await?;

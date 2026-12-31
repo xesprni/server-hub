@@ -50,11 +50,15 @@ impl Hub {
         Ok(hosts)
     }
     // The fingerprint is server-only. Any change invalidates an existing subscription.
-    pub async fn display_stamp(&self, digest: &str) -> Result<String> {
+    pub(super) async fn display_stamp(&self, digest: &str) -> Result<String> {
         let hosts = self.display_scope(digest).await?;
         Ok(stamp(&hosts))
     }
-    pub async fn display(&self, digest: &str, expected: Option<&str>) -> Result<(String, V)> {
+    pub(super) async fn display(
+        &self,
+        digest: &str,
+        expected: Option<&str>,
+    ) -> Result<(String, V)> {
         self.authenticated(digest)?;
         let hosts = self.display_scope(digest).await?;
         let version = stamp(&hosts);

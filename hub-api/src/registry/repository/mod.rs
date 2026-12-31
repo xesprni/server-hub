@@ -1,4 +1,5 @@
-use super::*;
+use super::{Contact, Gateway, Node, NodeCatalog, NodeCredentials, NodeIdentity, Server};
+use crate::domain::*;
 use crate::repository::*;
 mod entity;
 use entity::*;

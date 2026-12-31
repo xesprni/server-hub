@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Batch, FileRetention, InstanceLocks, Job, JobRetention, Part, Queue, Task, Transfer,
+    TransferLifecycle, UpgradeProgress, WriteFence,
+};
+use crate::domain::*;
 use crate::repository::*;
 mod entity;
 use entity::*;

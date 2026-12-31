@@ -27,7 +27,7 @@ pub(crate) async fn readings(hosts: &[Host]) -> Result<HashMap<String, V>> {
     Ok(data)
 }
 impl Hub {
-    pub(crate) async fn fleet_ticket(&self, tx: Tx, a: &Actor, c: &Command<'_>) -> Result<V> {
+    pub(super) async fn fleet_ticket(&self, tx: Tx, a: &Actor, c: &Command<'_>) -> Result<V> {
         a.require("monitor")?;
         // Serialize with access invalidations before inspecting membership.
         let mut ctx = tx.ticket_context(a, "!fleet", c.credential).await?;
@@ -54,7 +54,7 @@ impl Hub {
         Ok(ticket)
     }
 
-    pub(crate) async fn overview(&self, tx: Tx, a: &Actor, c: &Command<'_>) -> Result<V> {
+    pub(super) async fn overview(&self, tx: Tx, a: &Actor, c: &Command<'_>) -> Result<V> {
         let mut hosts = visible(&tx, a).await?;
         if c.body.get("host").is_some() {
             let host = key(c.body, "host")?;
