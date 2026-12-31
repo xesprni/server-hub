@@ -25,8 +25,8 @@ export function Settings({
         path: "/monitor-settings",
         method: "PUT",
         values: {
-          window: settings?.window ?? Number(usage.window ?? 300),
-          retention: settings?.retention ?? 30,
+          window: settings?.window ?? usage.window ?? null,
+          retention: settings?.retention ?? null,
         },
       });
     } catch {

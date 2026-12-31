@@ -114,7 +114,7 @@ export function Files({
               <FileText />
               {phrase("读取")}
             </Button>
-            {download}
+            {!view && download}
           </>
         )}
         {write && (

@@ -1,3 +1,5 @@
+import { useQuery } from "../hooks/useQuery";
+import type { Host } from "../models";
 import { txt, phrase } from "../locale";
 import { Button } from "../ui/button";
 import type { RecordItem } from "../models";
@@ -22,11 +24,23 @@ export function ReleaseActions({
   run: Run;
   refresh: () => void;
 }) {
-  const { can } = useAccess();
+  const { can, canOpen } = useAccess();
   const { actions, decide } = details;
   const plan = current.plan;
   const host = plan?.targets[current.cursor ?? 0]?.host;
   const last = current.history?.at(-1);
+  const target = useQuery<Host>(
+    host && current.state === "unknown" && canOpen("hosts")
+      ? "/hosts/" + encodeURIComponent(host)
+      : undefined,
+  );
+  const blocked =
+    !!target.data &&
+    (target.data.revoked ||
+      !target.data.caps.includes("deploy") ||
+      !target.data.policy.includes("deploy"));
+  const cannotInspect =
+    target.loading || !!target.error || blocked || !last?.task;
   const prior =
     last?.action === "fence" && last.by && last.evidence
       ? { by: last.by, evidence: last.evidence, rev: last.rev }
@@ -70,11 +84,19 @@ export function ReleaseActions({
           )}
         </p>
       )}
+      {current.state === "unknown" && blocked && (
+        <p className="hint">
+          {txt(
+            "主机凭据已撤销或部署权限受限，无法在线核实。",
+            "Live inspection requires an active host with deployment access.",
+          )}
+        </p>
+      )}
       <div className="actions">
         {actions.map((action) => (
           <Button
             key={action}
-            disabled={busy}
+            disabled={busy || (action === "inspect" && cannotInspect)}
             variant={
               ["start", "approve", "exception", "retry"].includes(action)
                 ? "default"

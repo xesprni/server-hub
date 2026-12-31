@@ -1,9 +1,9 @@
-import { regionName } from "./locations";
+import { groupName, regionName } from "./locations";
 import { phrase, txt } from "../../locale";
 import { type Snapshot, format, risk, lineName } from "../../telemetry";
 import { Gauges, Rates, Usage } from "./Machine";
 import { Pill } from "../../ui/status";
-import { price, expiry, tone } from "./metrics";
+import { price, expiry, tone, regionCode } from "./metrics";
 export function List({ rows }: { rows: Snapshot[] }) {
   return (
     <section className="table-card">
@@ -15,7 +15,7 @@ export function List({ rows }: { rows: Snapshot[] }) {
                 txt("主机 / 地区", "Host / Region"),
                 phrase("状态"),
                 txt("资源使用率", "Resources"),
-                txt("下载 / 上传", "Down / Up"),
+                txt("实时带宽 / 本期流量", "Rates / Usage"),
 
                 txt("线路延迟", "Latency"),
                 txt("费用与续费", "Billing"),
@@ -40,11 +40,17 @@ export function List({ rows }: { rows: Snapshot[] }) {
                 }}
               >
                 <td>
+                  <span className="region-code">{regionCode(h)}</span>{" "}
                   <a href={"/monitor/" + h.id} className="mono">
                     {h.id}
                   </a>
                   <br />
-                  {h.asset?.region && regionName(h.asset.region)}
+                  <small>
+                    {h.asset?.region
+                      ? regionName(h.asset.region)
+                      : phrase("未定位")}{" "}
+                    · {groupName(h.grp)}
+                  </small>
                 </td>
                 <td>
                   <Pill tone={tone(h)}>{risk(h)}</Pill>
@@ -57,6 +63,7 @@ export function List({ rows }: { rows: Snapshot[] }) {
                   <Usage h={h} />
                 </td>
                 <td>
+                  {!h.lines?.length && <small>{phrase("未配置线路")}</small>}
                   {h.lines?.map((l) => (
                     <span className="block" key={l.source}>
                       {lineName(l.source, l.carrier)}{" "}

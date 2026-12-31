@@ -28,6 +28,12 @@ export function useDraft(dirty: boolean) {
 export function useFormDraft(active: boolean) {
   const [dirty, mark] = useState(false);
   const snapshot = useRef("");
+  useEffect(() => {
+    if (!active) {
+      snapshot.current = "";
+      mark(false);
+    }
+  }, [active]);
   const capture = (form: HTMLFormElement | null) => {
     if (active && form && !snapshot.current) snapshot.current = values(form);
   };

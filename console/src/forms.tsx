@@ -239,7 +239,11 @@ export function Editor({
                               ? 100
                               : undefined
                     }
-                    type={typeof v === "number" ? "number" : "text"}
+                    type={
+                      typeof v === "number" || form.path === "/monitor-settings"
+                        ? "number"
+                        : "text"
+                    }
                   />
                 )}
               </label>

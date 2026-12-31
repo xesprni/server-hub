@@ -191,12 +191,17 @@ export default function HostWorkbench({
               {txt("编辑告警规则", "Edit alert rules")}
             </Button>
           )}
-          {canOpen("releases") && can("deploy") && (
-            <Button onClick={() => edit(forms.releases)}>
-              <Rocket />
-              {txt("发起发布", "New release")}
-            </Button>
-          )}
+          {canOpen("releases") &&
+            can("deploy") &&
+            (!ops ||
+              (!h.revoked &&
+                h.caps.includes("deploy") &&
+                h.policy.includes("deploy"))) && (
+              <Button onClick={() => edit({ ...forms.releases, host: id })}>
+                <Rocket />
+                {txt("发起发布", "New release")}
+              </Button>
+            )}
           {canOpen("hosts") && can("admin") && (
             <More title={id}>
               <Button variant="ghost" onClick={manage.group}>

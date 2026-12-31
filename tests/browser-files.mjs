@@ -120,8 +120,28 @@ try {
   await prompt.dismiss();
   await leaving;
   assert.equal(await editor.inputValue(), "local edit");
-  await confirmDiscard(true, () => action("关闭").click());
+  writeFileSync(files + "/note.txt", "remote edit");
+  await action("保存").click();
+  await p.getByRole("dialog").getByRole("alert").waitFor();
+  assert.equal(readFileSync(files + "/note.txt", "utf8"), "remote edit");
+  assert.equal(await editor.inputValue(), "local edit");
+  await confirmDiscard(true, () => action("重新读取").click());
+  await p.waitForFunction(
+    () =>
+      document.querySelector(".file-panel textarea")?.value === "remote edit",
+  );
+  await editor.fill("merged edit");
+  await action("保存").click();
+  await p
+    .locator(".file-panel [role=status]")
+    .filter({ hasText: "已保存" })
+    .waitFor();
+  assert.equal(readFileSync(files + "/note.txt", "utf8"), "merged edit");
+  await action("关闭").click();
   await p.getByRole("dialog").waitFor({ state: "hidden" });
+  console.log(
+    "PASS version conflict keeps remote and draft; confirmed reload and save",
+  );
   await service.selectOption("");
   assert.equal(await path.inputValue(), "");
   assert.equal(await editor.count(), 0);

@@ -3,10 +3,14 @@ import { permissionName, systemName } from "../presentation/operations";
 import { localTime } from "../presentation/terms";
 import { txt, phrase } from "../locale";
 import type { Host } from "../models";
+import { useAccess } from "../shell/Access";
 import { Pill } from "../ui/status";
 export function Capabilities({ h }: { h: Host }) {
   const caps = h.caps;
-  const enabled = h.policy.filter((k) => caps.includes(k));
+  const { can } = useAccess();
+  const enabled = h.policy.filter(
+    (k) => caps.includes(k) && can(k) && !h.revoked,
+  );
   return (
     <div className="ops-grid">
       <section className="panel">
@@ -17,14 +21,25 @@ export function Capabilities({ h }: { h: Host }) {
           <h3>{phrase("本地上限")}</h3>
           {caps.length
             ? caps.map((k) => (
-                <span className="meta-chip" key={k}>
+                <span
+                  className="meta-chip"
+                  key={k}
+                  title={
+                    enabled.includes(k)
+                      ? undefined
+                      : txt(
+                          "已锁定，请核对角色、策略与主机授权",
+                          "Locked. Check role, policy and host authorization.",
+                        )
+                  }
+                >
                   {permissionName(k)}
                 </span>
               ))
             : phrase("尚未注册")}
         </div>
         <div className="cap-row">
-          <h3>{phrase("已开启")}</h3>
+          <h3>{txt("当前可用", "Available now")}</h3>
           {enabled.length
             ? enabled.map((k) => (
                 <Pill key={k} tone="ok">

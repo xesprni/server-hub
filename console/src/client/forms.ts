@@ -1,3 +1,4 @@
+import { txt } from "../locale";
 import { phrase } from "../locale";
 import { parseMonitor } from "./rules";
 import { request } from "../api";
@@ -29,11 +30,24 @@ export function submit(form: Form, fd: FormData) {
           .split(/[,， ]+/)
           .filter(Boolean)
           .map((x) => (k === "nodes" ? Number(x) : x))
-      : typeof v === "number"
+      : typeof v === "number" || form.path === "/monitor-settings"
         ? Number(val)
         : typeof v === "boolean"
           ? fd.has(k)
           : val;
+  }
+  if (form.host && form.path === "/releases/preview") {
+    return request<Row>(form.path, data).then((plan) => {
+      const targets = plan.targets as { host: string }[];
+      if (!targets.some((t) => t.host === form.host))
+        throw Error(
+          txt(
+            "预览目标不包含当前主机，请检查制品和发布策略。",
+            "The plan does not target this host. Check the artifact and release policy.",
+          ),
+        );
+      return plan;
+    });
   }
   return form.send ? form.send(data) : request(form.path, data, form.method);
 }
