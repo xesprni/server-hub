@@ -1,3 +1,4 @@
+import { regionName, tagName } from "../fleet/locations";
 import { Server } from "lucide-react";
 import { txt, phrase } from "../../locale";
 import { type Snapshot, uptime, risk } from "../../telemetry";
@@ -51,7 +52,12 @@ export function HostHeader({
           <Pill tone={tone(h)}>{risk(h)}</Pill>
         </div>
         <div className="detail-meta-strip">
-          {[a?.region, h.grp, ...(a?.tags || []), osName(h)]
+          {[
+            a?.region && regionName(a.region),
+            tagName(h.grp),
+            ...(a?.tags || []).map(tagName),
+            osName(h),
+          ]
             .filter(Boolean)
             .map((v, i) => (
               <span className="meta-chip" key={i}>

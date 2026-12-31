@@ -1,6 +1,7 @@
+import { regionName, tagName } from "./monitor/fleet/locations";
+import { NativeSelect } from "./ui/controls";
 import { useEffect, useRef } from "react";
 import {
-  Activity,
   Search,
   ChartNoAxesColumn,
   ChartPie,
@@ -18,7 +19,7 @@ import { useFleet } from "./monitor/fleet/useFleet";
 import type { Snapshot } from "./telemetry";
 import type { Form } from "./forms-model";
 import { phrase, txt } from "./locale";
-import { priority } from "./monitor/fleet/metrics";
+
 const modes = (
   [
     ["条形", ChartNoAxesColumn],
@@ -42,8 +43,6 @@ export function Overview({
   admin,
 }: {
   rows: Snapshot[];
-  loading: boolean;
-  error: string;
   refresh: () => void;
   edit: (f: Form) => void;
   admin: boolean;
@@ -84,9 +83,6 @@ export function Overview({
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  const target =
-    [...rows].sort((a, b) => priority(b) - priority(a)).find((h) => h.online) ??
-    rows[0];
   const reset = () => {
     setGroup("");
     setTag("");
@@ -101,7 +97,7 @@ export function Overview({
     change: (v: string) => void,
     options: (string | undefined)[],
   ) => (
-    <select
+    <NativeSelect
       className="select filter-select"
       aria-label={name}
       value={value}
@@ -109,9 +105,11 @@ export function Overview({
     >
       <option value="">{label}</option>
       {[...new Set(options.filter(Boolean))].map((v) => (
-        <option key={v}>{v}</option>
+        <option key={v} value={v}>
+          {name === phrase("地区") ? regionName(v!) : tagName(v!)}
+        </option>
       ))}
-    </select>
+    </NativeSelect>
   );
   return (
     <section
@@ -145,14 +143,6 @@ export function Overview({
             >
               {phrase("汇总与保留周期")}
             </button>
-          )}
-          {target && (
-            <a className="btn btn-primary" href={"/monitor/" + target.id}>
-              <Activity />
-              <span className="truncate">
-                {target.id} {txt("监控详情", "Telemetry")}
-              </span>
-            </a>
           )}
         </div>
       </div>
@@ -203,7 +193,7 @@ export function Overview({
                   setTag,
                   rows.flatMap((h) => h.asset?.tags || []),
                 )}
-                <select
+                <NativeSelect
                   className="select filter-select"
                   value={sort}
                   aria-label={phrase("排序")}
@@ -221,7 +211,7 @@ export function Overview({
                       {n}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             </div>
             <Segments

@@ -140,3 +140,7 @@
     font-size: 12px;
   }
 }
+button.fleet-kpi {
+  align-items: flex-start;
+  text-align: left;
+}

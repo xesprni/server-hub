@@ -71,7 +71,7 @@ export function useConsole() {
       if (!account.active()) setMe(undefined);
     }
   };
-  const connected = useFleetFeed(
+  const feed = useFleetFeed(
     me && page === "monitor" && !selected
       ? rows.map((row) => row.id).join("|")
       : "",
@@ -136,7 +136,8 @@ export function useConsole() {
     me,
     statusCode,
     overview,
-    connected,
+    feed,
+    connected: feed.phase === "live",
     error,
     busy,
     rows,

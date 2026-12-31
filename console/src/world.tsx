@@ -1,3 +1,4 @@
+import { regionName, tagName } from "./monitor/fleet/locations";
 import { tone, priority } from "./monitor/fleet/metrics";
 import { Pill } from "./ui/status";
 import { txt, phrase } from "./locale";
@@ -188,7 +189,8 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
               ))}
             </svg>
             {pins.map(({ name, rows, left, top }) => {
-              const title = name + " · " + rows.length + phrase(" 台");
+              const title =
+                regionName(name) + " · " + rows.length + phrase(" 台");
               const worst = rows.reduce((a, b) =>
                 priority(a) > priority(b) ? a : b,
               );
@@ -236,7 +238,7 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
               aria-pressed={chosen === name}
               onClick={() => select(chosen === name ? "" : name)}
             >
-              {name} {rows.length}
+              {regionName(name)} {rows.length}
             </button>
           ))}
         </div>
@@ -248,8 +250,10 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
                 <Pill tone={tone(h)}>{risk(h)}</Pill>
               </div>
               <span className="header-note">
-                {h.asset?.region || phrase("未定位")} · {h.grp} ·{" "}
-                {bytes(h.traffic?.bytes)}
+                {h.asset?.region
+                  ? regionName(h.asset.region)
+                  : phrase("未定位")}{" "}
+                · {tagName(h.grp)} · {bytes(h.traffic?.bytes)}
               </span>
             </a>
           ))}

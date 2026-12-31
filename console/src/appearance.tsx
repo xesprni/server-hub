@@ -1,3 +1,4 @@
+import { NativeSelect } from "./ui/controls";
 import { useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import { Dialog } from "./ui/controls";
@@ -71,7 +72,7 @@ export function Appearance({ rail = false }: { rail?: boolean }) {
             </h2>
             <label>
               {english ? "Display mode" : "明暗模式"}
-              <select
+              <NativeSelect
                 name="mode"
                 value={mode}
                 onChange={(e) => set("mode", e.target.value)}
@@ -85,11 +86,11 @@ export function Appearance({ rail = false }: { rail?: boolean }) {
                     }
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <label>
               {english ? "Theme" : "主题"}
-              <select
+              <NativeSelect
                 name="theme"
                 value={theme}
                 onChange={(e) => set("theme", e.target.value)}
@@ -99,19 +100,19 @@ export function Appearance({ rail = false }: { rail?: boolean }) {
                     {labels[i]}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <Palette />
             <label>
               语言 / Language
-              <select
+              <NativeSelect
                 name="language"
                 value={english ? "en" : "zh"}
                 onChange={(e) => set("language", e.target.value)}
               >
                 <option value="zh">简体中文</option>
                 <option value="en">English</option>
-              </select>
+              </NativeSelect>
             </label>
             <label>
               <input
@@ -121,6 +122,15 @@ export function Appearance({ rail = false }: { rail?: boolean }) {
               />
               {english ? "Reduce motion" : "减少动态效果"}
             </label>
+            <footer className="actions">
+              <Button
+                data-dismiss
+                variant="outline"
+                onClick={() => show(false)}
+              >
+                {phrase("关闭")}
+              </Button>
+            </footer>
           </div>
         </Dialog>
       )}

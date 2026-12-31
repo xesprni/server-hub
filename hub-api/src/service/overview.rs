@@ -78,6 +78,12 @@ impl Hub {
             }
             let mut row = data.remove(&h.id).unwrap_or_else(|| json!({"id":h.id}));
             row["grp"] = json!(h.grp);
+            row["timeout"] = json!(
+                h.rules["offline"]
+                    .as_i64()
+                    .unwrap_or(180)
+                    .max(h.rules["idle"].as_i64().unwrap_or(60) + 5)
+            );
             row["os"] = json!(h.os);
             row["asset"] = h.rules["asset"].clone();
             row["probes"] = h.rules["probes"].clone();

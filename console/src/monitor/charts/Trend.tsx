@@ -5,8 +5,20 @@ import { Dialog } from "../../ui/controls";
 import { phrase, txt } from "../../locale";
 import { readingAt } from "../../chart";
 import { format } from "../../telemetry";
-import { stats } from "./model";
+import { stats, timeLabel } from "./model";
 import { Canvas, type WindowControls } from "./Canvas";
+
+function magnitude(unit: string, peak: number | null) {
+  if (!unit.startsWith("B")) return { unit: unit.trim(), factor: 1 };
+  const i = Math.max(
+    0,
+    Math.min(5, Math.floor(Math.log10(Math.max(1, peak ?? 0)) / 3)),
+  );
+  return {
+    unit: ["B", "KB", "MB", "GB", "TB", "PB"][i] + (unit === "B/s" ? "/s" : ""),
+    factor: 1000 ** i,
+  };
+}
 export function Stats({
   item,
   large = false,
@@ -15,12 +27,15 @@ export function Stats({
   large?: boolean;
 }) {
   const { min, peak, mean, p95 } = useMemo(() => stats(item.points), [item]);
+  const { factor } = magnitude(item.unit, peak);
   const fmt = (n: number | null) =>
-    large
-      ? show(n, item.unit)
-      : item.unit.startsWith("B")
+    n == null
+      ? "—"
+      : large
         ? show(n, item.unit)
-        : format(n, item.unit === "%" ? "%" : "");
+        : n / factor >= 1e4
+          ? (n / factor).toPrecision(3)
+          : format(n / factor);
   return (
     <div className={"chart-stats-strip " + (large ? "inspector-stats" : "")}>
       {large && (
@@ -40,39 +55,33 @@ export function Stats({
     </div>
   );
 }
-export function ZoomButton({
-  title,
-  open,
-}: {
-  title: string;
-  open: () => void;
-}) {
-  return (
-    <button
-      className="btn btn-icon btn-sm btn-ghost"
-      aria-label={phrase("放大") + title}
-      onClick={open}
-    >
-      <Expand />
-    </button>
-  );
-}
 export function Trend({
   item,
   controls,
   inspect,
+  prefix = "",
 }: {
   item: Plot;
   controls: WindowControls;
   inspect: () => void;
+  prefix?: string;
 }) {
-  const point = readingAt(item.points, controls.cursor);
+  const point = readingAt(item.points, controls.cursor),
+    title = phrase("放大") + prefix + item.label;
+  const unit = useMemo(
+    () =>
+      magnitude(
+        item.unit,
+        item.points.reduce((n, p) => Math.max(n, p.value ?? 0), 0),
+      ).unit,
+    [item],
+  );
+  const label = item.label + (unit ? " (" + unit + ")" : "");
   return (
     <div className="chart-pane plot">
       <div className="chart-pane-top">
-        <span className="chart-pane-label">
-          {item.label}
-          {item.unit === " ms" ? " (ms)" : ""}
+        <span className="chart-pane-label" title={label}>
+          {label}
         </span>
         <div className="chart-pane-val-group">
           <span
@@ -88,7 +97,14 @@ export function Trend({
           >
             {show(point?.value ?? null, item.unit)}
           </span>
-          <ZoomButton title={item.label} open={inspect} />
+          <button
+            className="btn btn-icon btn-sm btn-ghost"
+            title={title}
+            aria-label={title}
+            onClick={inspect}
+          >
+            <Expand />
+          </button>
         </div>
       </div>
       <Stats item={item} />
@@ -102,37 +118,46 @@ export function Trend({
 }
 export function Legend({
   threshold,
-  color,
+  item,
 }: {
   threshold?: number;
-  color?: string;
+  item?: Plot;
 }) {
+  const level = item?.threshold ?? threshold;
   return (
     <div className="chart-legend">
       <span className="legend-item">
         <span
           className="legend-swatch-line"
-          style={{ background: color ?? "var(--series-latency)" }}
+          style={{
+            background: item?.loss
+              ? "var(--series-loss)"
+              : (item?.color ?? "var(--series-latency)"),
+          }}
         />
         {txt("有效读数", "Reading")}
       </span>
-      <span className="legend-item">
-        <span className="legend-swatch-zero" />
-        {txt("0% 正常采样", "0% loss")}
-      </span>
+      {(!item || item.loss) && (
+        <span className="legend-item">
+          <span className="legend-swatch-zero" />
+          {txt("0% 正常采样", "0% loss")}
+        </span>
+      )}
       <span className="legend-item">
         <span className="legend-swatch-gap" />
         {txt("历史断点 / 缺测", "Missing data")}
       </span>
-      <span className="legend-item">
-        <span className="legend-swatch-outage" />
-        {txt("100% 丢包中断", "100% outage")}
-      </span>
-      {threshold && (
+      {(!item || item.loss) && (
+        <span className="legend-item">
+          <span className="legend-swatch-outage" />
+          {txt("100% 丢包中断", "100% outage")}
+        </span>
+      )}
+      {!!level && (
         <span className="legend-item">
           <span className="legend-swatch-threshold" />
-          {txt("警戒阈值", "Threshold")} {threshold}
-          {threshold === 150 ? " ms" : "%"}
+          {txt("警戒阈值", "Threshold")} {level}
+          {item?.unit ?? " ms"}
         </span>
       )}
     </div>
@@ -143,17 +168,26 @@ export function Inspector({
   item,
   controls,
   close,
+  range,
 }: {
   title: string;
   item: Plot;
   controls: WindowControls;
   close: () => void;
+  range: string;
 }) {
+  const [from, to] = controls.axis;
   return (
     <Dialog title={title} close={close}>
       <div className="inspector">
         <div className="section-bar">
-          <h2 className="section-title">{title}</h2>
+          <div>
+            <h2 className="section-title">{title}</h2>
+            <p className="header-note">
+              {range} · {timeLabel(from, to - from, true)} –{" "}
+              {timeLabel(to, to - from, true)}
+            </p>
+          </div>
           <button
             className="btn btn-icon btn-ghost"
             data-dismiss
@@ -164,11 +198,13 @@ export function Inspector({
           </button>
         </div>
         <Stats item={item} large />
-        <Canvas items={[item]} height={290} controls={controls} />
-        <Legend
-          threshold={item.threshold}
-          color={item.loss ? "var(--series-loss)" : item.color}
-        />
+        <Canvas items={[item]} controls={controls} height={290} inspector />
+        <Legend item={item} />
+        <footer className="actions justify-end">
+          <button className="btn btn-secondary" data-dismiss onClick={close}>
+            {phrase("关闭")}
+          </button>
+        </footer>
       </div>
     </Dialog>
   );

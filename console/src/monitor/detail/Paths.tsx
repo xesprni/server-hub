@@ -3,7 +3,7 @@ import { phrase, txt } from "../../locale";
 import type { Snapshot } from "../../telemetry";
 import type { Plot, series } from "../../series";
 import { Pill } from "../../ui/status";
-import { Trend, Legend, ZoomButton } from "../charts/Trend";
+import { Trend, Legend } from "../charts/Trend";
 import { Canvas, type WindowControls } from "../charts/Canvas";
 type Lines = ReturnType<typeof series>["lines"];
 type Props = { lines: Lines; controls: WindowControls };
@@ -50,7 +50,7 @@ export function Compare({
         <Canvas
           items={lines
             .filter((l) => !hidden.includes(l.id))
-            .map((l) => ({ ...l.latency, label: l.name }))}
+            .map((l) => ({ ...l.latency, label: l.id.toUpperCase() }))}
           controls={controls}
           height={205}
         />
@@ -140,11 +140,11 @@ export function Paths({
                                 : phrase("正常")}
                       </Pill>
                     </div>
-                    <ZoomButton title={l.name} open={() => view(l.latency)} />
                   </div>
                   {[l.latency, l.loss].map((item) => (
                     <Trend
                       key={item.label}
+                      prefix={l.name + " · "}
                       item={item}
                       controls={controls}
                       inspect={() => view(item)}

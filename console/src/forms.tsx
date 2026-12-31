@@ -1,5 +1,6 @@
 import { phrase } from "./locale";
-import { RuleFields, AssetFields } from "./ruleFields";
+import { AssetFields } from "./governance/AssetFields";
+import { RuleFields } from "./ruleFields";
 import { Button } from "./ui/button";
 import { Dialog, Input, NativeSelect } from "./ui/controls";
 import { Fields } from "./ui/fields";

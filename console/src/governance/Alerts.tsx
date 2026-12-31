@@ -1,3 +1,4 @@
+import { NativeSelect } from "../ui/controls";
 import { useState } from "react";
 import { phrase, txt } from "../locale";
 import { RuleFields } from "../ruleFields";
@@ -123,7 +124,7 @@ export function Alerts({
         <>
           <label className="target-host">
             {txt("应用于", "Apply to")}
-            <select
+            <NativeSelect
               className="select"
               value={target.id}
               aria-label={phrase("主机")}
@@ -132,7 +133,7 @@ export function Alerts({
               {hosts.map((h) => (
                 <option key={h.id}>{h.id}</option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
           <Builder key={target.id} host={target} revision={revision} />
         </>

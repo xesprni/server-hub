@@ -64,6 +64,11 @@ export function Detail({
               </Button>
             )}
             {can("rules") && (
+              <Button variant="outline" onClick={() => editRules(edit)}>
+                {phrase("告警规则")}
+              </Button>
+            )}
+            {can("rules") && (
               <Button variant="outline" onClick={() => editTraffic(edit)}>
                 {phrase("月流量设置")}
               </Button>
@@ -90,11 +95,6 @@ export function Detail({
             >
               {phrase("监控用量")}
             </Button>
-            {can("rules") && (
-              <Button variant="outline" onClick={() => editRules(edit)}>
-                {phrase("告警规则")}
-              </Button>
-            )}
             {ruleError && <p role="alert">{ruleError}</p>}
           </div>
         </Monitor>

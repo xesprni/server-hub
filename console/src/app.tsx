@@ -1,3 +1,5 @@
+import { DisplayAccess } from "./governance/DisplayAccess";
+import { StreamNotice } from "./ui/StreamNotice";
 import { Billing } from "./governance/Billing";
 import { Alerts, AlertTabs } from "./governance/Alerts";
 import { phrase, txt } from "./locale";
@@ -21,7 +23,6 @@ function App() {
   const state = useConsole();
   const {
     me,
-    connected,
     error,
     busy,
     rows,
@@ -31,8 +32,6 @@ function App() {
     edit,
     output,
     show,
-    mobile,
-    menu,
     last,
     detail,
     can,
@@ -47,7 +46,6 @@ function App() {
     run,
     next,
     login,
-    logout,
   } = state;
   if (!me) return <Login {...{ busy, error, login }} />;
   const visible = rows.filter((r) =>
@@ -57,6 +55,7 @@ function App() {
   return (
     <>
       <Layout state={state}>
+        <StreamNotice feed={state.feed} />
         {!state.overview && (
           <div className="line">
             <h1>
@@ -75,6 +74,7 @@ function App() {
               </Button>
             )}
             {!selected &&
+              page !== "display-grants" &&
               add &&
               can(
                 page === "hosts"
@@ -95,7 +95,9 @@ function App() {
         {error && (!state.overview || !!rows.length) && (
           <p role="alert">{error}</p>
         )}
-        {state.overview && error && !rows.length ? (
+        {state.feed.phase === "retry" ? (
+          <Loading />
+        ) : state.overview && error && !rows.length ? (
           <StatePanel
             kind={state.statusCode === 403 ? "revoked" : "error"}
             code={state.statusCode}
@@ -114,8 +116,6 @@ function App() {
         ) : page === "monitor" && !selected ? (
           <Overview
             rows={rows as Snapshot[]}
-            loading={!last && !error}
-            error={error}
             refresh={refresh}
             edit={edit}
             admin={can("admin")}
@@ -129,6 +129,9 @@ function App() {
         ) : (
           !selected && (
             <>
+              {page === "display-grants" && (
+                <DisplayAccess {...{ rows, edit, run }} />
+              )}
               <Records
                 {...{
                   page,
@@ -148,7 +151,7 @@ function App() {
                     {phrase("返回上一页")}
                   </Button>
                 )}
-                {rows.length > 0 && (
+                {page !== "display-grants" && rows.length > 0 && (
                   <Button variant="ghost" onClick={next}>
                     {phrase("下一页")}
                   </Button>

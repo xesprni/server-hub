@@ -171,7 +171,9 @@ async fn run_command(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> {
 }
 async fn dispatch(tx: &Tx, a: &Actor, op: &str, v: &V, digest: &str) -> Result<V> {
     match op {
-        "displays" | "grantDisplay" | "revokeDisplay" => display::manage(tx, a, op, v).await,
+        "disableDisplays" | "displays" | "grantDisplay" | "revokeDisplay" => {
+            display::manage(tx, a, op, v).await
+        }
         "me" | "login" | "logout" | "roles" | "role" | "grant" | "grants" | "audit" => {
             accounts::manage(tx, a, op, v, digest).await
         }

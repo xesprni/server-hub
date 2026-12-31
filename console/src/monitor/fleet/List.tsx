@@ -1,3 +1,4 @@
+import { regionName } from "./locations";
 import { phrase, txt } from "../../locale";
 import { type Snapshot, format, risk, lineName } from "../../telemetry";
 import { Gauges, Rates, Usage } from "./Machine";
@@ -32,7 +33,7 @@ export function List({ rows }: { rows: Snapshot[] }) {
                     {h.id}
                   </a>
                   <br />
-                  {h.asset?.region}
+                  {h.asset?.region && regionName(h.asset.region)}
                 </td>
                 <td>
                   <Pill tone={tone(h)}>{risk(h)}</Pill>

@@ -42,7 +42,7 @@ try {
         p.evaluate(() => {
           const overlay = document.querySelector(".chart-card .chart-stage");
           const btn = document.querySelector(
-            ".carriers-grid section:nth-child(2) .carrier-card-head button",
+            ".carriers-grid section:nth-child(2) .chart-pane button",
           );
           const region = document.querySelector(
             ".carriers-grid section:nth-child(2) .chart-stage",
@@ -58,21 +58,30 @@ try {
               w: rect.width,
             };
           };
-          return [overlay, btn, region].map(coord);
+          return [
+            overlay,
+            btn,
+            region,
+            document.querySelector(".sync-readout-bar"),
+          ].map(coord);
         });
       const [, button] = await rects();
       if (button.y > height - 30)
-        await p.evaluate((y) => scrollBy(0, y), button.y - height + 50);
+        await p.evaluate((y) => scrollBy(0, y), button.y - height + 22);
       await p.mouse.move(5, 5);
       await p.waitForTimeout(100);
       const start = await rects();
       const [r] = start;
+      r.y = Math.max(r.y, start[3].top + start[3].h + 14);
+      assert.ok(r.y < r.top + r.h);
+
       const hover = async () => {
         await p.mouse.move(r.x, r.y);
         await p.waitForTimeout(60);
         return rects();
       };
       const active = await hover();
+      assert.ok((await p.locator(".chart-crosshair-line").count()) >= 8);
       const [, aim] = active;
       await p.mouse.move(aim.x, aim.y, { steps: 1 });
       await p.mouse.down();
@@ -95,9 +104,12 @@ try {
         once,
       );
 
-      assert.deepEqual(delta(start, active), [0, 0, 0]);
+      assert.deepEqual(delta(start, active), [0, 0, 0, 0]);
       assert.ok(once);
       assert.ok(opened.stats.includes("ms"));
+      assert.equal(active[3].h, width === 390 ? 64 : 40);
+      await p.keyboard.press("ArrowLeft");
+      assert.equal(await p.locator(".inspector .cross-tip").count(), 1);
       await p.keyboard.press("Escape");
       await p.waitForTimeout(450);
       assert.equal(await p.locator(".inspector").count(), 0);
@@ -106,20 +118,20 @@ try {
           () =>
             document.activeElement ===
             document.querySelector(
-              ".carriers-grid section:nth-child(2) .carrier-card-head button",
+              ".carriers-grid section:nth-child(2) .chart-pane button",
             ),
         ),
       );
       await p.mouse.move(2, 2);
       const out = await rects();
-      assert.deepEqual(delta(start, out), [0, 0, 0]);
+      assert.deepEqual(delta(start, out), [0, 0, 0, 0]);
       const canvas = p.locator(".chart-card .chart-stage").first();
-      await canvas.focus();
+      await canvas.evaluate((el) => el.focus({ preventScroll: true }));
       await p.keyboard.press("Home");
       await p.keyboard.press("ArrowRight");
       await p.keyboard.press("End");
       assert.ok((await p.locator(".chart-crosshair-line").count()) >= 8);
-      assert.deepEqual(delta(start, await rects()), [0, 0, 0]);
+      assert.deepEqual(delta(start, await rects()), [0, 0, 0, 0]);
       await p.keyboard.press("Escape");
       assert.equal(await p.locator(".chart-crosshair-line").count(), 0);
       await p.mouse.move(r.x - r.w * 0.19, r.y);
@@ -127,14 +139,15 @@ try {
       await p.mouse.move(r.x + r.w * 0.18, r.y, { steps: 6 });
       assert.equal(await p.locator(".chart-brush-rect").count(), 1);
       const coords = await rects();
-      assert.deepEqual(delta(start, coords), [0, 0, 0]);
+      assert.deepEqual(delta(start, coords), [0, 0, 0, 0]);
       await p.mouse.up();
       const reset = p.getByRole("button", {
         name: lang === "en" ? "Reset zoom" : "重置缩放",
       });
       await reset.waitFor();
       await reset.click();
-      const [z] = await rects();
+      const [z, , , bar] = await rects();
+      z.y = Math.max(z.y, bar.top + bar.h + 14);
       const client = await p.context().newCDPSession(p);
       for (const [type, offset] of [
         ["touchStart", -0.18],

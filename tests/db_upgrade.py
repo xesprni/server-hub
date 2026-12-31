@@ -97,12 +97,12 @@ def snapshot():
 
 migrate(base)
 source_count=sql("select count(*) from _sqlx_migrations")
-assert source_count in {"12","15"}
+assert source_count in {"12","15","16"}
 key, report, sub = run_app(db, seed, base)
 original = snapshot()
 migrate(latest)
 migrate(latest)
-assert sql("select count(*) from _sqlx_migrations") == "15"
+assert sql("select count(*) from _sqlx_migrations") == "16"
 assert snapshot() == original
 
 
@@ -119,5 +119,5 @@ def check():
 run_app(db, check, latest)
 assert snapshot() == original
 print(
-    f"PASS migrations {source_count} -> 15 -> 15, upgraded and retained the same identity, task, subscription link, 444 bytes and one report via hub_app"
+    f"PASS migrations {source_count} -> 16 -> 16, upgraded and retained the same identity, task, subscription link, 444 bytes and one report via hub_app"
 )

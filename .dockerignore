@@ -6,6 +6,7 @@
 !agent/Cargo.toml
 !hub-api
 !hub-api/src/**
+!hub-api/display/**
 !hub-api/migrations/**
 !hub-api/Cargo.toml
 !shared

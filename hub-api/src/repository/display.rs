@@ -34,6 +34,9 @@ impl Tx {
         .await?;
         Ok(())
     }
+    pub async fn revoke_displays(&self) -> Result<u64> {
+        Ok(Entity::delete_many().exec(&self.0).await?.rows_affected)
+    }
     pub async fn revoke_display(&self, name: &str) -> Result<()> {
         saved(
             Entity::delete_by_id(name)

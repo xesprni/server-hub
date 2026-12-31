@@ -77,3 +77,29 @@ export function missing(
   }
   return bands;
 }
+
+// A shared hatch means every visible series is missing in that interval.
+// Per-series gaps still break each individual path.
+export function commonGaps(
+  series: PlotPoint[][],
+  from: number,
+  to: number,
+  live: boolean,
+) {
+  let intersection = [{ from, to }];
+  for (const points of series) {
+    if (!points.length) continue;
+    const gaps = missing(points, from, to, live).filter((b) => !b.outage);
+    const next: typeof intersection = [];
+    let j = 0;
+    for (const a of intersection) {
+      while (j < gaps.length && gaps[j].to <= a.from) j++;
+      for (let i = j; i < gaps.length && gaps[i].from < a.to; i++) {
+        const b = gaps[i];
+        next.push({ from: Math.max(a.from, b.from), to: Math.min(a.to, b.to) });
+      }
+    }
+    intersection = next;
+  }
+  return intersection;
+}

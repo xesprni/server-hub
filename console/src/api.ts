@@ -23,16 +23,21 @@ export async function request<T = Row>(
   });
   if (response.status === 401) {
     sessionStorage.clear();
-    throw Error(phrase("凭据无效或会话已过期，请重新登录"));
+    throw Object.assign(Error(phrase("凭据无效或会话已过期，请重新登录")), {
+      status: 401,
+    });
   }
   if (response.status === 403)
     throw Object.assign(Error(phrase("当前角色或主机策略不允许此操作")), {
       status: 403,
     });
   if (!response.ok)
-    throw Error(
-      (await response.json().catch(() => null))?.error ||
-        phrase("暂时无法连接，请稍后刷新"),
+    throw Object.assign(
+      Error(
+        (await response.json().catch(() => null))?.error ||
+          phrase("暂时无法连接，请稍后刷新"),
+      ),
+      { status: response.status },
     );
   return response.json();
 }

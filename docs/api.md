@@ -94,7 +94,7 @@ report 的 traffic 对象使用订阅编号字符串映射到 [上行增量, 下
 
 ## 监控
 
-GET /monitor-overview、GET /metrics/trends 和 POST /monitor-fleet-ticket 按 monitor 和主机组及本机能力授权。展示授权的 GET、POST /display-grants 与 POST /display-grants/{name}/revoke 仅限显式启用时由管理员操作。独立监听器只有匿名资源状态的只读接口与静态资源，详见[监控控制台](monitor-console.md)。
+GET /monitor-overview、GET /metrics/trends 和 POST /monitor-fleet-ticket 按 monitor 和主机组及本机能力授权。展示授权的 GET、POST /display-grants 、POST /display-grants/{name}/revoke 和 POST /display-grants/revoke-all 仅限显式启用时由管理员操作。独立监听器只有匿名资源状态的只读接口与静态资源，详见[监控控制台](monitor-console.md)。
 
 GET /notifications 仅返回获授权组的站内事件与邮件尝试和送达时刻。PUT /monitor-settings 需要 admin，提交 window 秒和 retention 天；窗口须整除一小时，下一 UTC 整点切换，缩短保留期会影响下一次滚动清理。GET /metrics/summary 接受 host、source 和对齐 UTC 整点的 from、until，返回缺测小时、覆盖率、实际样本成功率和字节总数。当前未完成小时单独处理，不混入完整小时统计。近期窗口按来源读取，内部每页 1000 行，单次不超过 32 天、50000 行。
 

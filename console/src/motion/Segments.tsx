@@ -1,4 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { reduced } from "./useFlip";
+// The active button is the thumb's containing block. Its hit area and the
+// highlight always share layout, even while fonts or the viewport change.
 export function Segments({
   items,
   value,
@@ -10,39 +13,41 @@ export function Segments({
   choose: (key: string) => void;
   label: string;
 }) {
-  const ref = useRef<HTMLDivElement>(null),
-    ready = useRef(false);
+  const thumb = useRef<HTMLSpanElement>(null);
+  const previous = useRef<HTMLButtonElement | null>(null);
   useLayoutEffect(() => {
-    const el = ref.current!,
-      active = el.querySelector<HTMLElement>(".is-active"),
-      thumb = el.querySelector<HTMLElement>(".segmented-thumb")!;
+    const active = thumb.current?.parentElement as HTMLButtonElement | null;
     if (!active) return;
-    function sync() {
-      if (!active) return;
-      thumb.style.width = active.offsetWidth + "px";
-      thumb.style.transform = "translateX(" + (active.offsetLeft - 3) + "px)";
+    if (previous.current && previous.current !== active && !reduced()) {
+      const delta =
+        previous.current.getBoundingClientRect().left -
+        active.getBoundingClientRect().left;
+      // Move only the tint. Do not translate the selection or the control itself.
+      thumb.current?.firstElementChild?.animate(
+        [
+          { translate: delta + "px 0", opacity: 0.5 },
+          { translate: "0 0", opacity: 0 },
+        ],
+        { duration: 220, easing: "cubic-bezier(.22,1,.36,1)" },
+      );
     }
-    if (!ready.current) thumb.style.transition = "none";
-    sync();
-    void thumb.offsetWidth;
-    thumb.style.transition = "";
-    ready.current = true;
-    const observer = new ResizeObserver(sync);
-    observer.observe(el);
-    observer.observe(active);
-    return () => observer.disconnect();
+    previous.current = active;
   }, [value]);
   return (
-    <div ref={ref} role="group" aria-label={label} className="segmented">
-      <span className="segmented-thumb" aria-hidden />
+    <div role="group" aria-label={label} className="segmented">
       {items.map((it) => (
         <button
-          type="button"
           key={it.key}
+          type="button"
           className={"segmented-btn " + (it.key === value ? "is-active" : "")}
           aria-pressed={it.key === value}
           onClick={() => choose(it.key)}
         >
+          {it.key === value && (
+            <span className="segmented-thumb" ref={thumb} aria-hidden>
+              <span />
+            </span>
+          )}
           {it.node}
         </button>
       ))}

@@ -27,6 +27,7 @@ pub fn routes() -> Router<Hub> {
     for (method, path, op) in [
         ("get", "/display-grants", "displays"),
         ("post", "/display-grants", "grantDisplay"),
+        ("post", "/display-grants/revoke-all", "disableDisplays"),
         ("post", "/display-grants/{name}/revoke", "revokeDisplay"),
         ("get", "/me", "me"),
         ("post", "/sessions", "login"),

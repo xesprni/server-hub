@@ -1,3 +1,4 @@
+import { regionName, tagName } from "./locations";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { phrase } from "../../locale";
 import {
@@ -164,7 +165,7 @@ export function Machine({ h, mode }: { h: Snapshot; mode: number }) {
             </span>
           </div>
           <div className="host-meta-row">
-            <span className="meta-chip">{h.grp}</span>
+            <span className="meta-chip">{tagName(h.grp)}</span>
             <span className="meta-chip">{osName(h)}</span>
             <span className="host-uptime">
               {h.online
@@ -187,10 +188,15 @@ export function Machine({ h, mode }: { h: Snapshot; mode: number }) {
       {a && (
         <div className="host-billing-row">
           <div className="billing-tags">
-            {a.region}
-            {a.tags[0] && <span className="meta-chip">{a.tags[0]}</span>}
+            {regionName(a.region)}
+            {a.tags[0] && (
+              <span className="meta-chip">{tagName(a.tags[0])}</span>
+            )}
             {a.tags.length > 1 && (
-              <span className="meta-chip" title={a.tags.slice(1).join(", ")}>
+              <span
+                className="meta-chip"
+                title={a.tags.slice(1).map(tagName).join(", ")}
+              >
                 +{a.tags.length - 1}
               </span>
             )}

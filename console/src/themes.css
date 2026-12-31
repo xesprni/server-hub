@@ -377,3 +377,25 @@ p[role="alert"] {
     min-width: 640px;
   }
 }
+.range-scroll > .segmented {
+  flex: none;
+}
+.ops-grid + .section-bar + .table-card .data-table {
+  min-width: 680px;
+}
+.inspector footer.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.chip-group .chip-toggle {
+  max-width: 100%;
+}
+@media (max-width: 767px) {
+  .topbar-right .btn {
+    min-width: 28px;
+  }
+  .range-scroll {
+    mask-image: linear-gradient(to right, black 96%, transparent);
+  }
+}

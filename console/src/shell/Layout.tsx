@@ -6,7 +6,7 @@ import {
   Sun,
   RefreshCw,
   PanelLeft,
-  Server,
+  ChartNoAxesCombined,
   Menu,
   X,
 } from "lucide-react";
@@ -91,9 +91,12 @@ export function Layout({
     toggle(!compact);
     localStorage.setItem("hub.rail", !compact ? "compact" : "open");
   };
-  const stream = connected
-    ? txt("实时流正常", "Live stream")
-    : txt("定时同步", "Snapshot");
+  const stream =
+    state.feed.phase === "retry"
+      ? txt("断线重连中", "Reconnecting")
+      : connected
+        ? txt("实时流正常", "Live stream")
+        : txt("定时同步", "Snapshot");
   return (
     <div
       className={
@@ -152,7 +155,7 @@ export function Layout({
                         aria-current="page"
                       >
                         <span className="nav-icon">
-                          <Server />
+                          <ChartNoAxesCombined />
                         </span>
                         <span className="nav-label truncate">
                           {detail} {phrase("详情")}
@@ -189,12 +192,13 @@ export function Layout({
               <Menu />
             </button>
             <nav className="breadcrumbs">
-              <a
-                className={selected ? "crumb-btn" : "crumb-current"}
-                href={"/" + page}
-              >
-                {title}
-              </a>
+              {selected ? (
+                <a className="crumb-btn" href={"/" + page}>
+                  {title}
+                </a>
+              ) : (
+                <span className="crumb-current">{title}</span>
+              )}
               {selected && (
                 <>
                   /<span className="crumb-current">{detail}</span>
@@ -211,7 +215,14 @@ export function Layout({
             {page === "monitor" && (
               <span
                 title={stream}
-                className={"stream-pill" + (!connected ? " is-idle" : "")}
+                className={
+                  "stream-pill" +
+                  (state.feed.phase === "retry"
+                    ? " is-reconnecting"
+                    : !connected
+                      ? " is-idle"
+                      : "")
+                }
               >
                 <span className="stream-dot" />
                 <span className="stream-pill-text">{stream}</span>

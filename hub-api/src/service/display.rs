@@ -5,6 +5,11 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     if op == "displays" {
         return tx.displays().await;
     }
+    tx.serialize("display:grants").await?;
+    if op == "disableDisplays" {
+        ensure(v["confirmed"] == true, BAD)?;
+        return Ok(json!({"revoked":tx.revoke_displays().await?}));
+    }
     let name = key(v, "name")?;
     if op == "revokeDisplay" {
         tx.revoke_display(name).await?;

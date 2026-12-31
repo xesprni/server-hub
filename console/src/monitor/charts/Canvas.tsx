@@ -1,7 +1,8 @@
-import { useId, useMemo, useLayoutEffect, useRef, useState, memo } from "react";
+import { useId, useMemo, useLayoutEffect, useRef, useState } from "react";
 import type { Plot } from "../../series";
-import { geometry, readingAt } from "../../chart";
-import { ceiling, timeLabel, missing, nearest } from "./model";
+import { Trace, scale } from "./Trace";
+import { readingAt } from "../../chart";
+import { ceiling, timeLabel, commonGaps, nearest } from "./model";
 import { phrase, txt } from "../../locale";
 import { show } from "../../series";
 import { format } from "../../telemetry";
@@ -14,216 +15,16 @@ export type WindowControls = {
   move: (v?: number) => void;
   zoom: (a: number, b: number) => void;
 };
-type Box = {
-  w: number;
-  h: number;
-  left: number;
-  base: number;
-  top: number;
-  right: number;
-  from: number;
-  to: number;
-  max: number;
-};
-function scale(b: Box) {
-  const x = (n: number) =>
-    b.left + ((n - b.from) * (b.right - b.left)) / Math.max(1, b.to - b.from);
-  const y = (n: number) => b.base - (n * (b.base - b.top)) / b.max;
-  return { x, y };
-}
-const Trace = memo(function Trace({
-  box: b,
-  plot,
-  live,
-  single,
-}: {
-  box: Box;
-  plot: Plot;
-  live: boolean;
-  single: boolean;
-}) {
-  const id = useId().replaceAll(":", ""),
-    { points, color, threshold, loss } = plot,
-    { x, y } = scale(b);
-  const { path, dots } = geometry(points, b.from, b.to, b.max);
-  const last = points.at(-1);
-  const stroke = (v: number) =>
-    v >= 100
-      ? "var(--status-crit)"
-      : v > 0
-        ? "var(--series-loss)"
-        : "var(--status-ok)";
-  const bars = new Map<string, string>();
-  const overflow: string[] = [];
-  for (const p of points) {
-    if (p.value == null) continue;
-    if (loss) {
-      const key = stroke(p.value);
-      const half = Math.min(
-        5,
-        Math.max(0.4, (x(p.at + (p.gap ?? 60)) - x(p.at)) * 0.38),
-      );
-      bars.set(
-        key,
-        (bars.get(key) ?? "") +
-          "M" +
-          (x(p.at) - half).toFixed(1) +
-          " " +
-          b.base +
-          "v-" +
-          Math.max(2, b.base - y(p.value)).toFixed(1) +
-          "h" +
-          (half * 2).toFixed(1) +
-          "V" +
-          b.base +
-          "Z",
-      );
-    } else if (threshold && p.value > threshold)
-      overflow.push(
-        "M" + x(p.at).toFixed(2) + " " + y(p.value).toFixed(2) + "h.05",
-      );
-  }
-  const area = path
-    .split("M")
-    .slice(1)
-    .map((seg) => {
-      const pts = seg.trim().split("L");
-      return (
-        "M" +
-        seg +
-        "L" +
-        pts.at(-1)!.split(",")[0] +
-        ",110H" +
-        pts[0].split(",")[0] +
-        "Z"
-      );
-    })
-    .join(" ");
-  return (
-    <g>
-      <defs>
-        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-          <stop stopColor={color} stopOpacity=".19" />
-          <stop offset="100%" stopColor={color} stopOpacity=".015" />
-        </linearGradient>
-        {["gap", "outage"].map((k) => (
-          <pattern
-            key={k}
-            id={id + k}
-            width="6"
-            height="6"
-            patternUnits="userSpaceOnUse"
-          >
-            <path
-              d="M-1 1L1 -1M0 6L6 0M5 7L7 5"
-              stroke={
-                k === "gap"
-                  ? "var(--status-missing-stripe)"
-                  : "var(--outage-stripe)"
-              }
-              strokeWidth="1.2"
-            />
-          </pattern>
-        ))}
-      </defs>
-      {single &&
-        missing(points, b.from, b.to, live).map((band, i) => {
-          const w = Math.max(2, x(band.to) - x(band.from));
-          return (
-            <g
-              key={i}
-              data-band={band.outage ? "outage" : "gap"}
-              transform={"translate(" + x(band.from) + " " + b.top + ")"}
-            >
-              {band.outage && (
-                <rect
-                  width={w}
-                  height={b.base - b.top}
-                  fill="var(--outage-band)"
-                />
-              )}
-              <rect
-                width={w}
-                height={b.base - b.top}
-                fill={"url(#" + id + (band.outage ? "outage" : "gap") + ")"}
-              />
-            </g>
-          );
-        })}
-      {threshold && single && (
-        <path
-          className="chart-threshold-line"
-          d={"M" + b.left + " " + y(threshold) + "H" + b.right}
-        />
-      )}
-      {loss ? (
-        [...bars].map(([fill, d]) => (
-          <path key={fill} d={d} fill={fill} className="impulses" />
-        ))
-      ) : (
-        <>
-          <g
-            transform={
-              "translate(" +
-              b.left +
-              " " +
-              (b.top - (b.base - b.top) * 0.1) +
-              ") scale(" +
-              (b.right - b.left) / 600 +
-              " " +
-              (b.base - b.top) / 100 +
-              ")"
-            }
-          >
-            {single && <path d={area} fill={"url(#" + id + ")"} />}
-            <path
-              className="wave"
-              d={path}
-              vectorEffect="non-scaling-stroke"
-              strokeLinejoin="round"
-              stroke={color}
-              strokeWidth="1.65"
-              fill="none"
-            />
-          </g>
-          <path
-            d={overflow.join(" ")}
-            stroke="var(--status-warn)"
-            strokeLinecap="round"
-            strokeWidth={overflow.length > 60 ? 2 : 3.5}
-          />
-          {dots.map((p, i) => (
-            <circle
-              key={i}
-              cx={b.left + (p.x * (b.right - b.left)) / 600}
-              cy={b.base - ((110 - p.y) * (b.base - b.top)) / 100}
-              r="2.1"
-              fill={color}
-            />
-          ))}
-          {last?.value != null && (
-            <circle
-              cx={x(last.at)}
-              cy={y(last.value)}
-              r="2.9"
-              fill={color}
-              stroke="var(--bg-surface)"
-              strokeWidth="1.2"
-            />
-          )}
-        </>
-      )}
-    </g>
-  );
-});
 export function Canvas({
   items,
   controls,
   height = 114,
+  inspector = false,
 }: {
   items: Plot[];
   controls: WindowControls;
   height?: number;
+  inspector?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, size] = useState(300),
@@ -246,6 +47,17 @@ export function Canvas({
     waiting,
   } = controls;
   const unit = items[0]?.unit ?? "";
+  const shared = items.length > 1;
+  const pattern = useId().replaceAll(":", "");
+  const bands = shared
+    ? commonGaps(
+        items.map((it) => it.points),
+        from,
+        to,
+        live,
+      )
+    : [];
+  const threshold = shared ? items[0].threshold : null;
   const max = useMemo(
     () =>
       unit === "%"
@@ -264,7 +76,7 @@ export function Canvas({
   );
   const box = useMemo(
     () => ({
-      left: unit === "B/s" || unit === "B" ? 62 : 38,
+      left: unit.startsWith("B") ? 70 : inspector ? 60 : 38,
       top: 10,
       base: height - 24,
       right: w - 5,
@@ -274,7 +86,7 @@ export function Canvas({
       from,
       to,
     }),
-    [w, height, unit, max, from, to],
+    [w, height, unit, max, from, to, inspector],
   );
   const { x, y } = scale(box),
     span = to - from,
@@ -294,7 +106,9 @@ export function Canvas({
     return times[nearest(times, at)] ?? at;
   };
   const label = (n: number) =>
-    unit.startsWith("B") ? show(n, unit) : format(n, unit === "%" ? "%" : "");
+    inspector || unit.startsWith("B")
+      ? show(n, unit)
+      : format(n, unit === "%" ? "%" : "");
   return (
     <div
       ref={ref}
@@ -307,7 +121,7 @@ export function Canvas({
           !["ArrowLeft", "ArrowRight", "Home", "End", "Escape"].includes(e.key)
         )
           return;
-        e.preventDefault();
+        if (!inspector || e.key !== "Escape") e.preventDefault();
         if (e.key === "Escape") {
           move();
           start(undefined);
@@ -402,12 +216,47 @@ export function Canvas({
                     i === 0 ? "start" : i === ticks - 1 ? "end" : "middle"
                   }
                 >
-                  {w < 320 && span === 86400 && i !== 0 && i !== ticks - 1
-                    ? timeLabel(at, 86399)
-                    : timeLabel(at, w < 320 && span === 86400 ? 86401 : span)}
+                  {span === 86400 && w < 340
+                    ? timeLabel(at, 86399) + (i === ticks - 1 ? " +1" : "")
+                    : timeLabel(at, span)}
                 </text>
               );
             })}
+            {shared && (
+              <>
+                <defs>
+                  <pattern
+                    id={pattern}
+                    width="6"
+                    height="6"
+                    patternUnits="userSpaceOnUse"
+                  >
+                    <path
+                      d="M-1 1L1 -1M0 6L6 0M5 7L7 5"
+                      stroke="var(--status-missing-stripe)"
+                      strokeWidth="1.2"
+                    />
+                  </pattern>
+                </defs>
+                {bands.map((v, i) => (
+                  <rect
+                    key={i}
+                    data-band="gap"
+                    x={x(v.from)}
+                    y={box.top}
+                    width={Math.max(1, x(v.to) - x(v.from))}
+                    height={box.base - box.top}
+                    fill={"url(#" + pattern + ")"}
+                  />
+                ))}
+                {!!threshold && (
+                  <path
+                    className="chart-threshold-line"
+                    d={"M" + box.left + " " + y(threshold) + "H" + box.right}
+                  />
+                )}
+              </>
+            )}
             {items.map((it, i) => (
               <Trace
                 key={i}

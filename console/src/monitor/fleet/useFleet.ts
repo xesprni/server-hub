@@ -1,3 +1,4 @@
+import { regionName, tagName } from "./locations";
 import { flags, priority } from "./metrics";
 import { useState } from "react";
 import { type Snapshot, bytes, finite, severity } from "../../telemetry";
@@ -14,7 +15,16 @@ export function useFleet(rows: Snapshot[]) {
       (!group || group === h.grp) &&
       (!region || h.asset?.region === region) &&
       (!tag || h.asset?.tags.includes(tag)) &&
-      [h.id, h.grp, h.os, h.asset?.region, ...(h.asset?.tags || [])]
+      [
+        h.id,
+        h.grp,
+        tagName(h.grp),
+        h.os,
+        h.asset?.region,
+        regionName(h.asset?.region ?? ""),
+        ...(h.asset?.tags || []),
+        ...(h.asset?.tags || []).map(tagName),
+      ]
         .join(" ")
         .toLowerCase()
         .includes(q.toLowerCase().trim()),

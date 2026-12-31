@@ -2,19 +2,16 @@ import { phrase, txt } from "../../locale";
 import { timeLabel } from "./model";
 import { readingAt } from "../../chart";
 import { show, type Plot } from "../../series";
-import type { Snapshot } from "../../telemetry";
 export function SyncReadout({
   items,
   span,
   cursor,
   info,
-  traffic,
 }: {
   items: Plot[];
   span: number;
   cursor?: number;
   info: string;
-  traffic: Snapshot["traffic"];
 }) {
   return (
     <div className="sync-readout-bar">
@@ -52,12 +49,6 @@ export function SyncReadout({
           </div>
         )}
       </div>
-      {traffic && (
-        <div className="header-note cycle-note">
-          {phrase("每月")} {traffic.reset} {phrase("日重置（UTC），已记录")}{" "}
-          {traffic.days} {phrase("天")}
-        </div>
-      )}
     </div>
   );
 }

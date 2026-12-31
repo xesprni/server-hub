@@ -47,6 +47,7 @@ export interface Snapshot extends RecordItem {
   grp: string;
   os?: string;
   online?: boolean | null;
+  timeout?: number;
   at?: number;
   cpu?: number;
   memory?: number;

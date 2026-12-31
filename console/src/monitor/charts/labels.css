@@ -1,17 +1,10 @@
 .chart-stage {
   cursor: crosshair;
 }
-.chart-pane-top {
-  flex-wrap: wrap;
-}
 .chart-stats-strip {
   flex-wrap: wrap;
   overflow: visible;
   gap: 2px 7px;
-}
-.chart-pane-value {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 .chart-pane-val-group {
   margin-left: auto;
@@ -94,9 +87,6 @@
   min-width: 0;
 }
 @media (max-width: 767px) {
-  .sync-readout-bar {
-    position: static;
-  }
   .inspector {
     padding: 12px;
   }
@@ -108,11 +98,10 @@
 /* A stable readout track keeps the pointer target fixed during scrubbing. */
 .sync-readout-bar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px 14px;
 }
-.readout-track,
-.cycle-note {
+.readout-track {
   height: 22px;
   line-height: 22px;
   min-width: 0;
@@ -181,19 +170,74 @@
 .chart-stage {
   overflow: clip;
 }
-@media (max-width: 1239px) {
-  .sync-readout-bar {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 @media (max-width: 767px) {
   .readout-track {
-    height: 46px;
     white-space: normal;
   }
   .readout-track .sync-readout-metrics {
     display: grid;
     grid-template-columns: repeat(4, max-content);
     gap: 2px 16px;
+  }
+}
+.sync-readout-bar {
+  height: 40px;
+  min-height: 40px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 8px 14px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.readout-track {
+  scrollbar-width: none;
+  max-width: 100%;
+}
+@media (max-width: 767px) {
+  .sync-readout-bar {
+    height: 64px;
+    min-height: 64px;
+    position: sticky;
+    top: var(--topbar-height);
+  }
+  .readout-track {
+    line-height: 21px;
+    height: 44px;
+  }
+}
+.preferences {
+  display: flex;
+  flex-direction: column;
+}
+.preferences footer {
+  margin-top: auto !important;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+}
+.chart-stats-strip:not(.inspector-stats) {
+  height: 19px;
+  min-height: 19px;
+  flex-wrap: nowrap;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.chart-stats-strip:not(.inspector-stats) > span {
+  flex: none;
+}
+.inspector .chart-stage:focus-visible {
+  outline-offset: 4px;
+}
+.chart-stage .cross-tip {
+  background: var(--bg-surface);
+  opacity: 1;
+}
+.chart-stage .cross-tip span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+@media (max-width: 767px) {
+  .inspector {
+    max-height: 88dvh;
   }
 }

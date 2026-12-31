@@ -1,6 +1,7 @@
+import { ChevronDown } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-import * as Radix from "@radix-ui/react-dialog";
-import { useRef } from "react";
+import { createPortal } from "react-dom";
+import { useRef, useLayoutEffect } from "react";
 import { twMerge } from "tailwind-merge";
 import { cva } from "class-variance-authority";
 export function Dialog({
@@ -47,42 +48,47 @@ export function Dialog({
       finish();
     });
   };
-  return (
-    <Radix.Root
-      open
-      onOpenChange={(v) => {
-        if (!v) dismiss();
+  const layer = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const el = layer.current!,
+      trigger = previous.current;
+    el.showModal();
+    panel.current
+      ?.querySelector<HTMLElement>(".inspector .chart-stage")
+      ?.focus({ preventScroll: true });
+    return () => {
+      el.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected)
+        trigger.focus({ preventScroll: true });
+    };
+  }, []);
+  return createPortal(
+    <dialog
+      ref={layer}
+      aria-label={title}
+      className="hub-layer"
+      onCancel={(e) => {
+        e.preventDefault();
+        dismiss();
       }}
     >
-      <Radix.Portal>
-        <Radix.Overlay data-slot="dialog-overlay" className="shade" />
-        <Radix.Content
-          data-slot="dialog-content"
-          ref={panel}
-          onClickCapture={(e) => {
-            if ((e.target as Element).closest("[data-dismiss]")) {
-              e.preventDefault();
-              e.stopPropagation();
-              dismiss();
-            }
-          }}
-          className={drawer ? "hub-drawer" : "hub-dialog"}
-          onCloseAutoFocus={(e) => {
-            if (
-              previous.current instanceof HTMLElement &&
-              previous.current.isConnected
-            ) {
-              e.preventDefault();
-              previous.current.focus({ preventScroll: true });
-            }
-          }}
-          aria-describedby={undefined}
-        >
-          <Radix.Title className="sr-only">{title}</Radix.Title>
-          {children}
-        </Radix.Content>
-      </Radix.Portal>
-    </Radix.Root>
+      <div data-slot="dialog-overlay" className="shade" onClick={dismiss} />
+      <div
+        data-slot="dialog-content"
+        ref={panel}
+        onClickCapture={(e) => {
+          if ((e.target as Element).closest("[data-dismiss]")) {
+            e.preventDefault();
+            e.stopPropagation();
+            dismiss();
+          }
+        }}
+        className={drawer ? "hub-drawer" : "hub-dialog"}
+      >
+        {children}
+      </div>
+    </dialog>,
+    document.body,
   );
 }
 export function Input({ className, ...props }: ComponentProps<"input">) {
@@ -102,14 +108,14 @@ export function NativeSelect({
   ...props
 }: ComponentProps<"select">) {
   return (
-    <select
-      data-slot="native-select"
-      className={twMerge(
-        "rounded-md border bg-background focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-50",
-        className,
-      )}
-      {...props}
-    />
+    <span className="select-wrap">
+      <select
+        data-slot="native-select"
+        className={twMerge("select", className)}
+        {...props}
+      />
+      <ChevronDown aria-hidden="true" />
+    </span>
   );
 }
 export function Table({ className, ...props }: ComponentProps<"table">) {

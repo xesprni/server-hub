@@ -1,6 +1,7 @@
+import { NativeSelect } from "./ui/controls";
 import { txt, phrase } from "./locale";
 import { useState } from "react";
-import { cycles, lineName, targetName, type Asset } from "./telemetry";
+import { lineName, targetName } from "./telemetry";
 import type { Row } from "./models";
 
 export function timeInput(v: unknown) {
@@ -9,101 +10,6 @@ export function timeInput(v: unknown) {
   return new Date(t.getTime() - t.getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 19);
-}
-export function AssetFields({ asset: a }: { asset?: Asset }) {
-  const [region, set] = useState(a?.region ?? "");
-  return (
-    <div className="form-grid">
-      <label>
-        {phrase("地区或城市")}
-        <input
-          name="region"
-          value={region}
-          maxLength={40}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
-      <label>
-        {phrase("标签（逗号分隔）")}
-        <input name="tags" defaultValue={a?.tags.join(", ")} />
-      </label>
-      <label>
-        {phrase("纬度（南纬为负）")}
-        <input
-          name="lat"
-          type="number"
-          min="-90"
-          max="90"
-          step="any"
-          disabled={!region}
-          required={!!region}
-          defaultValue={a?.lat ?? ""}
-        />
-      </label>
-      <label>
-        {phrase("经度（西经为负）")}
-        <input
-          name="lon"
-          type="number"
-          min="-180"
-          max="180"
-          step="any"
-          disabled={!region}
-          required={!!region}
-          defaultValue={a?.lon ?? ""}
-        />
-      </label>
-      <label>
-        {phrase("价格")}
-        <input
-          name="price"
-          type="number"
-          min="0"
-          max="10000000000"
-          step="any"
-          defaultValue={a?.price ?? 0}
-        />
-      </label>
-      <label>
-        {phrase("币种")}
-        <select name="currency" defaultValue={a?.currency}>
-          {["USD", "CNY", "HKD", "EUR", "JPY", "GBP", "TWD"].map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {phrase("续费周期")}
-        <select name="cycle" defaultValue={a?.cycle}>
-          {Object.entries(cycles).map(([k, n]) => (
-            <option key={k} value={k}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {phrase("提前提醒天数")}
-        <input
-          name="lead"
-          type="number"
-          min="0"
-          max="365"
-          defaultValue={a?.lead ?? 7}
-          required
-        />
-      </label>
-      <label className="whole">
-        {phrase("到期时间（本地时间，留空不提醒）")}
-        <input
-          name="expires"
-          type="datetime-local"
-          step="1"
-          defaultValue={timeInput(a?.expires)}
-        />
-      </label>
-    </div>
-  );
 }
 const channels = {
   inbox: phrase("站内"),
@@ -197,7 +103,7 @@ export function RuleFields({ rules: r }: { rules: Row }) {
         </h3>
         <label>
           {phrase("通知级别")}
-          <select
+          <NativeSelect
             name="priority"
             defaultValue={String(r.priority ?? "warning")}
           >
@@ -216,7 +122,7 @@ export function RuleFields({ rules: r }: { rules: Row }) {
                 {v}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <label>
           {phrase("接收人别名")}

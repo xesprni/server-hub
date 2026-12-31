@@ -1,3 +1,4 @@
+import { codeFor } from "./locations";
 import { english, phrase, txt } from "../../locale";
 import {
   type Asset,
@@ -116,8 +117,7 @@ export const triage = {
   quota: phrase("流量预警"),
   expiry: txt("到期风险", "Expiry risk"),
 };
-export const regionCode = (h: Snapshot) =>
-  h.asset?.region?.slice(0, 3) || h.grp.slice(0, 3).toUpperCase();
+export const regionCode = (h: Snapshot) => codeFor(h.asset?.region);
 export const osName = (h: Snapshot) =>
   h.os === "macos"
     ? "macOS"

@@ -123,3 +123,23 @@
 [data-reduced-motion="true"] .host-card:active {
   transform: none !important;
 }
+.hub-layer {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  width: 100vw;
+  height: 100dvh;
+  overflow: visible;
+  background: transparent;
+  color: var(--ink-primary);
+}
+.hub-layer::backdrop {
+  background: transparent;
+}
+html:has(.hub-layer[open]) {
+  overflow: hidden;
+}
