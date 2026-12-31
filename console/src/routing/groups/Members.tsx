@@ -284,7 +284,9 @@ export function Members({
                 <b>
                   {i + 1} ·{" "}
                   {m.kind === "node"
-                    ? nodes.find((n) => n.id === m.nodeId)?.name ||
+                    ? (patch
+                        ? nodes.find((n) => n.id === m.nodeId)?.name
+                        : row?.values[0]) ||
                       t("手选节点 · 不可见", "Manual node · unavailable")
                     : m.kind === "group"
                       ? groups.find((x) => x.id === m.groupId)?.name ||

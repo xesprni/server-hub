@@ -13,6 +13,7 @@ local_pg()
 group = prefix
 writer = role("editor", ["routing", "subscriptions"])
 reader = role("viewer", ["routing-read"])
+reviewer = role("reviewer", ["routing-read", "subscriptions"])
 denied = role("outsider", ["routing", "subscriptions"], [prefix + "Other"])
 source = next(
     s["id"]
@@ -266,10 +267,19 @@ def run(client):
         for x in req("/routing/plans", key=reader)
     )
     assert not req("/routing/plans", key=denied)
+    capabilities = req("/routing/sources", key=reviewer)
+    assert not capabilities["write"] and not capabilities["merged"]
+    reviewed = req("/routing/preview", {"plan": saved["id"], "kind": "plan"}, reviewer)
+    assert reviewed["health"]["access"] == "verified"
+    assert reviewed["groupResolution"]["groups"] == graph["groups"]
+    assert reviewed["groupPreview"] == v["groupPreview"]
+    req("/routing/plans/" + str(saved["id"]), saved, reviewer, "PATCH", 403)
+    req("/routing/links", {"plan": saved["id"]}, reviewer, status=403)
     plain = issue(saved, False)
     assert " group" not in fetch(plain) and "probe" not in fetch(plain)
     url = issue(saved, True)
     rows = [x for x in req("/routing/links", key=reader) if x["plan"] == saved["id"]]
+    req("/routing/links/" + str(rows[0]["id"]) + "/rotate", {}, reviewer, status=403)
     assert len(rows) == 2 and all(
         not x["canEdit"] and x["state"] == "restricted" for x in rows
     )

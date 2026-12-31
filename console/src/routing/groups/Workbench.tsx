@@ -118,7 +118,7 @@ export function Workbench({
 }: Props) {
   const spec = plan.spec,
     write = !!modify,
-    permitted = store.sources.merged,
+    canBind = write && store.sources.merged,
     mi = spec.client === "mihomo";
   const [options, setOptions] = useState<
     { id: number; name: string; nodes: number }[]
@@ -134,6 +134,11 @@ export function Workbench({
     groups = spec.proxyGroups || base,
     custom = !!spec.proxyGroups;
   const graph = preview?.groupResolution;
+  // Only the current preview can attest to the effective membership. A
+  // read-only reviewer does not need the editor's subscription catalogue.
+  const verified =
+    preview?.health?.access === "verified" && graph?.authorized === true;
+  const denied = write ? !canBind : preview?.health?.access === "denied";
   const selected = groups.find((g) => g.id === focus) || groups[0];
   const go = (id: string) => {
     pick(id);
@@ -155,7 +160,7 @@ export function Workbench({
     update(groups.map((x) => (x === g ? { ...g, ...value } : x)));
   const refresh = JSON.stringify([
     spec.groupSubscription,
-    permitted,
+    canBind,
     store.epoch,
     graph?.authorized,
   ]);
@@ -177,7 +182,7 @@ export function Workbench({
     setNodes([]);
     setOptions([]);
     fail("");
-    if (permitted && plan.group) {
+    if (canBind && plan.group) {
       Promise.all([
         routing.eligible(plan.group, c.signal),
         spec.groupSubscription
@@ -271,7 +276,7 @@ export function Workbench({
       {legacy}
       <div className="rt-card rt-pad rt-stack-sm">
         <div className="rt-bar">
-          {writable && permitted ? (
+          {writable && canBind ? (
             <label className="pg-inline">
               {t("节点授权订阅", "Authorized subscription")}
               <select
@@ -299,7 +304,7 @@ export function Workbench({
             </label>
           ) : (
             <b>
-              {write && !permitted
+              {write && !canBind
                 ? t("没有订阅权限", "No subscription access")
                 : t("方案修订 ", "Revision ") + plan.revision}
             </b>
@@ -343,7 +348,7 @@ export function Workbench({
           </div>
         </div>
         <small>
-          {permitted
+          {!denied
             ? t(
                 "地区按节点名称推断。授权、到期与配额由服务端复核。",
                 "Regions inferred from names. The server verifies access, expiry and quota.",
@@ -386,7 +391,7 @@ export function Workbench({
                 </div>
               )}
               <Issues layout={graph} jump={go} />
-              {!valid && write && permitted && (
+              {!valid && canBind && (
                 <p>
                   {t(
                     "当前编辑仅保留在本页。无法保存或签发，已生效版本保持不变。",
@@ -560,16 +565,16 @@ export function Workbench({
               spec={spec}
               current={g}
               pick={go}
-              results={graph?.groups || []}
+              results={verified ? graph.groups : []}
             />
             <Members
               key={g.id + g.type}
               groups={groups}
               g={g}
               patch={writable ? patch : undefined}
-              nodes={permitted ? nodes : []}
+              nodes={canBind ? nodes : []}
               cap={capability}
-              resolved={permitted ? current : undefined}
+              resolved={verified ? current : undefined}
             />
             <b>3 · {t("测速与健康检查", "Health checks")}</b>
             <ProbeFields
@@ -586,7 +591,7 @@ export function Workbench({
                 "Rules-only files omit nodes, probes and destinations. Merged configurations use the order below.",
               )}
             </small>
-            {preview?.groupPreview && permitted && (
+            {preview?.groupPreview && verified && (
               <pre className="rt-order-code">{preview.groupPreview}</pre>
             )}
           </div>

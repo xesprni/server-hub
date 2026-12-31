@@ -56,6 +56,19 @@ export function usePreview(
             ctrl.signal,
           );
           if (!ctrl.signal.aborted) {
+            if (
+              readOnly &&
+              response.revision !== undefined &&
+              response.revision !== plan.revision
+            ) {
+              fail(
+                t(
+                  "方案修订已变化，请刷新后重试。",
+                  "Plan revision changed. Refresh and try again.",
+                ),
+              );
+              return;
+            }
             remember(fingerprint);
             set(response);
           }
