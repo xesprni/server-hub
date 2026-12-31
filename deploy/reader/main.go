@@ -36,7 +36,7 @@ type reply struct{ Interval int }
 func endpoint(raw string) bool {
 	u, e := url.Parse(raw)
 	return e == nil && u.Hostname() != "" && u.User == nil && u.Path == "" && u.Fragment == "" && u.RawQuery == "" && !u.ForceQuery &&
-		(u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "[::1]"))
+		(u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))
 }
 func post(endpoint, key string, payload, target any) error {
 	data, e := json.Marshal(payload)

@@ -111,7 +111,11 @@
     transform: none !important;
   }
 }
-[data-reduced-motion="true"] * {
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after,
+[data-reduced-motion="true"]::before,
+[data-reduced-motion="true"]::after {
   animation: none !important;
   transition: none !important;
   scroll-behavior: auto !important;

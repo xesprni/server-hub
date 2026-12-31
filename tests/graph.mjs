@@ -40,3 +40,5 @@ for (const step of [300, 3600, 10800, 43200]) {
 console.log(
   "PASS aligned 5 min, 1h, 3h and 12h missing slots vs 0 and 100% loss",
 );
+assert.deepEqual(commonGaps([[], []], 1, 30, false), []);
+assert.deepEqual(commonGaps([], 1, 30, false), []);

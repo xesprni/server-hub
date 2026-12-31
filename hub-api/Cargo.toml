@@ -11,6 +11,7 @@ base64.workspace=true
 reqwest.workspace=true
 uuid.workspace=true
 anyhow.workspace=true
+futures-util={version="0.3",features=["sink"]}
 axum={version="0.8",features=["ws"]}
 tower-http={version="0.6",features=["cors","limit","timeout","set-header"]}
 sqlx={version="0.8",default-features=false,features=["postgres","json","runtime-tokio-rustls","migrate","macros"]}

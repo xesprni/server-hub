@@ -6,8 +6,18 @@ use axum::{
     middleware,
     response::Html,
 };
+use futures_util::SinkExt;
+use std::{
+    collections::HashMap,
+    sync::{Mutex, Weak},
+};
 use std::{env, sync::Arc, time::Duration};
-use tokio::time::{sleep, timeout};
+use tokio::{
+    sync::watch,
+    time::{Instant, MissedTickBehavior, interval_at, sleep, timeout},
+};
+type Lease = watch::Receiver<Option<String>>;
+type Checks = Arc<Mutex<HashMap<String, Weak<Lease>>>>;
 type Slots = Arc<tokio::sync::Semaphore>;
 pub async fn serve(hub: Hub) -> anyhow::Result<()> {
     let origin = env::var("DISPLAY_ORIGIN")?;
@@ -95,6 +105,7 @@ pub async fn serve(hub: Hub) -> anyhow::Result<()> {
         .route("/stream", get(stream))
         .with_state(hub)
         .layer(Extension(limit))
+        .layer(Extension(Checks::default()))
         .layer(protect);
     tokio::spawn(async move {
         if axum::serve(
@@ -121,6 +132,7 @@ async fn status(
 async fn stream(
     State(hub): State<Hub>,
     Extension(limit): Extension<Slots>,
+    Extension(checks): Extension<Checks>,
     ws: WebSocketUpgrade,
 ) -> Result<Response> {
     let slot = limit.try_acquire_owned().map_err(|_| DOWN)?;
@@ -129,7 +141,7 @@ async fn stream(
         .max_frame_size(256)
         .on_upgrade(move |mut socket| async move {
             let _slot = slot;
-            if feed(&hub, &mut socket).await.is_err() {
+            if feed(&hub, &mut socket, &checks).await.is_err() {
                 let _ = socket
                     .send(Message::Close(Some(CloseFrame {
                         code: 1008,
@@ -139,14 +151,62 @@ async fn stream(
             }
         }))
 }
-async fn feed(hub: &Hub, socket: &mut WebSocket) -> Result<()> {
-    let digest = match timeout(Duration::from_secs(5), socket.recv()).await {
-        Ok(Some(Ok(Message::Text(s)))) if s.len() >= 32 => hash(s.as_str()),
+// Only periodic invalidation checks are shared. Each send still rechecks
+// the scope independently, both before and after reading the worker.
+fn subscribe(hub: &Hub, checks: &Checks, digest: &str) -> Result<Arc<Lease>> {
+    let mut entries = checks.lock().map_err(|_| DOWN)?;
+    entries.retain(|_, v| v.strong_count() > 0);
+    if let Some(lease) = entries.get(digest).and_then(Weak::upgrade) {
+        return Ok(lease);
+    }
+    let (tx, rx) = watch::channel(None);
+    let lease = Arc::new(rx);
+    entries.insert(digest.to_owned(), Arc::downgrade(&lease));
+    let hub = hub.clone();
+    let digest = digest.to_owned();
+    tokio::spawn(async move {
+        let period = Duration::from_secs(2);
+        let mut tick = interval_at(Instant::now() + period, period);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                _=tx.closed()=>break,
+                _=tick.tick()=> {
+                    let Ok(Ok(stamp))=timeout(period,hub.display_stamp(&digest)).await else{break};
+                    if tx.send(Some(stamp)).is_err(){break}
+                }
+            }
+        }
+    });
+    Ok(lease)
+}
+
+async fn input_frame(socket: &mut WebSocket) -> Result<Option<Message>> {
+    loop {
+        match socket.recv().await {
+            Some(Ok(Message::Ping(_))) => socket.flush().await.map_err(|_| DOWN)?,
+            Some(Ok(Message::Pong(_))) => {}
+            Some(Ok(Message::Close(_))) => {
+                let _ = socket.flush().await;
+                return Ok(None);
+            }
+            None | Some(Err(_)) => return Ok(None),
+            Some(Ok(data)) => return Ok(Some(data)),
+        }
+    }
+}
+async fn feed(hub: &Hub, socket: &mut WebSocket, checks: &Checks) -> Result<()> {
+    let digest = match timeout(Duration::from_secs(5), input_frame(socket)).await {
+        Ok(Ok(Some(Message::Text(s)))) if s.len() >= 32 => hash(s.as_str()),
+        Ok(Ok(None)) => return Ok(()),
         _ => return Err(AUTH),
     };
-    let mut previous = None;
+    let (stamp, mut data) = hub.display(&digest, None).await?;
+    let lease = subscribe(hub, checks, &digest)?;
+    let mut changes = (*lease).clone();
+    let period =
+        Duration::from_secs(crate::config::setting("DISPLAY_SECONDS", 60).clamp(4, 120) as u64);
     loop {
-        let (stamp, data) = hub.display(&digest, previous.as_deref()).await?;
         timeout(
             Duration::from_secs(3),
             socket.send(Message::Text(data.to_string().into())),
@@ -154,12 +214,19 @@ async fn feed(hub: &Hub, socket: &mut WebSocket) -> Result<()> {
         .await
         .map_err(|_| DOWN)?
         .map_err(|_| DOWN)?;
-        for _ in 0..crate::config::setting("DISPLAY_SECONDS", 60).clamp(4, 120) / 2 {
+        let next = sleep(period);
+        tokio::pin!(next);
+        loop {
             tokio::select! {
-                _=sleep(Duration::from_secs(2))=>ensure(hub.display_stamp(&digest).await?==stamp,DENY)?,
-                _=socket.recv()=>return Err(DENY)
+                biased;
+                changed=changes.changed()=>{
+                    changed.map_err(|_| DENY)?;
+                    ensure(changes.borrow_and_update().as_ref()==Some(&stamp),DENY)?;
+                }
+                _=&mut next=>break,
+                frame=input_frame(socket)=>return ensure(frame?.is_none(),DENY),
             }
         }
-        previous = Some(stamp);
+        data = hub.display(&digest, Some(&stamp)).await?.1;
     }
 }

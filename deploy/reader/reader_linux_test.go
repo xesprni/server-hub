@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -75,5 +76,32 @@ func TestLoopback(t *testing.T) {
 	b, _ := os.ReadFile(dir + "/identity.json")
 	if strings.Contains(string(b), "not-for-storage") {
 		t.Fatal("control identity persisted")
+	}
+}
+
+func TestEndpointLoopback(t *testing.T) {
+	for _, endpointURL := range []string{"http://[::1]:8080", "http://[::1]", "http://127.0.0.1:8080"} {
+		if !endpoint(endpointURL) {
+			t.Error("expected loopback origin")
+		}
+	}
+	for _, endpointURL := range []string{"http://[::]", "http://[::1%25zone]", "http://[::1]/path", "http://[::1]?q=1", "http://localhost"} {
+		if endpoint(endpointURL) {
+			t.Error("unexpected origin")
+		}
+	}
+}
+func TestVolumeUnits(t *testing.T) {
+	s := syscall.Statfs_t{Frsize: 1024, Bsize: 4096, Blocks: 10, Bavail: 3}
+	if capacity(s)["size"] != 10240 || capacity(s)["free"] != 3072 {
+		t.Fatal("fragment unit")
+	}
+	s.Frsize = 0
+	if capacity(s)["size"] != 40960 {
+		t.Fatal("block fallback")
+	}
+	s.Bsize = 0
+	if capacity(s) != nil {
+		t.Fatal("invalid unit")
 	}
 }

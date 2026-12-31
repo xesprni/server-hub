@@ -123,8 +123,23 @@ func collect(c config) (observation, error) {
 	}
 	var stat syscall.Statfs_t
 	if syscall.Statfs(disk, &stat) == nil {
-		d["disk"] = []map[string]uint64{{"size": uint64(stat.Blocks) * uint64(stat.Bsize), "free": uint64(stat.Bavail) * uint64(stat.Bsize)}}
+		if volume := capacity(stat); volume != nil {
+			d["disk"] = []map[string]uint64{volume}
+		}
 	}
 	o.Detail = d
 	return o, nil
+}
+
+// Statfs counters are measured in fragments on filesystems that expose them.
+func capacity(s syscall.Statfs_t) map[string]uint64 {
+	unit := int64(s.Frsize)
+	if unit <= 0 {
+		unit = int64(s.Bsize)
+	}
+	blocks, available := uint64(s.Blocks), uint64(s.Bavail)
+	if unit <= 0 || blocks == 0 || available > blocks || blocks > ^uint64(0)/uint64(unit) {
+		return nil
+	}
+	return map[string]uint64{"size": blocks * uint64(unit), "free": available * uint64(unit)}
 }

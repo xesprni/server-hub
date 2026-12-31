@@ -86,6 +86,7 @@ export function commonGaps(
   to: number,
   live: boolean,
 ) {
+  if (!series.some((points) => points.length)) return [];
   let intersection = [{ from, to }];
   for (const points of series) {
     if (!points.length) continue;

@@ -150,7 +150,28 @@ form.onsubmit = (e) => {
     if (socket !== current) return;
     clearTimeout(timer);
     timer = setTimeout(closeBoard, 130000);
-    const { rows } = JSON.parse(e.data);
+    let rows;
+    try {
+      ({ rows } = JSON.parse(e.data));
+      if (
+        !Array.isArray(rows) ||
+        !rows.every(
+          (row) =>
+            row &&
+            Object.keys(row).length === 4 &&
+            (typeof row.online === "boolean" || row.online === null) &&
+            ["cpu", "memory", "disk"].every(
+              (k) =>
+                row[k] === null ||
+                (Number.isFinite(row[k]) && row[k] >= 0 && row[k] <= 100),
+            ),
+        )
+      )
+        throw Error();
+    } catch {
+      closeBoard();
+      return;
+    }
     snapshot = {
       rows,
       at: new Date().toLocaleTimeString([], { hour12: false }),
