@@ -1,4 +1,5 @@
-import { lazy, useState } from "react";
+import { lazyChunk } from "../ui/ChunkBoundary";
+import { useState } from "react";
 import { ChevronDown, Rocket } from "lucide-react";
 import { phrase, txt } from "../locale";
 import { useAccess } from "../shell/Access";
@@ -17,14 +18,22 @@ import { Context } from "./Context";
 import { useManagement } from "./useManagement";
 import "./workbench.css";
 
-const Operations = lazy(() =>
-  import("../host").then((m) => ({ default: m.Host })),
+const Operations = lazyChunk(
+  "host",
+  () => import("../host"),
+  (m) => m.Host,
 );
-const Monitor = lazy(() =>
-  import("../monitor").then((m) => ({ default: m.Monitor })),
+const Monitor = lazyChunk(
+  "monitor",
+  () => import("../monitor"),
+  (m) => m.Monitor,
 );
-const History = lazy(() => import("../monitor/detail/History"));
-
+const History = lazyChunk(
+  "History",
+  () => import("../monitor/detail/History"),
+  (m) => m.default,
+  (p) => p.close(),
+);
 function switchUrl(page: string, id: string, tab = "") {
   const url = new URL(location.href);
   url.pathname = "/" + page + "/" + encodeURIComponent(id);

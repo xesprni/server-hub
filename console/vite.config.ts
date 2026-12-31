@@ -13,4 +13,38 @@ const rejectPrefix: Plugin = {
     });
   },
 };
-export default defineConfig({ plugins: [tailwind(), rejectPrefix] });
+// Give failed imports an exact build-time retry URL, including their CSS.
+// This is inert metadata: normal navigation retains Vite's lazy preloading.
+const chunkAssets: Plugin = {
+  name: "console-chunk-assets",
+  apply: "build",
+  transformIndexHtml: {
+    order: "post",
+    handler(_html, { bundle }) {
+      if (!bundle) return;
+      const entries = Object.values(bundle).filter(
+        (chunk) => chunk.type === "chunk" && chunk.isDynamicEntry,
+      );
+      return entries.flatMap((chunk) => {
+        if (chunk.type !== "chunk") return [];
+        const files = [
+          chunk.fileName,
+          ...(chunk.viteMetadata?.importedCss ?? []),
+        ];
+        return [
+          {
+            tag: "meta",
+            injectTo: "head" as const,
+            attrs: {
+              name: "hub-chunk-" + chunk.name,
+              content: files.join(","),
+            },
+          },
+        ];
+      });
+    },
+  },
+};
+export default defineConfig({
+  plugins: [tailwind(), rejectPrefix, chunkAssets],
+});
