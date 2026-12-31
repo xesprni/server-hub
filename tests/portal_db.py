@@ -64,7 +64,10 @@ def setup():
         Path("deploy/identities.sql").read_text(),
         keys=("PORTAL_APP_KEY", "PORTAL_MIGRATION_KEY", "HUB_MIGRATION_KEY"),
     )
-    sql(Path("deploy/payment-roles.sql").read_text(),keys=("SETTLEMENT_KEY","HOOK_KEY","FULFILL_KEY"))
+    sql(
+        Path("deploy/payment-roles.sql").read_text(),
+        keys=("SETTLEMENT_KEY", "HOOK_KEY", "FULFILL_KEY"),
+    )
     migrate("hub-api", "hub_migrator", "HUB_MIGRATION_URL")
     migrate("portal-api", "portal_migrator", "PORTAL_MIGRATION_URL")
     sql(Path("deploy/runtime.sql").read_text(), keys=("APP_KEY",))
@@ -92,7 +95,7 @@ if __name__ == "__main__":
 
     atomic_replay(sql)
     assert sql("SELECT count(*) FROM public._sqlx_migrations") == "17"
-    assert sql("SELECT count(*) FROM portal._sqlx_migrations") == "11"
+    assert sql("SELECT count(*) FROM portal._sqlx_migrations") == "12"
     assert sql("SHOW search_path", "portal_runtime") == "pg_catalog, portal, pg_temp"
     assert sql("SHOW search_path", "hub_app") == "pg_catalog, public, pg_temp"
     assert sql("SELECT count(*) FROM portal.live_site", "portal_runtime") == "1"
@@ -112,7 +115,13 @@ if __name__ == "__main__":
             f"SET ROLE {owner}; SET search_path={schema}; CREATE TABLE acl_future(id bigserial);"
             "CREATE FUNCTION acl_fn() RETURNS int LANGUAGE sql AS 'SELECT 1'"
         )
-        for role in ("hub_app", "portal_runtime", "portal_hook", "portal_settlement", "hub_fulfill"):
+        for role in (
+            "hub_app",
+            "portal_runtime",
+            "portal_hook",
+            "portal_settlement",
+            "hub_fulfill",
+        ):
             for statement in (
                 "SELECT * FROM " + schema + "._sqlx_migrations",
                 "SELECT * FROM " + schema + ".acl_future",
@@ -161,30 +170,43 @@ if __name__ == "__main__":
         for q in queries:
             sql(q, role, True)
             n += 1
-    for role in ["portal_runtime","hub_app","portal_settlement","portal_hook","hub_fulfill"]:
-        for query in ("SELECT * FROM portal.payment_channels", "DELETE FROM portal.wallet_ledger",
-            "UPDATE portal.wallet_accounts SET available=1", "SELECT * FROM portal.orders",
-            "UPDATE portal.orders SET status='paid'", "DELETE FROM portal.receipts",
-            "UPDATE portal.wise_reviews SET state='approved'", "SELECT portal.post_pair(null,null,null,null,null,null,0)",
-            "SELECT portal.mark_paid(null,null,null)","SELECT portal.record_fact(null,null,null)"):
+    for role in [
+        "portal_runtime",
+        "hub_app",
+        "portal_settlement",
+        "portal_hook",
+        "hub_fulfill",
+    ]:
+        for query in (
+            "SELECT * FROM portal.payment_channels",
+            "DELETE FROM portal.wallet_ledger",
+            "UPDATE portal.wallet_accounts SET available=1",
+            "SELECT * FROM portal.orders",
+            "UPDATE portal.orders SET status='paid'",
+            "DELETE FROM portal.receipts",
+            "UPDATE portal.wise_reviews SET state='approved'",
+            "SELECT portal.post_pair(null,null,null,null,null,null,0)",
+            "SELECT portal.mark_paid(null,null,null)",
+            "SELECT portal.record_fact(null,null,null)",
+        ):
             sql(query, role, True)
             n += 1
         for owner, query in {
             "portal_runtime": "SELECT portal.shop_read(null,'cart','{}')",
-            "portal_settlement":"SELECT portal.claim_payment('live')",
-            "portal_hook":"SELECT portal.hook_channel(null)",
-            "hub_fulfill":"SELECT portal.claim_delivery()",
-            "hub_app":"SELECT portal.shop_admin('channels.read','{}','fixture','{}',true)"
+            "portal_settlement": "SELECT portal.claim_payment('live')",
+            "portal_hook": "SELECT portal.hook_channel(null)",
+            "hub_fulfill": "SELECT portal.claim_delivery()",
+            "hub_app": "SELECT portal.shop_admin('channels.read','{}','fixture','{}',true)",
         }.items():
             if role != owner:
-                sql(query,role,True)
+                sql(query, role, True)
                 n += 1
-            elif role != 'portal_runtime':
-                sql(query,role)
+            elif role != "portal_runtime":
+                sql(query, role)
         if role != "hub_app":
-            sql("INSERT INTO public.subscriptions DEFAULT VALUES",role,True)
-            sql("SELECT secret FROM public.nodes",role,True)
-            n+=2
+            sql("INSERT INTO public.subscriptions DEFAULT VALUES", role, True)
+            sql("SELECT secret FROM public.nodes", role, True)
+            n += 2
     for schema in ("portal", "public"):
         sql(f"DROP TABLE {schema}.acl_future; DROP FUNCTION {schema}.acl_fn()")
     if sys.argv[1] == "upgrade":
