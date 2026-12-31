@@ -73,11 +73,27 @@ export function Branding({ refreshAt }: { refreshAt: number }) {
       </div>
       <section className="panel">
         <Emblem data={active} />
-        <p>
-          {txt("邮件显示名", "Email sender")} · {active.mail || active.name}　
-          {txt("收据抬头", "Receipt")} · {active.receipt || active.name}　
-          {txt("订阅前缀", "Profile prefix")} · {active.prefix || active.name}
-        </p>
+        <dl className="commerce-columns">
+          {(["mail", "receipt", "prefix"] as const).map((k, i) => (
+            <div key={k}>
+              <dt>
+                {
+                  [
+                    txt("邮件显示名", "Email sender"),
+                    txt("收据抬头", "Receipt"),
+                    txt("订阅前缀", "Profile prefix"),
+                  ][i]
+                }
+              </dt>
+              <dd>{active[k] || active.name}</dd>
+              <small>
+                {active[k]
+                  ? txt("独立设置", "Custom")
+                  : txt("跟随站点名称", "Inherits site name")}
+              </small>
+            </div>
+          ))}
+        </dl>
       </section>
       {versions
         .filter((v) => v.expected === expected)

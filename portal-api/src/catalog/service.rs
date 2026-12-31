@@ -15,9 +15,13 @@ pub(super) async fn find(api: Portal, q: Browse, slug: Option<String>) -> Result
             continue;
         }
         let (lang, copy) = i18n::resolve(q.lang.as_deref().unwrap_or("en"), &row.translations)?;
-        results.push(json!({"slug":row.slug,"title":copy["title"],"description":copy["description"],"resolved_locale":lang,
- "revision":row.revision,"scene":row.scene,"featured":row.featured,"quota_gb":row.quota_gb,"period_days":row.period_days,
- "devices":row.devices,"mbps":row.mbps,"clients":row.clients,"regions":row.regions,"routing":row.routing,"prices":row.prices}));
+        results.push(json!({
+            "slug":row.slug, "revision":row.revision, "scene":row.scene,
+            "title":copy["title"], "description":copy["description"], "resolved_locale":lang,
+            "featured":row.featured, "quota_gb":row.quota_gb, "period_days":row.period_days,
+            "devices":row.devices, "mbps":row.mbps, "clients":row.clients,
+            "regions":row.regions, "routing":row.routing, "prices":row.prices,
+        }));
     }
     if detail {
         results.pop().ok_or(Error::Missing)

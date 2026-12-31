@@ -7,8 +7,11 @@ fn view(m: c::Model, pii: bool) -> V {
     } else {
         format!("{}•••", m.email.chars().next().unwrap_or('*'))
     };
-    json!({"id":m.id,"email":address,"nickname":pii.then_some(m.nickname),"verified":m.verified,"frozen":m.frozen,"enrolled":m.enrolled,
- "locale":m.locale,"timezone":m.timezone,"revision":m.revision,"at":m.created_at})
+    json!({
+        "id":m.id, "email":address, "nickname":pii.then_some(m.nickname),
+        "verified":m.verified, "frozen":m.frozen, "enrolled":m.enrolled,
+        "locale":m.locale, "timezone":m.timezone, "revision":m.revision, "at":m.created_at
+    })
 }
 pub(in crate::commerce) async fn customers(tx: &Tx, pii: bool, after: Option<Uuid>) -> Result<V> {
     let mut q = c::Entity::find();

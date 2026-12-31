@@ -71,6 +71,14 @@ function Catalog({ refreshAt }: { refreshAt: number }) {
             )}
           </p>
         )}
+        {!!data.items.length && (
+          <div className="commerce-head">
+            <span>{txt("套餐与节点组", "Plan & group")}</span>
+            <span>{txt("流量与设备", "Quota & devices")}</span>
+            <span>{txt("周期总价", "Price by term")}</span>
+            <span>{txt("发布状态", "Visibility")}</span>
+          </div>
+        )}
         {data.items.map((i) => (
           <button
             key={i.id}

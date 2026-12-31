@@ -18,8 +18,18 @@ pub(in crate::commerce) async fn brand(tx: &Tx) -> Result<V> {
         .order_by_desc(b::Column::CreatedAt)
         .all(tx.connection())
         .await?;
-    let versions:Vec<_>=rows.into_iter().map(|r|json!({"id":r.id,"config":r.config,"author":r.author,"expected":r.expected,"at":r.created_at})).collect();
-    let history:Vec<_>=publications.into_iter().map(|p|json!({"id":p.version_id,"revision":p.revision,"publisher":p.publisher,"at":p.published_at,"rollback":p.rollback_from})).collect();
+    let versions:Vec<_>=rows.into_iter().map(|r|json!({
+        "id":r.id,"config":r.config,"author":r.author,"expected":r.expected,"at":r.created_at
+    })).collect();
+    let history: Vec<_> = publications
+        .into_iter()
+        .map(|p| {
+            json!({
+                "id":p.version_id,"revision":p.revision,"publisher":p.publisher,
+                "at":p.published_at,"rollback":p.rollback_from
+            })
+        })
+        .collect();
     Ok(json!({"versions":versions,"history":history,"revision":rev}))
 }
 pub(in crate::commerce) async fn expect(tx: &Tx, expected: i64) -> Result<()> {

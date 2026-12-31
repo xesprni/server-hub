@@ -32,10 +32,19 @@ pub(in crate::commerce) async fn list(tx: &Tx, a: &Actor) -> Result<Vec<V>> {
     let mut result = Vec::new();
     for row in products {
         let plan = details.remove(&row.id).ok_or(DOWN)?;
-        result.push(json!({"id":row.id,"revision":row.revision,"listed":row.listed,"routing_revision":plan.routing_revision,
- "product":{"slug":row.slug,"translations":row.translations,"scene":row.scene,"position":row.position,"featured":row.featured,
- "quota_gb":plan.quota_gb,"period_days":plan.period_days,"mbps":plan.mbps,"devices":plan.devices,
- "regions":plan.regions,"clients":plan.clients,"group_code":plan.group_code,"routing_id":plan.routing_id,"prices":prices.remove(&plan.id).unwrap_or_default()}}))
+        result.push(json!({
+            "id":row.id, "revision":row.revision, "listed":row.listed,
+            "routing_revision":plan.routing_revision,
+            "product":{
+                "slug":row.slug, "translations":row.translations, "scene":row.scene,
+                "position":row.position, "featured":row.featured,
+                "quota_gb":plan.quota_gb, "period_days":plan.period_days,
+                "mbps":plan.mbps, "devices":plan.devices,
+                "regions":plan.regions, "clients":plan.clients,
+                "group_code":plan.group_code, "routing_id":plan.routing_id,
+                "prices":prices.remove(&plan.id).unwrap_or_default()
+            }
+        }))
     }
     Ok(result)
 }

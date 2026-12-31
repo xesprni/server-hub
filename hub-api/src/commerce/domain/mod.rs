@@ -4,8 +4,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use unicode_normalization::is_nfc;
 
 pub(super) fn plain(s: &str, len: usize) -> Result<()> {
-    ensure(!s.trim().is_empty()&&s.chars().count()<=len&&is_nfc(s)&&!s.chars().any(|c|
- c.is_control() || matches!(c,'<'|'>'|'{'|'}'|'\u{200b}'..='\u{200f}'|'\u{2028}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{feff}')),BAD)
+    let unsafe_text = s.chars().any(|c| {
+        c.is_control()
+            || matches!(c,
+                '<' | '>' | '{' | '}' | '\u{200b}'..='\u{200f}' |
+                '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}'
+            )
+    });
+    ensure(
+        !s.trim().is_empty() && s.chars().count() <= len && is_nfc(s) && !unsafe_text,
+        BAD,
+    )
 }
 fn language(tag: &str) -> bool {
     !tag.is_empty()

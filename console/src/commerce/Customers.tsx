@@ -1,3 +1,4 @@
+import { eventName } from "./events";
 import { useState } from "react";
 import { txt } from "../locale";
 import { useAccess } from "../shell/Access";
@@ -83,7 +84,7 @@ function Detail({
           <h3>{txt("安全记录", "Security history")}</h3>
           {data?.events.map((e, i) => (
             <div className="line" key={i}>
-              <span>{e.action}</span>
+              <span>{eventName(e.action)}</span>
               <small>{new Date(e.at).toLocaleString()}</small>
             </div>
           ))}
@@ -124,6 +125,14 @@ export default function Customers({ refreshAt }: { refreshAt: number }) {
           <p className="commerce-empty">
             {txt("暂无匹配的客户", "No matching customers")}
           </p>
+        )}
+        {!!rows.length && (
+          <div className="commerce-head">
+            <span>{txt("客户", "Customer")}</span>
+            <span>{txt("语言与时区", "Locale & time zone")}</span>
+            <span>{txt("账户验证", "Verification")}</span>
+            <span>{txt("当前状态", "Status")}</span>
+          </div>
         )}
         {rows.map((r) => (
           <button
