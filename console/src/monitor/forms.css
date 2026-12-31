@@ -1,0 +1,39 @@
+.form-grid,
+.checks,
+.threshold {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.form-grid .whole {
+  grid-column: 1/-1;
+}
+.form-grid label,
+.checks label,
+.threshold label {
+  margin: 0;
+}
+.checks,
+.targets {
+  margin: 16px 0;
+  border-block-start: 1px solid var(--rule);
+  padding-top: 10px;
+}
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.threshold {
+  grid-template-columns: 1.5fr 1fr 0.7fr;
+  gap: 7px;
+  align-items: center;
+  margin: 8px 0;
+}
+.threshold input[type="number"] {
+  min-width: 0;
+}
+.threshold input[type="checkbox"],
+.checks input[type="checkbox"] {
+  margin-inline: 2px 6px;
+}

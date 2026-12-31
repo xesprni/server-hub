@@ -1,7 +1,7 @@
 import { monitoring } from "../monitor/api";
 import { useFleetFeed } from "../monitor/fleet/useFleetFeed";
 import { phrase } from "../locale";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   output as result,
   type Account,
@@ -40,7 +40,9 @@ export function useConsole() {
     /^[\w.-]+$/.test(detail) &&
     ["releases", "subscriptions", "hosts", "monitor"].includes(page);
   const current = rows[0];
+  const generation = useRef(0);
   const refresh = async () => {
+    const id = ++generation.current;
     setError("");
     if (!pages.length) return;
     try {
@@ -48,16 +50,20 @@ export function useConsole() {
         page === "monitor"
           ? await monitoring.snapshot(selected ? detail : undefined)
           : await resource(path, selected ? detail : "", location.search);
+      if (generation.current !== id) return;
       setRows(data);
       setLast(Date.now());
     } catch (e) {
+      if (generation.current !== id) return;
       if (page === "monitor") setRows([]);
       setError(String(e));
       if (!account.active()) setMe(undefined);
     }
   };
   const connected = useFleetFeed(
-    !!me && page === "monitor" && !selected && !!rows.length,
+    me && page === "monitor" && !selected
+      ? rows.map((row) => row.id).join("|")
+      : "",
     setRows,
     setLast,
     refresh,

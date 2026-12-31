@@ -13,8 +13,10 @@ try {
   p.on("pageerror", (e) => errors.push(e.message));
   await p.goto(root);
   await p.locator("input").fill(process.env.BOOTSTRAP_KEY);
-  await p.locator("button").click();
-  await p.locator("td a").first().waitFor({ timeout: 8000 });
+  await p.getByRole("button", { name: "登录", exact: true }).click();
+  await p
+    .getByRole("heading", { name: "监控总览", exact: true })
+    .waitFor({ timeout: 8000 });
   for (const route of ["/releases", "/subscriptions"]) {
     await p.goto(root + route);
     await p.locator("td a").first().click({ timeout: 5000 });

@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
-import { trace } from "../console/src/chart.ts";
+import { geometry } from "../console/src/chart.ts";
 const { chromium } = createRequire(import.meta.url)(
   process.env.PLAYWRIGHT || "playwright",
 );
@@ -11,7 +11,7 @@ const {
   BOOTSTRAP_KEY: key,
 } = process.env;
 for (const url of [hub, site]) assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(url));
-assert.equal(trace([{ value: 1, at: 4 }], "host", "live").dots[0].x, 300);
+assert.equal(geometry([{ value: 1, at: 4 }], 4, 4).dots[0].x, 300);
 const name = "rules" + randomUUID();
 async function send(
   path,

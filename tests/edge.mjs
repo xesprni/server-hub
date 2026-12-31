@@ -25,6 +25,7 @@ const checks = [
   ["/", 200, "text/html"],
   ["/index.html", 200, "text/html"],
   ["/hosts", 200, "text/html"],
+  ["/display-grants", 200, "text/html"],
   ["/subscriptions/12", 200, "text/html"],
   ["/releases/4", 200, "text/html"],
   [js, 200, "javascript"],

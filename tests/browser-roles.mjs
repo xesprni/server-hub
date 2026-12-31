@@ -49,8 +49,13 @@ async function page(path, token) {
 }
 try {
   const p = await page("/monitor", viewer.key);
-  await p.getByRole("link", { name: "详情" }).click();
-  await p.getByLabel("指标来源").waitFor();
+  await p
+    .locator('a[href="/monitor/' + id + '"]')
+    .filter({ hasText: id })
+    .click();
+  await p
+    .getByRole("button", { name: "放大CPU 使用率", exact: true })
+    .waitFor();
   assert.equal(await p.getByText("告警规则", { exact: true }).count(), 0);
   assert.equal(await p.locator("[role=alert]").count(), 0);
   const a = await page("/machines", key);

@@ -6,7 +6,7 @@ import type { Snapshot } from "../../telemetry";
 // One stream per visible dashboard. Coalesce bursts without touching focus
 // or reordering the card that is being operated by keyboard.
 export function useFleetFeed(
-  enabled: boolean,
+  enabled: string,
   update: Dispatch<SetStateAction<RecordItem[]>>,
   stamp: (t: number) => void,
   refresh: () => Promise<void>,

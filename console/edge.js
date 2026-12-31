@@ -1,5 +1,5 @@
 const route =
-  /^\/(?:hosts|upgrades|notifications|quota-events|monitor|releases|artifacts|release-policies|nodes|machines|subscriptions|traffic|roles|grants|audit-events)(?:\/[a-zA-Z0-9_.-]+)?\/?$/;
+  /^\/(?:hosts|upgrades|notifications|quota-events|monitor|releases|artifacts|release-policies|nodes|machines|subscriptions|traffic|roles|grants|display-grants|audit-events)(?:\/[a-zA-Z0-9_.-]+)?\/?$/;
 function policy(env) {
   const origins = ["'self'"];
   if (env)

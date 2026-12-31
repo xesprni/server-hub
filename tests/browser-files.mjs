@@ -211,7 +211,7 @@ try {
   const other = await browser.newPage();
   await other.goto(root);
   await other.locator("input").fill(user.key);
-  await other.locator("button").click();
+  await other.getByRole("button", { name: "登录", exact: true }).click();
   await other.locator("nav a").first().waitFor();
   assert.deepEqual(await other.locator("nav a").allTextContents(), ["流量"]);
   console.log("PASS browser 420123-byte round trip and restricted menu");

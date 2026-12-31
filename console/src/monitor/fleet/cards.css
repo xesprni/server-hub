@@ -1,0 +1,168 @@
+.machine {
+  padding: 16px 18px 13px;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.machine:hover,
+.plot:hover {
+  border-color: var(--accent);
+}
+.identity > div {
+  flex: 1;
+  min-width: 0;
+}
+.identity b {
+  font-size: 18px;
+  letter-spacing: -0.3px;
+  font-weight: 620;
+}
+.identity small,
+.identity b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.identity svg {
+  color: var(--muted);
+}
+.health {
+  color: var(--status);
+  font-size: 13px;
+  font-weight: 550;
+}
+.health::before {
+  content: "";
+  display: inline-block;
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 6px;
+}
+.gauges,
+.routes,
+.rates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.gauge {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  font-size: 13px;
+  gap: 5px;
+  --gauge: var(--accent);
+}
+.gauge:nth-child(2) {
+  --gauge: var(--blue);
+}
+.gauge.hot {
+  --gauge: var(--heat);
+}
+.gauge > div {
+  grid-column: 1/-1;
+  grid-row: 2;
+  background: var(--rule);
+  height: 5px;
+  border-radius: 4px;
+}
+.gauge > div > div {
+  background: var(--gauge);
+  height: 100%;
+  border-radius: 4px;
+}
+.gauge strong,
+.rates span,
+.routes b,
+.usage strong {
+  font-weight: 550;
+}
+.mode1 .gauge {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.gauge svg {
+  width: 70px;
+  stroke: var(--rule);
+  stroke-width: 3;
+  fill: none;
+  transform: rotate(-90deg);
+}
+.gauge circle + circle {
+  stroke: var(--gauge);
+}
+.mode1 strong:not(.usage strong) {
+  position: absolute;
+  bottom: 25px;
+  font-size: 12px;
+}
+.rates {
+  grid-template-columns: 1fr 1fr;
+}
+.rates span:last-child {
+  justify-content: end;
+}
+.usage {
+  justify-content: space-between;
+  margin-top: -6px;
+  font-size: 13px;
+}
+.usage span {
+  color: var(--muted);
+}
+.routes {
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  gap: 4px;
+  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+  font-size: 13px;
+  align-self: start;
+}
+.routes > * {
+  overflow-wrap: anywhere;
+}
+.routes b {
+  display: block;
+  white-space: nowrap;
+}
+.mode2 {
+  grid-template-columns: 100%;
+  gap: 6px;
+}
+@media (min-width: 1250px) {
+  .mode2 .machine {
+    grid-template-columns: 1.2fr 1.2fr 0.72fr 1.25fr;
+    align-items: center;
+    padding: 12px;
+    gap: 6px 20px;
+  }
+  .mode2 .identity,
+  .mode2 .gauges,
+  .mode2 .routes {
+    grid-row: span 2;
+  }
+  .mode2 .rates,
+  .mode2 .usage {
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
+    display: flex;
+    font-size: 12px;
+  }
+  .mode2 .routes {
+    grid-column: 4;
+    grid-row: 1/3;
+    border-top: 0;
+    padding-top: 0;
+  }
+  .mode2 .gauges {
+    gap: 10px;
+  }
+  .mode2 .gauge {
+    font-size: 12px;
+  }
+}

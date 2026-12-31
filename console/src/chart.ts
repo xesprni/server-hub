@@ -1,64 +1,55 @@
 import type { Point } from "./models";
-export function trace(series: Point[], source: string, range: string) {
-  const service = source.startsWith("svc-"),
-    max =
-      source === "host" ? 100 : Math.max(1, ...series.map((r) => r.value || 0));
-  const start = series[0]?.at || 0,
-    width = Math.max(1, (series.at(-1)?.at || 0) - start);
-  const deltas = series
-    .slice(1)
-    .map((r, i) => r.at - series[i].at)
-    .filter((n) => n > 0)
-    .sort((a, b) => a - b);
-  const interval =
-    range === "live" ? deltas[Math.floor((deltas.length - 1) / 2)] || 60 : 3600;
-  const path = series
-    .map((r, i) => {
-      if (r.value == null) return "";
-      const prev = series[i - 1];
-      const connect =
-        prev?.value != null && r.at - prev.at <= (prev.gap ?? interval) * 1.6;
-      return (
-        (connect ? "L" : "M") +
-        [((r.at - start) * 600) / width, 110 - (r.value * 100) / max].join(",")
-      );
-    })
-    .join(" ");
-  const last = series.at(-1)?.value;
-  const unit = [
-    "host",
-    "resource-memory",
-    "resource-gpu",
-    "resource-disk",
-  ].includes(source)
-    ? "%"
-    : ["resource-rx", "resource-tx"].includes(source)
-      ? " B/s"
-      : source.startsWith("resource-")
-        ? ""
-        : " ms";
-  const label =
-    last == null
-      ? "—"
-      : service
-        ? (last * 100).toFixed(1) + "% 可用"
-        : last.toFixed(1) + unit;
-  const dots = series.flatMap((p, i) => {
-    if (p.value == null) return [];
-    const prior = series[i - 1],
-      next = series[i + 1];
-    if (
-      (prior?.value != null &&
-        p.at - prior.at <= (prior.gap ?? interval) * 1.6) ||
-      (next?.value != null && next.at - p.at <= (p.gap ?? interval) * 1.6)
-    )
-      return [];
-    return [
-      {
-        x: series.length === 1 ? 300 : ((p.at - start) * 600) / width,
-        y: 110 - (p.value * 100) / max,
-      },
-    ];
-  });
-  return { path, label, dots };
+
+// Null values and missing intervals start new paths. A lone observation
+// needs its own marker because a move-only SVG subpath is invisible.
+export function geometry(
+  points: Point[],
+  from: number,
+  to: number,
+  scale?: number,
+) {
+  const peak = points.reduce((m, p) => Math.max(m, p.value ?? 0), 0);
+  const max = scale || Math.max(peak, 1);
+  const x = (at: number) =>
+    to === from ? 300 : (600 * (at - from)) / (to - from);
+  const y = (value: number) => 110 - (100 * value) / max;
+  const dots: { x: number; y: number }[] = [];
+  const segments: string[] = [];
+  let segment = "";
+  function finish() {
+    if (!segment) return;
+    segments.push(segment);
+    segment = "";
+  }
+  const joins = (a?: Point, b?: Point) =>
+    a?.value != null && b?.value != null && b.at - a.at <= 1.6 * (a.gap ?? 60);
+  for (const [i, p] of points.entries()) {
+    if (p.value == null) {
+      finish();
+      continue;
+    }
+    if (!joins(points[i - 1], p)) finish();
+    const position = { x: x(p.at), y: y(p.value) };
+    if (!segment && !joins(p, points[i + 1])) dots.push(position);
+    segment +=
+      (segment ? "L" : "M") +
+      position.x.toFixed(2) +
+      "," +
+      position.y.toFixed(2);
+  }
+  finish();
+  return { peak, dots, path: segments.join(" "), x, y };
+}
+
+export function readingAt(data: Point[], at?: number) {
+  if (at == null) return data.at(-1);
+  let lo = 0,
+    hi = data.length;
+  while (lo < hi) {
+    const m = (lo + hi) >>> 1;
+    if (data[m].at <= at) lo = m + 1;
+    else hi = m;
+  }
+  const value = data[lo - 1];
+  return value && at - value.at < (value.gap ?? 60) ? value : undefined;
 }

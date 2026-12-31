@@ -17,6 +17,8 @@ import { Button } from "./ui/button";
 import "./style.css";
 import "./monitor.css";
 import "./themes.css";
+import "./ui/motion.css";
+import { Loading } from "./ui/loading";
 import { Appearance } from "./appearance";
 import { Overview } from "./overview";
 import type { Snapshot } from "./telemetry";
@@ -186,9 +188,20 @@ function App() {
                 </Button>
               )}
           </div>
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <p role="alert">
+              {error}{" "}
+              {page === "monitor" && (
+                <Button variant="outline" onClick={refresh}>
+                  {phrase("重试")}
+                </Button>
+              )}
+            </p>
+          )}
           {!pages.length ? (
             <p>{phrase("此账号尚未分配菜单权限。")}</p>
+          ) : page === "monitor" && !rows.length && !error && !last ? (
+            <Loading />
           ) : page === "monitor" && !selected ? (
             <Overview
               rows={rows as Snapshot[]}

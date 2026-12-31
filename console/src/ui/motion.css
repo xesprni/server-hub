@@ -1,0 +1,122 @@
+@keyframes hub-enter {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes hub-drawer {
+  from {
+    translate: -16px 0;
+    opacity: 0.5;
+  }
+}
+@keyframes hub-shade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hub-graph {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes hub-loading {
+  to {
+    background-position: -200% center;
+  }
+}
+@keyframes hub-fill {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes hub-orbit {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+.loading-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 14px;
+}
+.loading-grid > div {
+  border-radius: 10px;
+  height: 180px;
+  background: linear-gradient(100deg, var(--rule), var(--paper), var(--rule));
+  background-size: 200% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gate form,
+  .workspace > article,
+  .overview,
+  .machines,
+  .workspace > .scroll,
+  .atlas,
+  [role="alert"],
+  .clear-filter,
+  .notice {
+    animation: hub-enter 0.28s cubic-bezier(0.2, 0.72, 0.3, 1) both;
+  }
+  .machines .machine {
+    animation: hub-shade 0.2s ease-out both;
+  }
+  .dialog,
+  .zoom {
+    animation: hub-enter 0.19s ease-out;
+  }
+  .shade {
+    animation: hub-shade 0.16s ease-out;
+  }
+  .loading-grid > div {
+    animation: hub-loading 1.5s ease-in-out infinite;
+  }
+  .wave:not([d=""]) {
+    animation: hub-graph 0.45s ease-out both;
+    transition: d 0.26s linear;
+  }
+  .gauge > div > div {
+    transform-origin: left;
+    animation: hub-fill 0.42s ease-out;
+    transition: width 0.3s ease;
+  }
+  .gauge circle + circle {
+    animation: hub-orbit 0.42s ease-out;
+    transition: stroke-dasharray 0.3s ease;
+  }
+  .machine,
+  .modes button,
+  .plot,
+  .pin,
+  nav a,
+  .health,
+  .distribution a {
+    transition:
+      color 0.2s,
+      background-color 0.2s,
+      border-color 0.2s,
+      box-shadow 0.2s;
+  }
+  aside.open {
+    animation: hub-drawer 0.24s ease-out;
+  }
+  .pin {
+    animation: hub-shade 0.28s ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
