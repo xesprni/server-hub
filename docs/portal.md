@@ -9,7 +9,7 @@
 1. 为 DB_OWNER_KEY、DB_APP_KEY、HUB_MIGRATION_KEY、PORTAL_MIGRATION_KEY、PORTAL_APP_KEY、BOOTSTRAP_KEY、PORTAL_KEY 分别生成 32 字节随机值，使用十六进制表示。保留 PORTAL_KEY 的备份，它保护会话、邮件挑战指纹和验证器种子。更换它会使存量凭证不可用。
 2. 停止写入并由专用数据库管理作业以 psql 执行 deploy/identities.sql。只有管理作业接触建库密钥。它把历史 Hub 对象移交给 hub_owner，并创建 portal_owner 拥有的独立 Schema。两名所有者均 NOLOGIN，不使用跨域外键。
 3. 在独立进程中给 hub-api migrate 传入 hub_migrator 对应的 DATABASE_URL 及 BOOTSTRAP_KEY。迁移池切换到 hub_owner 并固定 public。旧 17 个迁移和校验和不变。初始化管理员沿用既有首次插入语义。
-4. 仅给 portal-api migrate 传入 portal_migrator 对应的 DATABASE_URL。专用连接切换为 portal_owner，固定 portal，校验当前 Schema 与历史属主后执行两笔 SQLx 迁移。公开启动路径不运行迁移。
+4. 仅给 portal-api migrate 传入 portal_migrator 对应的 DATABASE_URL。专用连接切换为 portal_owner，固定 portal，校验当前 Schema 与历史属主后执行三笔 SQLx 迁移。公开启动路径不运行迁移。
 5. 由数据库管理作业按顺序执行 deploy/runtime.sql 和 deploy/portal-grants.sql。前者使用 APP_KEY，即 DB_APP_KEY。运行时池分别固定 pg_catalog、业务 Schema 和末位 pg_temp。复验两条 _sqlx_migrations 历史、角色越权负例和旧业务后，才开放服务。
 6. Compose 的授权镜像仅打包受审脚本。数据库只挂命名卷。默认启动 Hub，COMMERCE_ENABLED 默认关闭。通过 portal profile 选择公开 API，PORTAL_WRITES 默认关闭。显式设定 PORTAL_ORIGIN、PORTAL_PORT，并保证前端同源入口与内网管理台分别隔离。可先用 docker compose 的 config -q 检查配置，不打印解析后的秘密。
 
@@ -24,9 +24,15 @@
 ## 服务与前端
 
 - 按域组织 routes、domain、service 和 repository。账户偏好通过认证域门面复用持锁的身份校验，所有者取自会话。绑定材料只在本人刚验证密码的流程中显示。口令使用 Argon2id，令牌按用途以 HMAC 摘要存储，TOTP 种子使用随机 nonce 的 AES-GCM 并绑定客户 ID。前端和服务端错误通过稳定 code 和 params 关联。消息、收据、导入名按当前版本或未来业务快照继承。
-- 在 portal 和 console 分别运行 npm ci 和 npm run build。静态资源与 edge.js 组成各自的部署单元。Portal 边缘的 PORTAL_API 指向专用上游，PORTAL_ORIGIN 与浏览器入口完全一致。公网只允许列明的 /api 请求，路径剥离前缀后转发，/ready 留在私网。生产入口要求 HTTPS。真实反代部署应再按来源施加独立速率和体积限制，Rust 服务仅信任直连地址。控制台的 VITE_HUB、VITE_MONITOR 与边缘白名单保持一致。
+- 在 portal 和 console 分别运行 npm ci 和 npm run build。静态资源与 edge.js 组成各自的部署单元。Portal 边缘的 PORTAL_API 指向专用上游，PORTAL_ORIGIN 与浏览器入口完全一致。公网只允许列明的 /api 请求，路径剥离前缀后转发，/ready 留在私网。生产入口要求 HTTPS。真实反代部署应再按来源施加独立速率和体积限制。控制台的 VITE_HUB、VITE_MONITOR 与边缘白名单保持一致。
 - 新语种增加 portal/locales 下的区域目录，提供 meta.json 和现有各命名空间。meta 包含 tag、aliases、dir、name、english、short、region 与扁平 fallback 顺序。两个前端和门户构建脚本自动发现。重新构建语言资产后，由运营补齐商品文案和站点口号。已有语言内容修订无需重新构建。
 - 本地验证采用 cargo build --locked -p portal-api --features local-mailbox 的调试产物。仅当监听地址与明文站点来源都位于回环且 PORTAL_MAILBOX 指向 0700 私有绝对目录时，才可写 0600 单次回执。PORTAL_WRITES=1 才允许写。不得提供静态访问该目录的路由。默认产物和优化发布产物拒绝该开关。真实邮件适配尚未开放，生产注册与找回会保持不可用。
+
+## 反代与客户端地址
+
+未设置 TRUSTED_PROXY_CIDRS 时，写请求按 TCP 对端计数。直接部署保持此默认值。反代部署时只填写直连网关和内部转发节点实际占用的 CIDR，以逗号分隔。限制来源网络，确保只有这些转发节点才能从受信地址连接后端。禁止把普通访客网段、公网通配段或共享出口无条件加入。CLIENT_IP_HEADER 默认 X-Portal-Client-IP，两端须配置相同的单一地址头。可选 X-Forwarded-For 等 X- 前缀头、CF-Connecting-IP 或 True-Client-IP，禁止复用 CSRF 头。
+
+边缘先清除外部转发链，只从宿主提供的 clientAddress() 套接字适配器或 Workers 平台提供的 CF-Connecting-IP 取单一来源值。自建代理必须覆盖访客提供的头，内部每一跳只能追加它实际观察到的上游地址。后端仅在 TCP 对端受信时读取该头，合并多个字段并自右向左剥除受信代理，按最右非代理 IPv4 或 IPv6 地址限流。无效、空缺、超过 32 跳或全部受信时保守地使用对端地址。IPv4 映射地址归一化为 IPv4，转发格式只接受纯地址。每来源每分钟上限仍为 120 次写入。链路无可信来源时不要对公网开放共享代理。
 
 ## 运营权限
 

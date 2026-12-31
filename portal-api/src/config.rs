@@ -4,6 +4,7 @@ pub struct Settings {
     pub(crate) key: [u8; 32],
     pub(crate) mailbox: Option<PathBuf>,
     pub(crate) writes: bool,
+    pub(crate) proxy: crate::domain::proxy::Proxy,
 }
 impl Settings {
     pub fn load(bind: std::net::SocketAddr) -> anyhow::Result<Self> {
@@ -38,6 +39,10 @@ impl Settings {
             }
         }
         Ok(Self {
+            proxy: crate::domain::proxy::Proxy::parse(
+                &env::var("TRUSTED_PROXY_CIDRS").unwrap_or_default(),
+                &env::var("CLIENT_IP_HEADER").unwrap_or_else(|_| "X-Portal-Client-IP".into()),
+            )?,
             origin,
             key,
             mailbox,

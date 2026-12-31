@@ -141,6 +141,47 @@ def check(env, *args):
     )
 
 
+def proxy_cases(env):
+    # This cluster was just created and contains no other traffic.
+    docker_cmd = docker + ["exec", env["LAB_DB"]]
+    for mode, ranges in (
+        ("direct", ""),
+        ("untrusted", "192.0.2.0/24"),
+        ("trusted", "127.0.0.1/32"),
+    ):
+        origin = "http://" + loopback()
+        with server(
+            "portal-api",
+            DATABASE_URL=env["PORTAL_URL"],
+            PORTAL_WRITES="1",
+            PORTAL_KEY=env["PORTAL_KEY"],
+            PORTAL_ORIGIN=origin,
+            CLIENT_IP_HEADER="X-Test-Client",
+            TRUSTED_PROXY_CIDRS=ranges,
+        ) as api:
+            subprocess.run(
+                ["node", "tests/portal-proxy.mjs", mode],
+                env={**base, "PORTAL_ORIGIN": origin, "TEST_PORTAL": api},
+                check=True,
+            )
+        subprocess.run(
+            docker_cmd
+            + [
+                "psql",
+                "-Xq",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-U",
+                "postgres",
+                "-d",
+                "hub",
+                "-c",
+                "TRUNCATE portal.rate_limits",
+            ],
+            check=True,
+        )
+
+
 def contracts(env):
     env["PORTAL_ORIGIN"] = "http://" + loopback()
     with tempfile.TemporaryDirectory() as directory:
@@ -169,4 +210,5 @@ if __name__ == "__main__":
         with database() as env:
             check(env, "portal_db", variant)
             check(env, "schema")
+            proxy_cases(env)
             contracts(env)

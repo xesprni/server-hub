@@ -50,6 +50,25 @@ export default {
       if (method !== "GET" && request.headers.get("origin") !== url.origin)
         return fail(403);
       const headers = new Headers();
+      // The socket adapter is supplied by the host. On Workers the platform
+      // replaces CF-Connecting-IP. Never reuse a visitor's forwarding chain.
+      const source =
+        typeof env.clientAddress === "function"
+          ? env.clientAddress()
+          : request.cf
+            ? request.headers.get("cf-connecting-ip")
+            : null;
+      const field = (env.CLIENT_IP_HEADER ?? "X-Portal-Client-IP")
+        .trim()
+        .toLowerCase();
+      if (
+        !/^(?:x-[a-z0-9-]+|true-client-ip|cf-connecting-ip)$/.test(field) ||
+        field === "x-portal-csrf" ||
+        field.length > 64
+      )
+        return fail(503);
+      if (source && /^[a-f0-9:.]{2,45}$/i.test(source))
+        headers.set(field, source);
       const session =
         url.protocol === "https:"
           ? "__Host-portal"

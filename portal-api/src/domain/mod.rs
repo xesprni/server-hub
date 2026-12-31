@@ -1,3 +1,4 @@
+pub(crate) mod proxy;
 use serde::{Deserialize, Serialize};
 pub(crate) use serde_json::{Value as V, json};
 pub(crate) use uuid::Uuid;

@@ -16,12 +16,22 @@ fn value(h: &HeaderMap, k: &str) -> String {
         .to_owned()
 }
 fn cookie(h: &HeaderMap, k: &str) -> String {
-    value(h, "cookie")
-        .split(';')
+    let mut matches = h
+        .get_all("cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|line| line.split(';'))
         .filter_map(|s| s.trim().split_once('='))
-        .find(|(n, _)| *n == k)
-        .map(|(_, v)| v.to_owned())
-        .unwrap_or_default()
+        .filter(|(n, _)| *n == k);
+    let first = matches.next().map(|(_, v)| v).unwrap_or_default();
+    if matches.next().is_some() {
+        String::new()
+    } else {
+        first.to_owned()
+    }
+}
+fn write(method: &Method) -> bool {
+    !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
 }
 fn session_name(api: &Portal) -> String {
     if api.config.origin.starts_with("https:") {
@@ -96,15 +106,27 @@ fn validate(api: &Portal, req: &Request, peer: SocketAddr) -> Result<Client> {
     let raw = cookie(h, &session_name(api));
     let client = Client {
         digest: auth::digest(&api.config.key, &raw),
-        source: peer.ip().to_string(),
+        source: api
+            .config
+            .proxy
+            .client(
+                peer.ip(),
+                h.get_all(&api.config.proxy.header)
+                    .iter()
+                    .map(|v| v.as_bytes()),
+            )
+            .to_string(),
         device: device(value(h, "user-agent")),
     };
-    if matches!(*req.method(), Method::POST | Method::PATCH | Method::PUT) {
+    if write(req.method()) {
         if !api.config.writes {
             return Err(Error::Unavailable);
         }
         if value(h, "origin") != api.config.origin
-            || value(h, "content-type").split(';').next() != Some("application/json")
+            || !value(h, "content-type")
+                .split(';')
+                .next()
+                .is_some_and(|s| s.trim().eq_ignore_ascii_case("application/json"))
         {
             return Err(Error::Denied);
         }
@@ -134,7 +156,7 @@ pub(crate) async fn guard(
 ) -> Response {
     let work = async {
         let client = validate(&api, &req, peer)?;
-        if matches!(*req.method(), Method::POST | Method::PATCH | Method::PUT) {
+        if write(req.method()) {
             auth::limit(&api, &format!("ip:{}", client.source), 60, 120).await?;
             if req.uri().path().starts_with("/me/mfa") || req.uri().path() == "/me/password" {
                 auth::limit(
@@ -166,4 +188,20 @@ pub(crate) async fn guard(
         .entry("x-request-id")
         .or_insert_with(|| Uuid::new_v4().to_string().parse().unwrap());
     r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn multiple_cookie_fields_and_mutating_methods() {
+        let mut h = HeaderMap::new();
+        h.append("cookie", "other=1".parse().unwrap());
+        h.append("cookie", "unrelated=2; sid=abc==".parse().unwrap());
+        assert_eq!(cookie(&h, "sid"), "abc==");
+        h.append("cookie", "sid=different".parse().unwrap());
+        assert!(cookie(&h, "sid").is_empty());
+        assert!(write(&Method::DELETE));
+        assert!(!write(&Method::HEAD));
+    }
 }
