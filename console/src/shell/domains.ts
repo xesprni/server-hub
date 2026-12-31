@@ -97,6 +97,7 @@ export function canVisit(me: Account | undefined, key: string) {
   if (key.startsWith("commerce/"))
     return (
       me.commerce === true &&
+      (key !== "commerce/channels" || capability(me, "commerce.global")) &&
       !me.scope &&
       (!me.menus?.length ||
         me.menus.includes(
