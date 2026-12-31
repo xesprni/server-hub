@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=migrations");
     println!("cargo:rerun-if-changed=../portal/locales");
     let mut packages = Vec::new();
     for entry in std::fs::read_dir("../portal/locales").unwrap() {

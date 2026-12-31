@@ -86,8 +86,11 @@ if __name__ == "__main__":
     )
     setup()
     setup()
+    from portal_acl import atomic_replay
+
+    atomic_replay(sql)
     assert sql("SELECT count(*) FROM public._sqlx_migrations") == "17"
-    assert sql("SELECT count(*) FROM portal._sqlx_migrations") == "2"
+    assert sql("SELECT count(*) FROM portal._sqlx_migrations") == "3"
     assert sql("SHOW search_path", "portal_runtime") == "pg_catalog, portal, pg_temp"
     assert sql("SHOW search_path", "hub_app") == "pg_catalog, public, pg_temp"
     assert sql("SELECT count(*) FROM portal.live_site", "portal_runtime") == "1"
@@ -101,7 +104,7 @@ if __name__ == "__main__":
             == "1"
         )
         sql("SELECT * FROM public.unrelated", "hub_app", True)
-    n = 0
+    n = 2  # two additional post-replay refusals in atomic_replay
     for schema, owner in (("public", "hub_owner"), ("portal", "portal_owner")):
         sql(
             f"SET ROLE {owner}; SET search_path={schema}; CREATE TABLE acl_future(id bigserial);"
