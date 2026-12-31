@@ -1,138 +1,170 @@
-import { Check, LoaderCircle } from "lucide-react";
-import { ButtonLabel } from "../ui/button";
-import { groupName } from "../monitor/fleet/locations";
-import { channelName } from "../presentation/alerts";
-import { NativeSelect } from "../ui/controls";
 import { useState } from "react";
 import { phrase, txt } from "../locale";
-import { RuleFields } from "../ruleFields";
-import { useRules } from "./useRules";
-import { type Snapshot, lineName } from "../telemetry";
+import { type Snapshot, lineName, risk } from "../telemetry";
 import { priority } from "../monitor/fleet/metrics";
-function Builder({ host, revision }: { host: Snapshot; revision: number }) {
-  const { data, error, busy, saved, save, reload } = useRules(
-    host.id,
-    revision,
-  );
+import { groupName } from "../monitor/fleet/locations";
+import { Button } from "../ui/button";
+import { NativeSelect } from "../ui/controls";
+import { QueryState } from "../ui/QueryState";
+import { Dialog } from "../ui/controls";
+import { RuleFields } from "../ruleFields";
+import { useFormDraft } from "../hooks/useDraft";
+import { useRules } from "./useRules";
+
+function Policy({
+  host,
+  hosts,
+  select,
+  close,
+}: {
+  host: Snapshot;
+  hosts: Snapshot[];
+  select: (id: string) => void;
+  close: () => void;
+}) {
+  const { data, error, busy, saved, save, reload } = useRules(host.id, 0);
+  const draft = useFormDraft(!!data);
+  const title = phrase("配置监控规则");
+  const allow = () => !busy && draft.allow();
   return (
-    <div className="govern-grid">
-      <section>
-        {error && (
-          <div className="system-banner crit" role="alert">
-            {error}
-            <button className="btn btn-secondary" onClick={reload}>
-              {phrase("重试")}
-            </button>
-          </div>
-        )}
-        {saved && (
-          <div className="system-banner ok" role="status">
-            {txt("已保存，等待探针同步。", "Saved. Awaiting agent sync.")}
-          </div>
-        )}
-        {data ? (
-          <form
-            key={data.revision}
-            className="panel rule-builder"
-            onSubmit={(e) => {
-              e.preventDefault();
-              save(new FormData(e.currentTarget));
-            }}
-          >
-            <RuleFields rules={data.rules} />
-            <button
-              className="btn btn-primary"
-              disabled={busy}
-              aria-busy={busy}
-            >
-              {busy ? <LoaderCircle className="btn-progress" /> : <Check />}
-              <ButtonLabel
-                active={busy}
-                idle={phrase("配置监控规则")}
-                alternate={phrase("操作中…")}
-              />
-            </button>
-          </form>
-        ) : (
-          !error && <div className="skeleton h-64" />
-        )}
-      </section>
-      <section className="panel">
-        <h2 className="section-title">
-          {txt("当前策略与生效范围", "Current policy")}
+    <Dialog title={title} drawer close={close} canDismiss={allow}>
+      <section className="dialog">
+        <h2>
+          {title}
+          <Button variant="ghost" data-dismiss>
+            {phrase("关闭")}
+          </Button>
         </h2>
-        <dl className="facts">
-          <dt>{phrase("主机")}</dt>
-          <dd>{host.id}</dd>
-          <dt>{phrase("主机组")}</dt>
-          <dd>{groupName(host.grp)}</dd>
-          <dt>{txt("线路", "Paths")}</dt>
-          <dd>{host.probes?.map((k) => lineName(k)).join(", ") || "—"}</dd>
-          <dt>{phrase("修订版")}</dt>
-          <dd>{data?.revision ?? "—"}</dd>
-          <dt>{phrase("通知渠道")}</dt>
-          <dd>
-            {(data?.rules.channels as string[] | undefined)
-              ?.map(channelName)
-              .join(", ") || "—"}
-          </dd>
-        </dl>
+        <label>
+          {txt("应用于", "Apply to")}
+          <NativeSelect
+            value={host.id}
+            onChange={(e) => {
+              if (allow()) select(e.target.value);
+            }}
+            aria-label={phrase("主机")}
+          >
+            {hosts.map((h) => (
+              <option key={h.id}>{h.id}</option>
+            ))}
+          </NativeSelect>
+        </label>
         <p className="hint">
+          {groupName(host.grp)} · {phrase("修订版")} {data?.revision ?? "—"} ·{" "}
           {txt(
-            "仅修改所选主机。线路目标需同时在本地允许列表和探测策略内。",
-            "Applies to the selected host. Probe names must be locally approved.",
+            "线路必须在本地允许范围内。",
+            "Targets must be locally approved.",
           )}
         </p>
+        <QueryState
+          state={{
+            loading: !data && !error,
+            error,
+            reload: () => {
+              if (allow()) reload();
+            },
+          }}
+        />
+        {saved && (
+          <p role="status">
+            {txt("已保存，等待探针同步。", "Saved. Awaiting agent sync.")}
+          </p>
+        )}
+        {data && (
+          <form
+            className="rule-builder"
+            ref={draft.capture}
+            onInput={draft.track}
+            onChange={draft.track}
+            onClick={draft.track}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await save(new FormData(e.currentTarget))) close();
+            }}
+          >
+            <RuleFields rules={data.rules} host={host.id} />
+            <div className="actions">
+              <Button disabled={busy}>{title}</Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  if (allow()) reload();
+                }}
+              >
+                {txt("重新读取", "Reload rules")}
+              </Button>
+            </div>
+          </form>
+        )}
       </section>
-    </div>
+    </Dialog>
   );
 }
-export function Alerts({
-  hosts,
-  revision,
-}: {
-  hosts: Snapshot[];
-  revision: number;
-}) {
+export function Alerts({ hosts }: { hosts: Snapshot[] }) {
   const [id, pick] = useState("");
-  const target =
-    hosts.find((h) => h.id === id) ??
-    [...hosts]
-      .sort((a, b) => priority(b) - priority(a))
-      .find((h) => h.online) ??
-    hosts[0];
+  const target = hosts.find((h) => h.id === id);
+  const [search, find] = useState("");
+  const rows = [...hosts]
+    .sort((a, b) => priority(b) - priority(a))
+    .filter((h) =>
+      (h.id + " " + h.grp).toLowerCase().includes(search.toLowerCase()),
+    );
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1 className="page-title">
-            {txt("告警规则与通知中心", "Alerts and notifications")}
-          </h1>
-          <p className="page-head-sub">
-            {txt(
-              "配置采集间隔、线路目标、通知渠道和资源阈值。",
-              "Manage sampling, paths, notifications and resource limits.",
-            )}
-          </p>
-        </div>
+      <div className="line">
+        <h1>{txt("告警规则与通知中心", "Alerts and notifications")}</h1>
+        <input
+          type="search"
+          aria-label={phrase("搜索主机")}
+          placeholder={phrase("搜索主机")}
+          onChange={(e) => find(e.target.value)}
+        />
+      </div>
+      <div className="scroll">
+        <table className="data-table">
+          <thead>
+            <tr>
+              {[
+                phrase("主机"),
+                phrase("主机组"),
+                phrase("状态"),
+                txt("探测线路", "Paths"),
+                txt("离线阈值", "Offline threshold"),
+                phrase("操作"),
+              ].map((t) => (
+                <th key={t}>{t}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((h) => (
+              <tr key={h.id} className="interactive" onClick={() => pick(h.id)}>
+                <td>{h.id}</td>
+                <td>{groupName(h.grp)}</td>
+                <td>{risk(h)}</td>
+                <td>{h.probes?.map((k) => lineName(k)).join(" · ") || "—"}</td>
+                <td>{h.timeout ? h.timeout + " s" : "—"}</td>
+                <td>
+                  <Button variant="outline">
+                    {txt("编辑告警规则", "Edit rules")}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!rows.length && <p>{phrase("没有匹配的记录")}</p>}
       </div>
       {target && (
-        <>
-          <label className="target-host">
-            {txt("应用于", "Apply to")}
-            <NativeSelect
-              className="select"
-              value={target.id}
-              aria-label={phrase("主机")}
-              onChange={(e) => pick(e.target.value)}
-            >
-              {hosts.map((h) => (
-                <option key={h.id}>{h.id}</option>
-              ))}
-            </NativeSelect>
-          </label>
-          <Builder key={target.id} host={target} revision={revision} />
-        </>
+        <Policy
+          key={target.id}
+          host={target}
+          hosts={hosts}
+          select={pick}
+          close={() => pick("")}
+        />
       )}
     </>
   );

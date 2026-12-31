@@ -87,6 +87,7 @@ export function useDetail(
         const { rules, revision } = await monitoring.rules(id);
         edit({
           editor,
+          host: id,
           title:
             editor === "asset"
               ? phrase("保存地区与续费")

@@ -1,3 +1,4 @@
+import { useFormDraft } from "./hooks/useDraft";
 import { GroupField } from "./governance/Groups";
 import { Choices } from "./governance/Choices";
 import { optionName, systemName } from "./presentation/operations";
@@ -95,15 +96,21 @@ export function Editor({
   close: () => void;
 }) {
   const { save, error, busy } = useEditor(form, done);
+  const draft = useFormDraft(form.editor === "rules");
   return (
     <Dialog
       drawer={
         form.path !== "/monitor-settings" && Object.keys(form.values).length > 0
       }
+      canDismiss={() => !busy && draft.allow()}
       title={form.title}
       close={close}
     >
       <form
+        ref={draft.capture}
+        onInput={draft.track}
+        onChange={draft.track}
+        onClick={draft.track}
         className="dialog"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -144,7 +151,7 @@ export function Editor({
             asset={form.values.asset as import("./telemetry").Asset}
           />
         ) : form.editor === "rules" ? (
-          <RuleFields rules={form.values} />
+          <RuleFields host={form.host} rules={form.values} />
         ) : (
           Object.entries(form.values).map(([k, v]) =>
             ["group", "groups", "grp"].includes(k) ? (

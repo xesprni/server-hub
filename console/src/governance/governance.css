@@ -180,3 +180,22 @@ button.fleet-kpi {
 .more-actions .btn {
   justify-content: start;
 }
+
+.channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 254px), 1fr));
+  gap: 14px;
+  margin-block: 20px;
+}
+.channels > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 20px 15px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+}
+.configured {
+  color: var(--status-ok);
+}

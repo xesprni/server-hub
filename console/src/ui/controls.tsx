@@ -7,11 +7,13 @@ import { twMerge } from "tailwind-merge";
 export function Dialog({
   children,
   drawer = false,
+  canDismiss,
   close,
   title,
 }: {
   children: ReactNode;
   drawer?: boolean;
+  canDismiss?: () => boolean;
   close: () => void;
   title: string;
 }) {
@@ -20,7 +22,7 @@ export function Dialog({
   const dismissing = useRef(false);
   const dismiss = () => {
     const node = panel.current;
-    if (!node || dismissing.current) return;
+    if (!node || dismissing.current || (canDismiss && !canDismiss())) return;
     dismissing.current = true;
     const overlay = node.previousElementSibling;
     const entering = node

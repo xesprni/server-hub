@@ -46,6 +46,7 @@ export function useRules(host: string, revision: number) {
       const v = await monitoring.rules(host);
       set(v);
       notice(true);
+      return true;
     } catch {
       fail(
         txt(

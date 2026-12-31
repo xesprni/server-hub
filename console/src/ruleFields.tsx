@@ -1,3 +1,5 @@
+import { useChannels, ChannelState } from "./governance/Channels";
+import { QueryState } from "./ui/QueryState";
 import { timeInput } from "./presentation/terms";
 import { channels, priorities } from "./presentation/alerts";
 import { NativeSelect } from "./ui/controls";
@@ -6,7 +8,8 @@ import { useState } from "react";
 import { lineName, targetName } from "./telemetry";
 import type { Row } from "./models";
 
-export function RuleFields({ rules: r }: { rules: Row }) {
+export function RuleFields({ rules: r, host }: { rules: Row; host?: string }) {
+  const status = useChannels(host);
   const targets = (r.targets || {}) as Record<string, Row>;
   const [probes, set] = useState(((r.probes || []) as string[]).join(", "));
   const [mute, muteTo] = useState(timeInput(r.muteUntil));
@@ -149,6 +152,7 @@ export function RuleFields({ rules: r }: { rules: Row }) {
       </div>
       <fieldset className="checks">
         <legend>{phrase("通知渠道")}</legend>
+        <QueryState state={status} />
         {Object.entries(channels).map(([k, name]) => (
           <label key={k}>
             <input
@@ -159,7 +163,7 @@ export function RuleFields({ rules: r }: { rules: Row }) {
                 k,
               )}
             />
-            {name}
+            {name} <ChannelState id={k} data={status.data} />
           </label>
         ))}
         <label>

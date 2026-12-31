@@ -1,3 +1,4 @@
+const Channels = lazy(() => import("./governance/Channels"));
 const Reports = lazy(() => import("./governance/Reports"));
 import { lazy, Suspense } from "react";
 const DisplayAccess = lazy(() =>
@@ -167,6 +168,8 @@ function App() {
             <Loading />
           ) : state.overview && !rows.length ? (
             <StatePanel kind="empty" retry={refresh} />
+          ) : state.view === "channels" ? (
+            <Channels key={last} hosts={rows as Snapshot[]} />
           ) : state.view === "reports" ? (
             <Reports key={last} />
           ) : page.startsWith("routing") ? (
@@ -179,7 +182,7 @@ function App() {
           ) : page === "billing" ? (
             <Billing hosts={rows as Snapshot[]} />
           ) : page === "alerts" ? (
-            <Alerts hosts={rows as Snapshot[]} revision={last} />
+            <Alerts hosts={rows as Snapshot[]} />
           ) : page === "monitor" && !selected ? (
             <Overview
               rows={rows as Snapshot[]}
