@@ -32,6 +32,9 @@ def database():
         "PORTAL_APP_KEY",
         "BOOTSTRAP_KEY",
         "PORTAL_KEY",
+        "SETTLEMENT_KEY",
+        "HOOK_KEY",
+        "FULFILL_KEY",
     )
     keys = {k: secrets.token_hex(32) for k in variables}
     with ExitStack() as stack:

@@ -1,0 +1,76 @@
+\set ON_ERROR_STOP on
+BEGIN;
+GRANT USAGE ON SCHEMA public TO portal_owner,hub_fulfill;
+SET LOCAL ROLE hub_owner;
+CREATE OR REPLACE FUNCTION public.supply_service(service_id uuid,offer jsonb,sub bigint,link bigint,
+  deadline timestamptz,disable boolean,undo boolean) RETURNS jsonb
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE grp_name text=offer->>'group_code'; plan bigint=(offer->>'routing_id')::bigint;
+ spec_data jsonb; clock_s bigint=floor(extract(epoch FROM clock_timestamp())); expiry bigint=floor(extract(epoch FROM deadline));
+ sid bigint=sub; lid bigint=link; service_name text='svc-'||service_id::text;
+BEGIN
+ IF session_user<>'hub_fulfill' THEN RAISE EXCEPTION 'private delivery only' USING ERRCODE='42501'; END IF;
+ IF NOT undo THEN
+   PERFORM 1 FROM public.nodes WHERE grp=grp_name AND enabled AND NOT revoked AND ready
+     ORDER BY id LIMIT 1 FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'no usable delivery group'; END IF;
+   IF plan IS NOT NULL THEN
+     SELECT spec INTO spec_data FROM public.routing_plans WHERE id=plan AND enabled AND grp=grp_name
+        AND revision=(offer->>'routing_revision')::bigint FOR SHARE;
+     IF NOT FOUND OR spec_data->>'groupSubscription' IS NOT NULL OR spec_data ? 'proxyGroups' THEN
+       RAISE EXCEPTION 'routing plan unavailable'; END IF;
+     IF EXISTS(SELECT FROM jsonb_array_elements(spec_data->'sources') s WHERE NOT EXISTS(
+       SELECT FROM public.routing_sources r WHERE r.id=(s->>'id')::bigint AND r.enabled
+       AND NOT r.draft AND NOT r.deleted AND r.active<>'' AND r.grp IN (grp_name,'*'))) THEN
+       RAISE EXCEPTION 'source unavailable'; END IF;
+   END IF;
+ END IF;
+ IF sid IS NULL THEN
+   INSERT INTO public.subscriptions(name,token,credential,enabled,expires,quota,period,since,nodes,groups,changed)
+   VALUES(service_name,encode(sha256(uuid_send(gen_random_uuid())),'hex'),gen_random_uuid()::text,true,
+    expiry,(offer->>'quota_gb')::bigint*1000000000,(offer->>'period_days')::bigint*86400,clock_s,
+    ARRAY[]::bigint[],ARRAY[grp_name],clock_s) RETURNING id INTO sid;
+   IF plan IS NOT NULL THEN
+     -- Reserve a real merged binding, with no usable download capability.
+     -- Customer link issuance and rotation are separate, later operations.
+     INSERT INTO public.routing_links(plan,owner,name,kind,subscription,path,digest,enabled,expires,revision)
+     VALUES(plan,service_name,service_name,'merged',sid,CASE WHEN spec_data->>'client'='mihomo' THEN 'yaml' ELSE 'conf' END,
+      encode(sha256(uuid_send(gen_random_uuid())),'hex'),false,expiry,1) RETURNING id INTO lid;
+   END IF;
+ ELSE
+   UPDATE public.subscriptions SET expires=expiry,enabled=NOT disable,changed=clock_s
+   WHERE id=sid AND name=service_name AND groups=ARRAY[grp_name] AND (enabled OR undo);
+   IF NOT FOUND THEN RAISE EXCEPTION 'unowned subscription'; END IF;
+   IF plan IS NOT NULL THEN
+     UPDATE public.routing_links SET expires=expiry,revision=revision+1,enabled=false
+      WHERE id=lid AND subscription=sid AND public.routing_links.plan=(offer->>'routing_id')::bigint AND owner=service_name;
+     IF NOT FOUND THEN RAISE EXCEPTION 'unowned routing binding'; END IF;
+   END IF;
+ END IF;
+ INSERT INTO public.audit(actor,action,target,result,request_id)
+ VALUES('fulfillment',CASE WHEN undo THEN 'commerce.reversal' ELSE 'commerce.delivered' END,service_id::text,200,gen_random_uuid()::text);
+ RETURN jsonb_build_object('subscription',sid,'route',lid);
+END $$;
+REVOKE ALL ON FUNCTION public.supply_service(uuid,jsonb,bigint,bigint,timestamptz,boolean,boolean) FROM PUBLIC,hub_app,hub_fulfill;
+GRANT EXECUTE ON FUNCTION public.supply_service(uuid,jsonb,bigint,bigint,timestamptz,boolean,boolean) TO portal_owner;
+
+RESET ROLE;
+-- A managed subscription cannot be repurposed by the legacy operator API.
+SET LOCAL ROLE portal_owner;
+CREATE OR REPLACE FUNCTION portal.protect_mapping() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+ SET search_path=pg_catalog,portal,pg_temp AS $$
+BEGIN
+ IF session_user='hub_app' AND EXISTS(SELECT FROM customer_services WHERE
+   (TG_TABLE_NAME='subscriptions' AND subscription_id=OLD.id) OR
+   (TG_TABLE_NAME='routing_links' AND routing_link=OLD.id))
+ THEN RAISE EXCEPTION 'managed resource' USING ERRCODE='42501'; END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION portal.protect_mapping() FROM PUBLIC;
+RESET ROLE;
+CREATE OR REPLACE TRIGGER protected_service BEFORE UPDATE OR DELETE ON public.subscriptions
+ FOR EACH ROW EXECUTE FUNCTION portal.protect_mapping();
+CREATE OR REPLACE TRIGGER protected_link BEFORE UPDATE OR DELETE ON public.routing_links
+ FOR EACH ROW EXECUTE FUNCTION portal.protect_mapping();
+COMMIT;
