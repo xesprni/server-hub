@@ -318,7 +318,7 @@ export function Workbench({
               <Eye />
               {t("诊断预览", "Diagnostics")}
             </Button>
-            {writable && (
+            {write && custom && (
               <Button disabled={!valid} onClick={onSave}>
                 <Save />
                 {t("保存方案", "Save plan")}

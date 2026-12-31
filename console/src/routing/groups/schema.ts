@@ -51,6 +51,7 @@ export type Caps = {
 };
 export type Resolved = {
   id: string;
+  name: string;
   depth: number;
   ordered?: string[];
   probe: Caps["defaults"] | null;

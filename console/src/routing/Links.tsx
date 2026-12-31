@@ -422,6 +422,8 @@ export function Links({
 }) {
   const { dialog, ask } = useConfirmation(),
     { run, busy, notice } = useWork();
+  const version = useRef(store.epoch);
+  version.current = store.epoch;
   const states: Record<string, string> = {
     active: t("生效中", "Active"),
     disabled: t("已停用", "Disabled"),
@@ -432,6 +434,7 @@ export function Links({
   };
   function change(l: Share, rotate: boolean) {
     return run(async () => {
+      const before = version.current;
       const message = rotate
         ? t(
             "轮换会立即作废原专用链接和它的资源引用。",
@@ -471,6 +474,8 @@ export function Links({
         ))
       )
         return;
+      if (before !== version.current)
+        throw Object.assign(Error(), { status: 409 });
       if (rotate && p) reveal(await routing.rotate(l, p));
       else await routing.toggle(l, p);
       store.reload();

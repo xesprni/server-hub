@@ -170,6 +170,10 @@ export function Review({
   value: Preview;
   compact?: boolean;
 }) {
+  const destination = (id: string) =>
+    value.groupResolution?.groups.find((g) => g.id === id)?.name ??
+    labels[id] ??
+    id;
   return (
     <div className="rt-stack">
       <div className="rt-actions">
@@ -308,12 +312,10 @@ export function Review({
           </span>
           <code>
             {p.source === -3
-              ? p.path.replace("DOMAIN,", "") +
-                " → " +
-                (labels[p.target] ?? p.target)
+              ? p.path.replace("DOMAIN,", "") + " → " + destination(p.target)
               : p.source > 0
                 ? p.path
-                : (labels[p.target] ?? p.target)}
+                : destination(p.target)}
           </code>
           <b>
             {n(p.original)} → {n(p.effective)}
@@ -322,8 +324,7 @@ export function Review({
       ))}
       {value.terminal && (
         <p>
-          {t("最终兜底", "Final policy")} ·{" "}
-          {labels[value.terminal] ?? value.terminal}
+          {t("最终兜底", "Final policy")} · {destination(value.terminal)}
         </p>
       )}
       {value.errors?.slice(0, 5).map((e, i) => (
@@ -334,7 +335,7 @@ export function Review({
       {!!value.unresolved && (
         <p className="rt-alert">
           {t("待决定的目标冲突", "Conflicting destinations")} ·{" "}
-          {value.unresolved}
+          {n(value.unresolved)}
         </p>
       )}
       {!!value.trace?.length && (
@@ -346,7 +347,7 @@ export function Review({
           </summary>
           {value.trace.map((r, i) => (
             <p key={i} className="rt-trace">
-              <code>{r.condition}</code> → {labels[r.target] ?? r.target} ·{" "}
+              <code>{r.condition}</code> → {destination(r.target)} ·{" "}
               {t("命中第", "Winner ")}
               {r.winner + 1}
               {t(" 项，共同来源 ", " · Origins ")}

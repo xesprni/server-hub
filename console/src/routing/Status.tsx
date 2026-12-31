@@ -131,9 +131,18 @@ export function Status({
       {detail && (
         <>
           <small>
-            {t("未处理限制 ", "Unresolved restrictions ")}
-            {n(h.blocking || 0)} · {t("已排除 ", "Excluded ")}
-            {n(h.excluded || 0)} · {t("可用格式 ", "Available formats ")}
+            {h.groupCount === undefined &&
+              !h.unresolved &&
+              !h.needsReview &&
+              !h.excluded &&
+              !h.converted && (
+                <>
+                  {t("未处理限制 ", "Unresolved restrictions ")}
+                  {n(h.blocking || 0)} · {t("已排除 ", "Excluded ")}
+                  {n(h.excluded || 0)} ·{" "}
+                </>
+              )}
+            {t("可用格式 ", "Available formats ")}
             {h.state === "blocked"
               ? t("待校验", "Pending review")
               : h.formats.join(" / ").toUpperCase() || t("无", "None")}

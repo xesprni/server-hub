@@ -204,6 +204,40 @@ def run(client):
     assert graph["groups"][4]["ordered"][0].startswith(prefix + "-HK01")
     assert graph["groups"][2]["probe"]["timeout"] == (5000 if mi else 5)
     assert "127.0.0.1" not in json.dumps(v)
+    if pair := os.environ.get("TEST_PAIR"):
+        other_source = next(
+            s["id"]
+            for s in req("/routing/sources")["items"]
+            if s["origin"]["adapter"] == "meta"
+        )
+        draft = copy.deepcopy(d)
+        x = draft["spec"]
+        x["sources"][0]["items"][0]["path"] = pair
+        x["sources"].append(
+            {
+                "id": other_source,
+                "items": [
+                    {
+                        "path": f"geosite/classical/{pair}.list",
+                        "target": "fast",
+                        "enabled": True,
+                    }
+                ],
+            }
+        )
+        for cycles in (0, 1):
+            if cycles:
+                x["proxyGroups"][1]["members"].append(ref("entry"))
+            result = check(draft)
+            assert not result["valid"]
+            health = result["health"]
+            assert health["groupErrors"] == cycles and health["unresolved"] == 2
+            assert (
+                health["pendingReview"] == health["excluded"] == health["blocking"] == 0
+            )
+            assert health["structureValid"] == (cycles == 0)
+            save(draft, result, 409)
+        print("PASS", client, "2 conflicts with zero and one group error stay blocked")
     saved = save(d, v)
     assert saved["spec"]["proxyGroups"] == d["spec"]["proxyGroups"]
     req(
