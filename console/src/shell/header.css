@@ -26,12 +26,7 @@
   min-width: 0;
 }
 .rail-toggle {
-  flex: none;
   color: var(--ink-primary);
-}
-.rail-toggle svg {
-  width: 18px;
-  height: 18px;
 }
 html:has(.app-shell) {
   scroll-padding-top: var(--topbar-height);
@@ -85,8 +80,40 @@ html:has(.is-mobile-nav-open) {
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
+}
+.topbar .btn,
+.gate .btn-icon {
+  --btn-size: var(--btn-h-bar);
+  --btn-icon: 14px;
+  border-radius: var(--r-sm);
+  gap: 5px;
+}
+.topbar .rail-toggle {
+  --btn-icon: 15px;
+}
+.topbar .btn.mono {
+  min-width: 32px;
+  padding-inline: 8px;
+}
+.topbar .btn:focus-visible {
+  outline-offset: 1px;
+}
+@media (width < 768px), (pointer: coarse) {
+  .topbar-right {
+    gap: 4px;
+  }
+  .topbar .btn.mono {
+    min-width: 36px;
+  }
+  .topbar .rail-toggle,
+  #btn-mobile-drawer-close {
+    --btn-icon: 16px;
+  }
+  .gate .btn-icon {
+    --btn-icon: 15px;
+  }
 }
 .stream-pill {
   display: inline-flex;

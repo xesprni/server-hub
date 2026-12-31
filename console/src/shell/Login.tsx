@@ -1,8 +1,8 @@
 import { phrase, txt } from "../locale";
 import { Logo } from "./Layout";
 import { Appearance } from "../appearance";
-import { Button } from "../ui/button";
-import { ArrowRight } from "lucide-react";
+import { Button, ButtonLabel } from "../ui/button";
+import { ArrowRight, LoaderCircle } from "lucide-react";
 export function Login({
   busy,
   error,
@@ -39,11 +39,13 @@ export function Login({
           />
         </label>
         {error && <p role="alert">{error}</p>}
-        <Button disabled={busy} aria-label={phrase("登录")}>
-          {busy
-            ? phrase("操作中…")
-            : txt("登录监控控制台", "Sign in to console")}
-          <ArrowRight />
+        <Button disabled={busy} aria-busy={busy} aria-label={phrase("登录")}>
+          <ButtonLabel
+            active={busy}
+            idle={txt("登录监控控制台", "Sign in to console")}
+            alternate={phrase("操作中…")}
+          />
+          {busy ? <LoaderCircle className="btn-progress" /> : <ArrowRight />}
         </Button>
         <p className="header-note">
           {txt(

@@ -107,6 +107,16 @@
   .topbar {
     padding: 0 14px;
   }
+  .topbar-left {
+    gap: 6px;
+  }
+  .breadcrumbs {
+    gap: 4px;
+  }
+  .crumb-btn {
+    flex-shrink: 0;
+    max-width: 55%;
+  }
   .stream-pill-text {
     display: none;
   }
@@ -181,7 +191,7 @@
   }
   .filter-bar .segmented-btn {
     flex: 1;
-    padding: 0 6px;
+    padding: 0 4px;
   }
 
   .hosts-grid {

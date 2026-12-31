@@ -22,7 +22,6 @@ export function Palette() {
           type="button"
           data-accent={id}
           className={"accent-dot " + (theme === id ? "is-active" : "")}
-          style={{ background: "var(--accent)" }}
           onClick={() => set("theme", id)}
           aria-pressed={theme === id}
           title={labels[i]}
@@ -64,6 +63,7 @@ export function Appearance({ rail = false }: { rail?: boolean }) {
               <Button
                 variant="ghost"
                 data-dismiss
+                className="btn-icon"
                 aria-label={phrase("关闭")}
                 onClick={() => show(false)}
               >

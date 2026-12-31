@@ -1,3 +1,5 @@
+import { Check, LoaderCircle } from "lucide-react";
+import { ButtonLabel } from "../ui/button";
 import { groupName } from "../monitor/fleet/locations";
 import { channelName } from "../presentation/alerts";
 import { NativeSelect } from "../ui/controls";
@@ -56,8 +58,17 @@ function Builder({ host, revision }: { host: Snapshot; revision: number }) {
             }}
           >
             <RuleFields rules={data.rules} />
-            <button className="btn btn-primary" disabled={busy}>
-              {busy ? phrase("操作中…") : phrase("配置监控规则")}
+            <button
+              className="btn btn-primary"
+              disabled={busy}
+              aria-busy={busy}
+            >
+              {busy ? <LoaderCircle className="btn-progress" /> : <Check />}
+              <ButtonLabel
+                active={busy}
+                idle={phrase("配置监控规则")}
+                alternate={phrase("操作中…")}
+              />
             </button>
           </form>
         ) : (

@@ -113,6 +113,7 @@ export function Editor({
             variant="ghost"
             onClick={close}
             data-dismiss
+            className="btn-icon"
             aria-label={phrase("关闭")}
           >
             <X />
@@ -218,6 +219,7 @@ export function Output({
             variant="ghost"
             onClick={close}
             data-dismiss
+            className="btn-icon"
             aria-label={phrase("关闭")}
           >
             <X />

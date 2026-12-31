@@ -24,3 +24,20 @@ export function Button({
     />
   );
 }
+/** Measure both captions in the same grid cell without exposing the inactive one. */
+export function ButtonLabel({
+  active,
+  idle,
+  alternate,
+}: {
+  active: boolean;
+  idle: string;
+  alternate: string;
+}) {
+  return (
+    <span className="btn-label">
+      <span>{active ? alternate : idle}</span>
+      <span aria-hidden="true">{active ? idle : alternate}</span>
+    </span>
+  );
+}
