@@ -9,14 +9,14 @@
 1. 为 DB_OWNER_KEY、DB_APP_KEY、HUB_MIGRATION_KEY、PORTAL_MIGRATION_KEY、PORTAL_APP_KEY、BOOTSTRAP_KEY、PORTAL_KEY、SETTLEMENT_KEY、HOOK_KEY、FULFILL_KEY 分别生成 32 字节随机值，使用十六进制表示。保留 PORTAL_KEY 的备份，它保护会话、邮件挑战指纹和验证器种子。更换它会使存量凭证不可用。
 2. 停止写入并由专用数据库管理作业以 psql 依次执行 deploy/identities.sql 和 deploy/payment-roles.sql。只有管理作业接触建库密钥。它把历史 Hub 对象移交给 hub_owner，并创建 portal_owner 拥有的独立 Schema。两名所有者均 NOLOGIN，不使用跨域外键。
 3. 在独立进程中给 hub-api migrate 传入 hub_migrator 对应的 DATABASE_URL 及 BOOTSTRAP_KEY。迁移池切换到 hub_owner 并固定 public。旧 17 个迁移和校验和不变。初始化管理员沿用既有首次插入语义。
-4. 仅给 portal-api migrate 传入 portal_migrator 对应的 DATABASE_URL。专用连接切换为 portal_owner，固定 portal，校验当前 Schema 与历史属主后执行 SQLx 迁移。既有三个版本保留原校验和。第二期依序执行 0004 到 0014。旧会话首次调用交易接口需要重新登录，以建立独立的交易凭据。公开启动路径不运行迁移。
+4. 仅给 portal-api migrate 传入 portal_migrator 对应的 DATABASE_URL。专用连接切换为 portal_owner，固定 portal，校验当前 Schema 与历史属主后执行 SQLx 迁移。既有三个版本保留原校验和。第二期依序执行 0004 到 0015。旧会话首次调用交易接口需要重新登录，以建立独立的交易凭据。公开启动路径不运行迁移。
 5. 由数据库管理作业按顺序执行 deploy/runtime.sql、deploy/portal-grants.sql 和 deploy/fulfillment.sql。前者使用 APP_KEY，即 DB_APP_KEY。运行时池分别固定 pg_catalog、业务 Schema 和末位 pg_temp。复验两条 _sqlx_migrations 历史、角色越权负例和旧业务后，才开放服务。
 6. Compose 的授权镜像仅打包受审脚本。数据库只挂命名卷。默认启动 Hub，COMMERCE_ENABLED 默认关闭。通过 portal profile 选择公开 API 和内网履约进程，PORTAL_WRITES 默认关闭。显式设定 PORTAL_ORIGIN、PORTAL_PORT，并保证前端同源入口与内网管理台分别隔离。可先用 docker compose 的 config -q 检查配置，不打印解析后的秘密。
 
 | 身份 | 允许范围 |
 | --- | --- |
 | hub_app | public 内清单指定的表和序列。门户商品和价格、追加式品牌修订与发布、客户目录与受限冻结列、撤会话投影和安全事件。无客户密码、验证码、会话摘要或验证器种子。 |
-| portal_runtime | 只读 live_site、live_catalog。账户、会话、限流和单次挑战由其本人用例处理，不能修改冻结状态或配置价格、触碰 public。禁止对外提供 SQL 或任意查询代理。 |
+| portal_runtime | 只读 live_site、live_catalog 和仅列通道类别与环境的 live_methods。账户、会话、限流和单次挑战由其本人用例处理，不能修改冻结状态或配置价格、触碰 public。禁止对外提供 SQL 或任意查询代理。 |
 | portal_hook | 只取指定通道的加密验签材料并记录验签后的事件或银行借记证据。 |
 | portal_settlement | 只在租约下认领任务、读取匹配的银行退回证据、提交核实结果，无 Hub 表访问。 |
 | hub_fulfill | 只允许领任务、报告失败、执行带租约的交付。无法直接写 Hub 订阅。 |

@@ -1,4 +1,5 @@
 export type Site = {
+  methods: string[];
   name: string;
   slogan: string;
   logo: string;

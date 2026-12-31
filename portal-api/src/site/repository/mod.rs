@@ -16,3 +16,21 @@ pub(super) async fn load(tx: &Tx) -> Result<Site> {
         prefix: r.prefix,
     })
 }
+
+pub(super) async fn methods(tx: &Tx, sandbox: bool, live: bool) -> Result<Vec<String>> {
+    use entity::live_methods::{Column, Entity};
+    use sea_orm::QueryOrder;
+    Ok(Entity::find()
+        .order_by_asc(Column::Kind)
+        .all(tx.connection())
+        .await?
+        .into_iter()
+        .filter(|row| match row.environment.as_str() {
+            "internal" => true,
+            "live" => live,
+            "sandbox" => sandbox,
+            _ => false,
+        })
+        .map(|row| row.kind)
+        .collect())
+}

@@ -88,6 +88,22 @@ def finance_roles():
     }
 
 
+def published_methods():
+    from commerce import public
+
+    def methods():
+        return public("/site-config")["methods"]
+
+    stripe = next(c for c in req("/commerce/channels") if c["kind"] == "stripe")
+    assert set(methods()) == {"stripe", "crypto", "balance", "wise"}
+    change = {k: stripe[k] for k in ["merchant", "kind", "environment", "settings"]}
+    after = write("channels", dict(change, expected=stripe["version"], enabled=False))
+    assert "stripe" not in methods()
+    write("channels", dict(change, expected=after["version"], enabled=True))
+    assert "stripe" in methods()
+    print("PASS public methods track enabled channel revisions without credentials")
+
+
 def catalog():
     import routing_samples as routing
     from portal_demo import offers
@@ -124,4 +140,5 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["catalog"]:
         catalog()
     configure()
+    published_methods()
     print("PASS three local channels with ciphertext and write-only secrets")

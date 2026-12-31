@@ -4,7 +4,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA portal FROM PUBLIC,portal_runtime,hub_app,por
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA portal FROM PUBLIC,portal_runtime,hub_app,portal_settlement,portal_hook,hub_fulfill;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA portal FROM PUBLIC,portal_runtime,hub_app,portal_settlement,portal_hook,hub_fulfill;
 GRANT USAGE ON SCHEMA portal TO portal_runtime,hub_app;
-GRANT SELECT ON portal.live_site,portal.live_catalog TO portal_runtime;
+GRANT SELECT ON portal.live_site,portal.live_catalog,portal.live_methods TO portal_runtime;
 GRANT SELECT ON portal.customers,portal.sessions TO portal_runtime;
 GRANT INSERT(id,email,password_phc,locale) ON portal.customers TO portal_runtime;
 GRANT INSERT(id,customer_id,digest,device,expires_at,shop_proof) ON portal.sessions TO portal_runtime;

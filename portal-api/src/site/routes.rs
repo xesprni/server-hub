@@ -19,11 +19,7 @@ async fn config(
     Query(q): Query<Browse>,
 ) -> Result<Response> {
     let value = super::service::config(&api, q.lang.as_deref().unwrap_or("en")).await?;
-    let etag = format!(
-        "\"{}-{}\"",
-        value["revision"],
-        value["resolved_locale"].as_str().unwrap_or_default()
-    );
+    let etag = format!("\"{}\"", shared::hash(value.to_string()));
     let mut res = if headers
         .get("if-none-match")
         .is_some_and(|v| v == etag.as_str())

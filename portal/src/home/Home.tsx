@@ -95,6 +95,7 @@ function Stage({ rows }: { rows: Offer[] }) {
   );
 }
 function Bento({ rows }: { rows: Offer[] }) {
+  const { site } = usePortal();
   const { t } = useI18n(),
     [smart, set] = useState(true);
   const clients = Array.from(
@@ -165,12 +166,11 @@ function Bento({ rows }: { rows: Offer[] }) {
           <h3>{t("payments")}</h3>
           <p>{t("payText")}</p>
           <div className="cards">
-            {["Visa / Mastercard", "Crypto", "Wise"].map((c) => (
+            {site.methods.map((c) => (
               <bdi key={c} dir="ltr">
-                {c}
+                {t(c)}
               </bdi>
             ))}
-            <bdi>{t("balance")}</bdi>
           </div>
         </article>
         <article className="glass">

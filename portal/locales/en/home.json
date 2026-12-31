@@ -13,7 +13,7 @@
   "routed": "Included rules choose which traffic goes through a proxy.",
   "unrouted": "Keep your own client rules and update only the node list.",
   "payments": "One price in USD",
-  "payText": "All terms are priced in USD. These payment options are planned.",
+  "payText": "All terms are priced in USD. Choose an available payment method at checkout.",
   "balance": "Balance",
   "privacy": "Stay in control of access",
   "privacyText": "Add a second factor, check recent sign-ins and sign out unfamiliar devices.",
@@ -42,5 +42,8 @@
   "step3": "Check compatibility",
   "step3Text": "Match the plan to your devices and apps.",
   "picks": "Featured plans",
-  "finish": "Find the connection that fits"
+  "finish": "Find the connection that fits",
+  "stripe": "Visa / Mastercard",
+  "crypto": "Crypto",
+  "wise": "Wise transfer"
 }
