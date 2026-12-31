@@ -18,6 +18,9 @@ export interface Instance {
   };
 }
 export interface Host {
+  revoked: boolean;
+  rev: number;
+  registered: boolean;
   os?: string;
   arch?: string;
   version?: string;

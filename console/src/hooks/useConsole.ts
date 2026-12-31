@@ -33,6 +33,7 @@ export function useConsole() {
     [form, edit] = useState<Form>(),
     [output, show] = useState<Row>(),
     [last, setLast] = useState(0);
+  const [, render] = useState(0);
   const [, first = "", detail = ""] = location.pathname.split("/");
   const route =
     first === "routing" && detail === "sources" ? "routing/sources" : first;
@@ -105,6 +106,16 @@ export function useConsole() {
       setLast(Date.now());
     } catch (e) {
       if (generation.current !== id || scope.aborted || signal.aborted) return;
+      // A background failure must not destroy a still-authorized draft.
+      if (
+        (e as { status?: number }).status !== 401 &&
+        (e as { status?: number }).status !== 403 &&
+        rows.length &&
+        (form || page === "alerts" || page === "hosts")
+      ) {
+        setError(String(e));
+        return;
+      }
       setRows([]);
       edit(undefined);
       show(undefined);
@@ -164,7 +175,7 @@ export function useConsole() {
       }
       void refresh();
     }
-  }, [me]);
+  }, [me, page, detail]);
 
   useEffect(() => {
     if (!me) return;
@@ -288,6 +299,23 @@ export function useConsole() {
       location.search = query.toString();
     },
     login,
+    changeHostTab(url: string) {
+      const target = new URL(url, location.href);
+      const [, key, id] = target.pathname.split("/");
+      if (!["monitor", "hosts"].includes(key) || id !== detail || !canOpen(key))
+        return;
+      if (key !== page) {
+        loading.current?.abort();
+        generation.current++;
+        setRows([]);
+        setLast(0);
+        setError("");
+        edit(undefined);
+        show(undefined);
+      }
+      history.replaceState(history.state, "", url);
+      render((n) => n + 1);
+    },
     logout: account.logout,
   };
 }

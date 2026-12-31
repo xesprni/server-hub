@@ -2,22 +2,25 @@ import { Services } from "./operations/Services";
 import { Capabilities } from "./operations/Capabilities";
 import { phrase } from "./locale";
 import type { Host as HostData } from "./models";
-import type { Run, Form } from "./forms-model";
+import type { Run } from "./forms-model";
 import { Input, NativeSelect } from "./ui/controls";
 import { useHost } from "./hooks/useHost";
 import { useConfirmation } from "./ui/confirmation";
 import { Button } from "./ui/button";
 export function Host({
   h,
-  can,
+  can: granted,
   run,
-  edit,
 }: {
   h: HostData;
   can: (p: string) => boolean;
   run: Run;
-  edit: (f: Form) => void;
 }) {
+  const can = (p: string) =>
+    granted(p) &&
+    (p === "admin" ||
+      p === "adopt" ||
+      (!h.revoked && h.caps.includes(p) && h.policy.includes(p)));
   const { ask, dialog } = useConfirmation();
   const {
     host,
@@ -48,11 +51,6 @@ export function Host({
     <>
       {dialog}
       <div className="actions host-actions">
-        {can("monitor") && (
-          <Button asChild>
-            <a href={"/monitor/" + host}>{phrase("查看监控")}</a>
-          </Button>
-        )}
         {[
           ["monitor", "summary", phrase("系统概况")],
           ["diagnose", "processes", phrase("进程")],
@@ -69,44 +67,6 @@ export function Host({
                 {label}
               </Button>
             ),
-        )}
-        {can("admin") && (
-          <>
-            <Button
-              variant="outline"
-              onClick={() =>
-                edit({
-                  title: phrase("调整主机组"),
-                  path: "/hosts/" + host + "/group",
-                  method: "PUT",
-                  values: { group: h.grp },
-                })
-              }
-            >
-              {phrase("调整主机组")}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() =>
-                edit({
-                  title: phrase("调整主机权限"),
-                  path: "/hosts/" + host + "/policy",
-                  method: "PUT",
-                  values: { policy: h.policy },
-                })
-              }
-            >
-              {phrase("调整权限")}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={async () =>
-                (await ask(phrase("撤销主机凭据并断开连接？"))) && run(revoke)
-              }
-            >
-              {phrase("撤销凭据")}
-            </Button>
-          </>
         )}
       </div>
       <Capabilities h={h} />

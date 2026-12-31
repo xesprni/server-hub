@@ -1,12 +1,12 @@
 import { ButtonLabel } from "./ui/button";
 import { lineCode } from "./presentation/alerts";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { StreamNotice } from "./ui/StreamNotice";
 import { StatePanel } from "./ui/status";
 import { RefreshCw, ZoomOut } from "lucide-react";
 import { phrase, txt } from "./locale";
 import { Paths, Compare } from "./monitor/detail/Paths";
-import { HostHeader } from "./monitor/detail/HostHeader";
+
 import { Trend, Inspector } from "./monitor/charts/Trend";
 import { Canvas } from "./monitor/charts/Canvas";
 import { TimeRange, ranges } from "./monitor/detail/TimeRange";
@@ -17,11 +17,11 @@ import { Usage } from "./monitor/fleet/Machine";
 import { show, series, type Plot } from "./series";
 export function Monitor({
   host,
-  children,
+  history,
   calibrate,
 }: {
   host: Snapshot;
-  children: ReactNode;
+  history: () => void;
   calibrate?: () => void;
 }) {
   const { range, setRange, info, axis, points, reload, feed, error } =
@@ -86,8 +86,6 @@ export function Monitor({
   return (
     <>
       <div className="detail-header-card">
-        <HostHeader host={host} />
-        {children}
         <div className="range-bar">
           <TimeRange
             range={range}
@@ -97,6 +95,9 @@ export function Monitor({
             }}
           />
           <div className="range-controls-right">
+            <button className="btn btn-sm btn-secondary" onClick={history}>
+              {txt("历史指标与小时汇总", "Metrics & hourly summary")}
+            </button>
             <button
               type="button"
               role="switch"

@@ -1,3 +1,4 @@
+const Workbench = lazy(() => import("./operations/HostWorkbench"));
 const Channels = lazy(() => import("./governance/Channels"));
 const Reports = lazy(() => import("./governance/Reports"));
 import { lazy, Suspense } from "react";
@@ -114,43 +115,48 @@ function App() {
       <Layout state={state}>
         <Suspense fallback={<Loading />}>
           <StreamNotice feed={state.feed} />
-          {!state.overview && !page.startsWith("routing") && (
-            <div className="line">
-              <h1>
-                {selected
-                  ? (page === "hosts"
-                      ? txt("主机运维", "Host operations") + " · "
-                      : "") + (current?.name || current?.id || detail)
-                  : state.view === "reports"
-                    ? txt("原始报告明细", "Raw reports")
-                    : state.view === "channels"
-                      ? txt("通知渠道", "Channels")
-                      : title}
-              </h1>
-              {page === "nodes" && state.canOpen("machines") && (
-                <Button variant="outline" onClick={() => edit(forms.machines)}>
-                  {phrase("签发机器凭据")}
-                </Button>
-              )}
-              {!selected &&
-                page !== "display-grants" &&
-                add &&
-                can(
-                  page === "hosts"
-                    ? "admin"
-                    : page === "artifacts"
-                      ? "register"
-                      : page === "releases"
-                        ? "deploy"
-                        : pages.find((x) => x[0] === page)?.[2] || "admin",
-                ) && (
-                  <Button disabled={busy} onClick={() => edit(add)}>
-                    <Plus />
-                    {add.title}
+          {!state.overview &&
+            !(page === "hosts" && selected) &&
+            !page.startsWith("routing") && (
+              <div className="line">
+                <h1>
+                  {selected
+                    ? (page === "hosts"
+                        ? txt("主机运维", "Host operations") + " · "
+                        : "") + (current?.name || current?.id || detail)
+                    : state.view === "reports"
+                      ? txt("原始报告明细", "Raw reports")
+                      : state.view === "channels"
+                        ? txt("通知渠道", "Channels")
+                        : title}
+                </h1>
+                {page === "nodes" && state.canOpen("machines") && (
+                  <Button
+                    variant="outline"
+                    onClick={() => edit(forms.machines)}
+                  >
+                    {phrase("签发机器凭据")}
                   </Button>
                 )}
-            </div>
-          )}
+                {!selected &&
+                  page !== "display-grants" &&
+                  add &&
+                  can(
+                    page === "hosts"
+                      ? "admin"
+                      : page === "artifacts"
+                        ? "register"
+                        : page === "releases"
+                          ? "deploy"
+                          : pages.find((x) => x[0] === page)?.[2] || "admin",
+                  ) && (
+                    <Button disabled={busy} onClick={() => edit(add)}>
+                      <Plus />
+                      {add.title}
+                    </Button>
+                  )}
+              </div>
+            )}
           {error && (!state.overview || !!rows.length) && (
             <p role="alert">{error}</p>
           )}
@@ -189,6 +195,13 @@ function App() {
               refresh={refresh}
               edit={edit}
               admin={can("admin")}
+            />
+          ) : selected &&
+            current &&
+            (page === "hosts" || page === "monitor") ? (
+            <Workbench
+              {...{ current, page, run, edit, detail }}
+              change={state.changeHostTab}
             />
           ) : selected && current ? (
             <Detail
