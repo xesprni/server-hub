@@ -88,6 +88,40 @@ def finance_roles():
     }
 
 
+def catalog():
+    import routing_samples as routing
+    from portal_demo import offers
+
+    req("/nodes", dict(name="Test", address="127.0.0.1", port=31213, grp=routing.team))
+    source = routing.create("three")
+    value = dict(
+        group=routing.team,
+        name="Sample",
+        enabled=True,
+        spec=dict(
+            mode="manual",
+            client="mihomo",
+            terminal="Final",
+            sources=[routing.bind(source, "DIRECT")],
+            rules=[],
+        ),
+    )
+    preview = routing.preview(value)
+    assert preview["valid"]
+    plan = req(
+        "/routing/plans", dict(**value, versions=preview["versions"]), routing.member
+    )["id"]
+    for product in offers(plan):
+        row = write(
+            "products", dict(expected=0, product=dict(product, group_code=routing.team))
+        )
+        write("products/" + row["id"] + "/visibility", dict(expected=1, listed=True))
+
+
 if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:] == ["catalog"]:
+        catalog()
     configure()
     print("PASS three local channels with ciphertext and write-only secrets")

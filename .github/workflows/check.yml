@@ -47,6 +47,11 @@ jobs:
           node --test tests/edge-routing.mjs tests/portal-edge.mjs
           cargo build --locked -p portal-api --features local-mailbox
           LAB_CONTEXT=default python3 tests/portal_ci.py
+          cargo build --locked -p portal-api --features sandbox
+          cargo build --locked --release -p portal-api --features sandbox
+          cargo build --locked -p hub-api --features lab
+          LAB_CONTEXT=default python3 tests/shop_ci.py
+          cargo build --locked -p hub-api
       - run: npm ci --ignore-scripts && node --check index.js && worker-build --release --no-opt
         working-directory: monitor-worker
       - run: python3 tests/layers.py

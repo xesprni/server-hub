@@ -100,6 +100,9 @@ def database():
             ("HUB_MIGRATION_URL", "hub_migrator", "HUB_MIGRATION_KEY"),
             ("PORTAL_MIGRATION_URL", "portal_migrator", "PORTAL_MIGRATION_KEY"),
             ("PORTAL_URL", "portal_runtime", "PORTAL_APP_KEY"),
+            ("HOOK_DATABASE_URL", "portal_hook", "HOOK_KEY"),
+            ("SETTLEMENT_URL", "portal_settlement", "SETTLEMENT_KEY"),
+            ("FULFILL_URL", "hub_fulfill", "FULFILL_KEY"),
         ):
             keys[variable] = f"postgres://{role}:{keys[key]}@{endpoint}/hub"
         yield {**os.environ, **keys, "LAB_DB": name}
