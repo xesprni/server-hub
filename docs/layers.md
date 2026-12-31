@@ -12,10 +12,9 @@ service/mod.rs 的 Hub::execute 和 run_command 管理凭据、限速、权限�
 
 | 模块 | 职责 | 直接依赖的业务模块 |
 | --- | --- | --- |
-| commerce | 目录、站点修订、客户限制和事务审计，调用已授权的节点组与分流方案门面 | registry、routing |
+| commerce | 目录、品牌、客户、财务、通道与履约进程。独立履约身份只持有交付函数执行权 | registry、routing |
 | accounts | 会话、主体、角色、授权和实时失效序号。Credentials 是共享鉴权端口 | 无 |
-| hosts | 主机、注册、实例、授权求交、部署锁、监控代次和游标 | commerce | 目录、站点修订、客户限制和事务审计，调用已授权的节点组与分流方案门面 | registry、routing |
-| accounts |
+| hosts | 主机、注册、实例、授权求交、部署锁、监控代次和游标 | accounts |
 | registry | 节点与机器注册表、身份锁、授权快照和联系时间 | hosts |
 | billing | 订阅、下载格式、用量重置、报告、配额与入账 | registry |
 | routing | [上游验证、组合决策、可撤销下发与客户端转换](routing.md) | accounts、billing |
@@ -45,7 +44,7 @@ service/mod.rs 的 Hub::execute 和 run_command 管理凭据、限速、权限�
 
 执行 `python3 tests/layers.py`。tests/boundaries.py 检查模块依赖方向、私有导入、跨层访问、环和违规样例。Rust 编译器还会检查模块可见性、trait 签名和借用边界。静态工具不能证明宏展开或运行时行为。tests/schema.py 对照 PostgreSQL 实际列和可空性，tests/paths.py 在隔离环境用无副作用的未知方法核对各路径 Allow（含自动 HEAD），检查负例。配置 MONITOR_URL 和 TEST_DISPLAY 可覆盖两个额外监听端。
 
-tests/routes.tsv 每行记录监听端、显式方法和含前缀的完整路径，四个监听端都从根挂载。测试拒绝未识别的嵌套挂载。可在仓库根目录复现本次路由对照，基线只需导出源文件。纯重构截止点 a26634eb 保持原路由。后续增加分流、商业运营和门户的方法与路径。
+tests/routes.tsv 每行记录监听端、显式方法和含前缀的完整路径，Hub、display、portal、独立 hook 和 Worker 五个监听端都从根挂载。测试拒绝未识别的嵌套挂载。可在仓库根目录复现本次路由对照，基线只需导出源文件。纯重构截止点 a26634eb 保持原路由。后续增加分流、商业运营和门户的方法与路径。
 
 ```sh
 baseline=$(mktemp -d)
@@ -57,7 +56,7 @@ diff -u "$baseline/before.tsv" "$baseline/after.tsv"
 
 ## 手写数据库语句清单
 
-除迁移、建库权限脚本和隔离测试的观测或造数语句外，PostgreSQL 应用层保留以下十个静态 SQL 文件、一条锁语句、一次时钟读取、一个复合游标表达式及两条固定关联谓词，均限制在各自的 repository 目录。值参数由 Statement::from_sql_and_values 绑定。没有拼接用户输入的 SQL、表名或排序表达式。
+除迁移、建库权限脚本和隔离测试的观测或造数语句外，商业模块通过 repository 中参数化函数调用定义事务边界。原 Hub 业务保留以下十个静态 SQL 文件、一条锁语句、一次时钟读取、一个复合游标表达式及两条固定关联谓词，均限制在各自的 repository 目录。值参数由 Statement::from_sql_and_values 绑定。没有拼接用户输入的 SQL、表名或排序表达式。
 
 | 位置 | 保留原因 |
 | --- | --- |
@@ -91,3 +90,15 @@ monitoring/repository/monitor.rs 的两条 Expr::cust 仅将当前表的 JSON �
 - 分片写入从 controller/mod.rs 经 Hub::execute、tasks/transfers.rs 的 manage、tasks/repository/files.rs 的 transfer_identity 和 transfer，最终调用 tasks/repository/jobs.rs 的 enqueue 与 tasks/repository/files.rs 的 track_part 保存任务和关联。先无锁读取不可变的归属，再按主机、实例、传输的顺序加锁。管理员作废只走主机与传输。probes/agent.rs 先核实心跳和任务归属，只有当前已下发任务能应用结果。摘要、挑战和实际观测由 inspection.rs 判定。
 - 实时访问和历史查询的远端调用在数据库事务之外。monitoring/sync.rs 的 import_events 以 200 个序号为一组，先取新组，每组每次最多 8 页。API 回来后重新按主机名序锁定并核对代次，事件和水位在同一事务内写入。分批读取结束前未完成的主机不会推进小时游标。
 - deploy/node-journal.go 仅操作本机私有队列。deploy/node-report.go 分类服务端响应，所有外呼和重试等待均在文件锁之外。Hub 的接收路径在 billing/traffic.rs 处理规则，billing/repository/meter.rs 与 billing/repository/sql/charge.sql 保证入账唯一性。
+
+## 门户结算分层
+
+| 一级业务模块 | 责任 |
+| --- | --- |
+| site、catalog、i18n | 发布投影、目录和语言回退 |
+| auth、account | 挑战、会话、交易凭据与资料 |
+| cart、orders | 购物车修订、下单校验、历史快照与取消 |
+| payments | PaymentProvider 策略、独立入口、验签、外部查单和退款。开发模拟实现仅存在于调试特性下 |
+| wallet、fulfillment | 本人余额、账本、服务与续费信息。真正的交付进程由内网 Hub 管理 |
+
+命令通过 SeaORM 工作单元绑定参数，进入限定 search_path 的订单与账务函数。行为以[收款流程](payments.md)为准。shared 的可选 payment-vault 只封装认证加密与密钥版本选择。SQLx 迁移后，迁移进程验证业务实体存在。tests/schema.py 与 tests/shop_layers.py 分别核对列、权限边界和监听器。

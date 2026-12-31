@@ -1,6 +1,6 @@
 # Server Hub
 
-一个供小型主机群使用的运维台。Rust 主控和 PostgreSQL 存储授权、任务、服务发布、节点、订阅、流量和长期指标。Agent 通过出站连接领取任务，另向独立监控端上报数据。管理人员从同一个 React 站点操作。[客户门户](docs/portal.md)提供多语方案、账户安全和商业运营，默认关闭商业入口。购买、资金流和自动开通后续交付。
+一个供小型主机群使用的运维台。Rust 主控和 PostgreSQL 存储授权、任务、服务发布、节点、订阅、流量和长期指标。Agent 通过出站连接领取任务，另向独立监控端上报数据。管理人员从同一个 React 站点操作。[客户门户](docs/portal.md)提供多语方案、账户安全和商业运营，默认关闭商业入口。[下单、资金与履约](docs/payments.md)支持本地验收，外部收款默认关闭。
 
 分层目录、真实请求链、实体映射和批量查询证据见[分层与持久化](docs/layers.md)。生产使用前请阅读[逐项验收与限制](docs/verification.md)、[接口与权限](docs/api.md)和[安装与恢复手册](docs/operations.md)。外部节点使用[定版客户端构建](docs/node.md)，Hub 只接受无版本路径。当前互通协议限定为 Shadowsocks AES-128-GCM。
 
@@ -13,7 +13,7 @@
 ```sh
 umask 077
 test ! -e deploy/.env && (
-  for name in DB_OWNER_KEY DB_APP_KEY BOOTSTRAP_KEY HUB_MIGRATION_KEY PORTAL_MIGRATION_KEY PORTAL_APP_KEY PORTAL_KEY; do
+  for name in DB_OWNER_KEY DB_APP_KEY BOOTSTRAP_KEY HUB_MIGRATION_KEY PORTAL_MIGRATION_KEY PORTAL_APP_KEY PORTAL_KEY SETTLEMENT_KEY HOOK_KEY FULFILL_KEY; do
     printf '%s=%s\n' "$name" "$(openssl rand -hex 32)"
   done
   printf '%s\n' CONSOLE_ORIGIN=http://127.0.0.1:5173 PORT=8080
@@ -43,7 +43,7 @@ npx --yes wrangler@4.177.0 dev --local --port 8787
 
 本地 D1 和 Durable Object 存储保存在该目录的 .wrangler。给原生主控设置 MONITOR_URL=http://127.0.0.1:8787 和相同 CONTROL_KEY。容器内回环指向容器自身，使用容器时要配置它能够访问的监控地址。给控制台设置独立、浏览器可访问的 VITE_MONITOR。监控地址和主控地址都不加尾斜杠。通知配置见手册。
 
-原生部署需要专用 PostgreSQL 实例。按[身份与迁移顺序](docs/portal.md)分别配置两个迁移身份和两个运行身份，完成授权后才启动服务。Hub 的运行环境仅注入 hub_app 的 DATABASE_URL 和控制台来源，清除所有建库、迁移与初始化凭据。
+原生部署需要专用 PostgreSQL 实例。按[身份与迁移顺序](docs/portal.md)分别配置两个迁移身份和五个最小权限运行身份，完成授权后才启动服务。Hub 的运行环境仅注入 hub_app 的 DATABASE_URL 和控制台来源，清除所有建库、迁移与初始化凭据。
 
 只在个人隔离环境使用以上示例。多用户机器请用受限配置文件和 libpq 的 PGSERVICE，避免把连接串放进命令参数。生产前端和 API 入口需要 HTTPS，并在代理、错误追踪及监控平台关闭查询串、订阅路径、请求头与正文日志。
 
@@ -57,8 +57,8 @@ npx --yes wrangler@4.177.0 dev --local --port 8787
 | --- | --- |
 | shared | 无数据库或 HTTP 依赖的任务协议、能力映射、摘要与时钟 |
 | hub-api | Axum 路由、身份与主机、发布、监控归档、节点、订阅格式及流量模块。SeaORM 管理业务实体与读写，由 SQLx 管理 17 个顺序迁移，沿用现有 PostgreSQL 库 |
-| portal | 独立 React 商店、ICU 语言包、客户资料、安全与设备。只通过同源 /api 连接门户 |
-| portal-api | 独立 Axum 监听、portal Schema、SQLx 迁移和 SeaORM 实体 |
+| portal | 独立 React 商店、ICU 语言包、账户、结算、财务与服务。只通过同源 /api 连接门户 |
+| portal-api | 门户、独立验签监听、私有结算进程、portal Schema、SQLx 迁移和 SeaORM 实体 |
 | agent | 本地策略、文件、服务适配、采集与探测。只依赖共享协议与系统工具 |
 | monitor-worker | workers-rs 负责请求入口、限长、认证、分桶与告警状态。JavaScript 对接 Durable Objects、实时连接与独立通知，Drizzle 封装 D1 |
 | console | React、TypeScript、Tailwind 和 shadcn 风格的本地 Button 组件（Radix Slot、CVA）。仅依赖公开 HTTP 和 WebSocket 契约 |

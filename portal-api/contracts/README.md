@@ -13,15 +13,20 @@
 
 错误返回 code、params 和 request_id，HTTP 状态码表示类别。客户端关键文案按命名空间加载 ICU 消息，禁止将服务端异常拼入界面。前端数据刷新依赖 no-store 和前台恢复校验，认证值和验证码不得进入查询串、错误或审计。
 
-## 后续合同边界
+## 交易接口
 
-本期没有购物车写入、支付驱动、回调、充值、账本、交付任务或消息消费者。以下约束用于后续评审，不注册端点。
+所有写入都需要当前会话凭据、同源挑战和单个非空 UUID Idempotency-Key。按客户、操作、键和规范化载荷复用结果。相同键对应另一载荷时返回冲突。所有 USD 金额字段均为无小数点的十进制美分字符串。客户端只提交预期金额。身份、最终价、权益与到账均在服务器端确定。
 
-| 合同 | 输入与不变量 | 输出或交接 |
-| --- | --- | --- |
-| CartLine 与 Quote | sku_id、quantity 为 1、可选 renew_service_id。单次同套餐手动续费与新购分单。服务端校验归属、在售版本、组、分流版本和 USD 金额。 | 固化商品修订、额度窗口、周期、品牌版本、快照、币种、总分和到期时间。优惠码与跨套餐升级受数据库关闭约束。 |
-| Checkout | quote_id、wallet_minor、channel、expected_revision、幂等键。余额抵扣不超过应付额，至多一个外部通道。在线充值是独立资金用途，不允许用余额充值。 | 本地事务建立订单、冻结、支付尝试及 Outbox。余额全额覆盖时不创建外部扣款。 |
-| PaymentProvider | Card（Visa、Mastercard）、Crypto、Wise、Balance 共用 capabilities、quote、create、query、cancel、verify_webhook、normalize_event、list_settlements、refund、query_refund。Sandbox 只在独立测试构建注入，使用同一接口与状态机。 | 返回 attempt_id、状态、应付分、渠道引用和下一步动作。未知能力返回 UNSUPPORTED。浏览器回跳、截图及未核验回调无记账权限。 |
-| Settlement | 以渠道账户、环境、流水唯一键归并事实。充值贷记客户可用负债，组合支付原子捕获冻结并分配外部实收。 | 不可变借贷平衡凭证、资金状态与交付事件一次提交。退款按原来源累计限额分摊。 |
-| Fulfillment | 内网工作身份验证已付款、代次、快照和可售资格，单事务写服务、订阅、分流和审计。 | 同套餐手动续费从 max(当前到期,重新生效时间) 延长，保留流量窗口和已用量。凭据、节点私钥和下载签名不由门户进程持有。 |
-| BrandSnapshot 与通知 | 新邮件采用发布时 sender，收据抬头与订阅名称前缀按发布版本继承或覆盖。法定主体与协议标识独立。 | 历史收据不随回滚变化。消息、服务详情及新增语种随第三期交付。 |
+| 路径 | 输入与返回 |
+| --- | --- |
+| GET /cart | items、实时 total 和 version。失效的商品不得结算。 |
+| POST /cart/items、PATCH /cart/items/{id} | 加购使用 sku_id、quantity。更新只提交 quantity，路径 id 为 SKU。 |
+| POST /cart/items/{id}/remove、POST /cart/clear | 移除单项或清空，返回更新后的购物车。 |
+| POST /orders | 公共字段 kind、expected_total、wallet、channel。通道为 stripe、crypto、wise、balance。crypto 另需 asset、network。purchase 可选 source 为 cart 并传 version，直接购买则传 sku_id、revision、quantity。topup 传 minor 且 wallet 为零。renew 传原 service_id、同套餐 sku_id、revision、quantity 为一。返回 id。 |
+| GET /orders、GET /orders/{id} | 列表可传 kind、status、offset，每页 20 项。详情保留条款、品牌、语言、行项目、支付分摊和退款累计值。 |
+| POST /orders/{id}/resume、POST /orders/{id}/cancel | 请求查单或取消，继续使用原订单。取消需等待上游确认，仍在确认中的收款进入核对。 |
+| GET /wallet、GET /wallet/ledger | 可用 available、冻结 held、通道及币种网络组合。流水用 kind、offset 筛选分页。 |
+| GET /services | 本人服务、不可变套餐快照和有效期，支持 offset。链接、轮换和流量图不在本期。 |
+| POST /webhooks/{channel} | 独立 hook 监听器，路径为不可变通道修订 ID。没有门户边缘挂载。签名校验头与对账限制见[支付部署](../../docs/payments.md)。 |
+
+收款后，新购与续费生成交付任务，充值只记余额。挂起订单到期后查单，确认无实收后释放冻结。迟到、少付、错链或不完整凭证需核对。优惠码和跨套餐升级只保留数据边界。

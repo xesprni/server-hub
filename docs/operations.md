@@ -6,7 +6,7 @@
 
 ## 配置边界
 
-- 数据库采用 PostgreSQL 18 的单个 hub 库。Compose 串行执行 postgres、identities、migrate、portal-migrate、grant，完成后启动 hub 和显式启用的 portal-api。所有角色使用不同的随机凭据，运行账号不能创建对象、读取迁移历史或修改历史审计。部署步骤与授权回退见[门户与分权部署](portal.md)。
+- 数据库采用 PostgreSQL 18 的单个 hub 库。Compose 串行执行 postgres、identities、migrate、portal-migrate、grant，完成后启动 hub。门户配置启动 portal-api 和 delivery。显式开启收款时另按[支付部署](payments.md)启动 settlement 和 payment-hook。所有角色使用不同的随机凭据，运行账号不能创建对象、读取迁移历史或修改历史审计。部署步骤与授权回退见[门户与分权部署](portal.md)。
 
 - 控制台只有 VITE_HUB、VITE_MONITOR 两个公开构建变量。给预览与生产分别提供独立地址、数据库、密钥和 D1 绑定，切勿共用注册凭据。CONSOLE_ORIGIN 须精确匹配浏览器来源，包括端口。
 - Worker 与主控共享独立的 CONTROL_KEY。Worker 环境中的 WEBHOOK 使用 HTTPS，生产禁止明文 HTTP 与回环接收地址，回环接收器只在独立测试入口可用。Telegram 使用 TELEGRAM_KEY、TELEGRAM_CHAT。主控使用 SMTP_HOST、SMTP_USER、SMTP_PASS、SMTP_FROM、SMTP_TO 走 TLS。未设置 SMTP_HOST 时生产邮件发送关闭。SMTP_ROUTES 为接收人别名到地址的本地 JSON 映射，Worker RECIPIENTS 对应别名下可配置 webhook 和 chat。管理员只选别名，不提交接收端密钥。上线前须在本地验证所有别名。独立通知每事件、每渠道记录尝试、状态和成功时间，失败指数退避，接收端应按事件编号去重。仅 lab 构建识别 SMTP_TEST_PORT，限定回环且禁止 SMTP 生产凭据。Webhook 和 Telegram 的替身由 tests/worker-entry.js 注入，不随生产入口打包。主控不可用期间需保留至少一种 Worker 直发渠道。
