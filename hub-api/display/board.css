@@ -330,3 +330,25 @@ progress::-moz-progress-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+@media (width < 768px) {
+  #submit {
+    position: relative;
+    isolation: isolate;
+    background: transparent;
+    box-shadow: none;
+    border-color: transparent;
+    outline-offset: -2px;
+  }
+  #submit::before {
+    content: "";
+    position: absolute;
+    inset: 1px 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background: var(--accent);
+  }
+  #submit:active::before {
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 20%);
+  }
+}

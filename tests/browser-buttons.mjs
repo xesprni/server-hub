@@ -155,6 +155,59 @@ try {
         [28, 28],
       );
       assert.equal((await size(items.first()))[1], phone ? 34 : 26);
+      if (phone) {
+        const metrics = await p.evaluate(() => {
+          const face = (el) => {
+            const layer = getComputedStyle(el, "::before");
+            const rect = el.getBoundingClientRect();
+            for (const y of [rect.top + 1, rect.bottom - 1]) {
+              if (
+                !el.contains(
+                  document.elementFromPoint(rect.left + rect.width / 2, y),
+                )
+              )
+                throw Error("Inset face clipped a touch edge");
+            }
+            return [rect.height, parseFloat(layer.height), layer.pointerEvents];
+          };
+          const crumb = document.querySelector(".crumb-current");
+          const buttons = [
+            ...document.querySelectorAll(".topbar-right button"),
+          ];
+          const range = document.querySelector(".range-scroll .segmented");
+          return {
+            clipped: crumb.scrollWidth > crumb.clientWidth,
+            toggle: face(document.querySelector(".rail-toggle")),
+            gap: Math.min(
+              ...buttons
+                .slice(1)
+                .map(
+                  (b, i) =>
+                    b.getBoundingClientRect().left -
+                    buttons[i].getBoundingClientRect().right,
+                ),
+            ),
+            shell: face(range),
+            active: range
+              .querySelector(".segmented-thumb")
+              .getBoundingClientRect().height,
+            quick: face(document.querySelector(".quick-switch .chip-toggle")),
+            sync: document.querySelector(".chart-link").getBoundingClientRect()
+              .height,
+            track: document
+              .querySelector(".chart-link .switch-track")
+              .getBoundingClientRect().height,
+          };
+        });
+        if (host === "hk-edge") assert(!metrics.clipped);
+        assert(metrics.gap >= 4);
+        assert.deepEqual(metrics.toggle, [36, 28, "none"]);
+        assert.deepEqual(metrics.quick, [32, 24, "none"]);
+        assert.deepEqual(metrics.shell, [40, 32, "none"]);
+        assert.equal(metrics.active, 26);
+        assert.equal(metrics.sync, 36);
+        assert.equal(metrics.track, 18);
+      }
       const theme = p.locator(".topbar-right .btn-icon").first();
       assert.deepEqual(await size(theme), [bar, bar]);
       await theme.hover();

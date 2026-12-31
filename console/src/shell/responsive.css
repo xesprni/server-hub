@@ -105,24 +105,32 @@
   }
 
   .topbar {
-    padding: 0 14px;
+    padding: 0 7px;
   }
   .topbar-left {
+    flex: 1;
     gap: 6px;
   }
   .breadcrumbs {
-    gap: 4px;
+    flex: 1;
+    gap: 3px;
   }
   .crumb-btn {
-    flex-shrink: 0;
+    /* Reserve room for the current host before shortening the parent. */
+    max-width: max(30px, 100% - 68px);
+    flex: none;
   }
   .stream-pill-text {
     display: none;
   }
   .stream-pill {
-    padding: 0 8px;
-    width: 30px;
+    padding: 0;
+    width: 22px;
+    height: 22px;
     justify-content: center;
+  }
+  .quick-switch .chip-group .chip-toggle {
+    max-width: none;
   }
   .quick-switch {
     flex-wrap: nowrap;

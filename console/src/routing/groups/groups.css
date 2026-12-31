@@ -126,6 +126,32 @@
   background: color-mix(in srgb, var(--accent) 7%, var(--bg-surface));
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+@media (width < 768px) {
+  .pg-filters button,
+  .pg-filters button[aria-pressed="true"] {
+    position: relative;
+    isolation: isolate;
+    border-color: transparent;
+    border-radius: 3px;
+    box-shadow: none;
+    background: transparent;
+    outline-offset: -2px;
+  }
+  .pg-filters button::before {
+    content: "";
+    position: absolute;
+    inset: 3px 0;
+    border: 1px solid var(--border-default);
+    border-radius: var(--r-pill);
+    z-index: -1;
+    pointer-events: none;
+  }
+  .pg-filters button[aria-pressed="true"]::before {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 7%, var(--bg-surface));
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+}
 .pg-types button {
   align-content: start;
   background: var(--bg-well);

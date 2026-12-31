@@ -97,8 +97,10 @@ html:has(.is-mobile-nav-open) {
   min-width: 32px;
   padding-inline: 8px;
 }
-.topbar .btn:focus-visible {
-  outline-offset: 1px;
+@media (width >= 768px) {
+  .topbar .btn:focus-visible {
+    outline-offset: 1px;
+  }
 }
 @media (width < 768px), (pointer: coarse) {
   .topbar-right {

@@ -136,6 +136,7 @@
     )
   ) {
   --btn-size: var(--btn-h-tool);
+  --face-cut: 3px;
   --btn-icon: 13px;
   padding-inline: 10px;
   border-radius: 5px;
@@ -823,6 +824,28 @@
 .rt-leave .rt-actions button {
   white-space: normal;
   line-height: 1.25;
+}
+@media (width < 768px) {
+  .rt-segment button {
+    position: relative;
+    isolation: isolate;
+    padding-block: 5px;
+    outline-offset: -2px;
+  }
+  .rt-segment button[aria-pressed="true"] {
+    background: transparent;
+    box-shadow: none;
+  }
+  .rt-segment button[aria-pressed="true"]::before {
+    content: "";
+    position: absolute;
+    inset: 4px 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-sm);
+    border-radius: inherit;
+  }
 }
 @media (width < 768px), (pointer: coarse) {
   .rt-sort,

@@ -104,11 +104,6 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.cities button[aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
-}
 .city-hosts {
   display: grid;
   gap: 8px;

@@ -32,20 +32,24 @@
 .btn {
   --btn-size: var(--btn-h-md);
   --btn-icon: 14px;
+  --face-bg: transparent;
+  --face-line: transparent;
+  --face-shadow: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: var(--btn-size);
   gap: 5px;
   padding: 0 11px;
-  border: 1px solid transparent;
+  border: 1px solid var(--face-line);
   border-radius: var(--r-sm);
   font-size: var(--text-sm);
   font-weight: 500;
   line-height: 1;
   text-align: center;
   white-space: nowrap;
-  background: transparent;
+  background: var(--face-bg);
+  box-shadow: var(--face-shadow);
   cursor: pointer;
   user-select: none;
   transition:
@@ -62,53 +66,53 @@
   flex: none;
 }
 .btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: var(--btn-raised);
+  --face-bg: var(--accent);
+  --face-line: var(--accent);
+  --face-shadow: var(--btn-raised);
   color: var(--accent-ink);
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  --face-bg: var(--accent-hover);
+  --face-line: var(--accent-hover);
 }
 .btn-primary:active:not(:disabled) {
-  background: var(--accent-active);
-  border-color: var(--accent-active);
-  box-shadow: var(--btn-pressed);
+  --face-bg: var(--accent-active);
+  --face-line: var(--accent-active);
+  --face-shadow: var(--btn-pressed);
 }
 .btn-secondary {
-  background: var(--bg-surface);
-  border-color: var(--border-default);
-  box-shadow: var(--btn-subtle);
+  --face-bg: var(--bg-surface);
+  --face-line: var(--border-default);
+  --face-shadow: var(--btn-subtle);
   color: var(--ink-primary);
 }
 .btn-secondary:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
-  border-color: var(--border-strong);
+  --face-bg: var(--bg-surface-hover);
+  --face-line: var(--border-strong);
 }
 .btn-secondary:active:not(:disabled) {
-  background: var(--bg-well);
-  box-shadow: var(--btn-inset);
+  --face-bg: var(--bg-well);
+  --face-shadow: var(--btn-inset);
 }
 .btn-ghost {
   color: var(--ink-secondary);
 }
 .btn-ghost:hover:not(:disabled) {
-  background: var(--bg-well);
+  --face-bg: var(--bg-well);
   color: var(--ink-primary);
 }
 .btn-ghost:active:not(:disabled) {
-  background: var(--border-subtle);
+  --face-bg: var(--border-subtle);
 }
 .btn-danger {
-  background: var(--status-crit);
+  --face-bg: var(--status-crit);
   color: white;
-  border-color: var(--status-crit);
-  box-shadow: var(--btn-raised);
+  --face-line: var(--status-crit);
+  --face-shadow: var(--btn-raised);
 }
 .btn-danger-soft {
-  background: var(--status-crit-bg);
-  border-color: var(--status-crit-border);
+  --face-bg: var(--status-crit-bg);
+  --face-line: var(--status-crit-border);
   color: var(--status-crit);
 }
 .btn-danger:hover:not(:disabled),
@@ -117,11 +121,11 @@
 }
 .btn-danger:active:not(:disabled) {
   filter: brightness(0.86);
-  box-shadow: var(--btn-pressed);
+  --face-shadow: var(--btn-pressed);
 }
 .btn-danger-soft:active:not(:disabled) {
   filter: brightness(0.92);
-  box-shadow: var(--btn-inset);
+  --face-shadow: var(--btn-inset);
 }
 .btn[aria-busy="true"] .btn-progress {
   animation: button-wait 1s linear infinite;
@@ -134,7 +138,7 @@
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-  box-shadow: none;
+  --face-shadow: none;
 }
 .btn-sm,
 .data-table .btn {
@@ -189,6 +193,46 @@
   }
   .btn-icon.btn-sm {
     --btn-icon: 14px;
+  }
+}
+
+/* Paint inside the touch target. Keep the original border space, padding,
+   label and icon geometry. The inset layer never receives pointer events. */
+@media (width < 768px) {
+  .btn-sm {
+    --face-cut: 4px;
+  }
+  .data-table .btn {
+    --face-cut: 5px;
+  }
+  .topbar .btn {
+    --face-cut: 4px;
+  }
+  .topbar .btn-icon {
+    --face-side: 3px;
+  }
+  .btn:where(:not(.gate .btn, .btn-icon), .topbar .btn-icon) {
+    position: relative;
+    isolation: isolate;
+    background: transparent;
+    box-shadow: none;
+    border-color: transparent;
+  }
+  .btn:where(:not(.gate .btn, .btn-icon), .topbar .btn-icon)::before,
+  .chip-toggle::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    inset: calc(var(--face-cut, 3px) - 1px) var(--face-side, 0px);
+    border: 1px solid var(--face-line);
+    border-radius: inherit;
+    background: var(--face-bg);
+    box-shadow: var(--face-shadow, none);
+    transition: inherit;
+  }
+  .btn:focus-visible {
+    outline-offset: -2px;
   }
 }
 

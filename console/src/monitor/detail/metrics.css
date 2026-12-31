@@ -105,6 +105,20 @@
   font-weight: 500;
   white-space: nowrap;
 }
+@media (width < 768px) {
+  .range-edge {
+    inset-block: 4px;
+  }
+  .chart-link .switch-track {
+    width: 32px;
+    height: 18px;
+    margin-inline: 1px;
+  }
+  .chart-link .switch-track::after {
+    width: 14px;
+    height: 14px;
+  }
+}
 @media (width < 1240px) {
   .wide-chart-toggle {
     display: none;
