@@ -12,26 +12,7 @@ import {
 const labels = english
   ? ["Cobalt", "Alpine", "Titanium", "Amber"]
   : ["精密钴蓝", "松林冷翠", "钛黑极简", "示波琥珀"];
-export function Palette() {
-  const { theme } = useAppearance();
-  return (
-    <div className="accent-dots">
-      {accents.map((id, i) => (
-        <button
-          key={id}
-          type="button"
-          data-accent={id}
-          className={"accent-dot " + (theme === id ? "is-active" : "")}
-          onClick={() => set("theme", id)}
-          aria-pressed={theme === id}
-          title={labels[i]}
-          aria-label={labels[i]}
-        />
-      ))}
-    </div>
-  );
-}
-export function Appearance({ rail = false }: { rail?: boolean }) {
+export function Appearance() {
   const [open, show] = useState(false);
   const { mode, theme, reduced } = useAppearance();
   const title = english ? "Appearance & language" : "外观与语言";
@@ -39,24 +20,15 @@ export function Appearance({ rail = false }: { rail?: boolean }) {
     <>
       <button
         type="button"
-        className={rail ? "nav-item" : "btn btn-ghost btn-sm btn-icon"}
+        className="btn btn-ghost btn-sm btn-icon"
         aria-label={title}
         title={title}
         onClick={() => show(true)}
       >
-        {rail ? (
-          <>
-            <span className="nav-icon">
-              <SlidersHorizontal />
-            </span>
-            <span className="nav-label">{title}</span>
-          </>
-        ) : (
-          <SlidersHorizontal />
-        )}
+        <SlidersHorizontal />
       </button>
       {open && (
-        <Dialog drawer title={title} close={() => show(false)}>
+        <Dialog title={title} close={() => show(false)}>
           <div className="dialog preferences">
             <h2>
               {title}
@@ -102,7 +74,7 @@ export function Appearance({ rail = false }: { rail?: boolean }) {
                 ))}
               </NativeSelect>
             </label>
-            <Palette />
+
             <label>
               语言 / Language
               <NativeSelect

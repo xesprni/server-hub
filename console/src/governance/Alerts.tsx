@@ -9,24 +9,6 @@ import { RuleFields } from "../ruleFields";
 import { useRules } from "./useRules";
 import { type Snapshot, lineName } from "../telemetry";
 import { priority } from "../monitor/fleet/metrics";
-export function AlertTabs({ rules }: { rules: boolean }) {
-  return (
-    <nav className="segmented">
-      <a
-        href="/alerts"
-        className={"segmented-btn " + (rules ? "is-active bg-surface" : "")}
-      >
-        {txt("规则编辑器", "Rule builder")}
-      </a>
-      <a
-        href="/notifications"
-        className={"segmented-btn " + (!rules ? "is-active bg-surface" : "")}
-      >
-        {txt("告警事件流", "Incident feed")}
-      </a>
-    </nav>
-  );
-}
 function Builder({ host, revision }: { host: Snapshot; revision: number }) {
   const { data, error, busy, saved, save, reload } = useRules(
     host.id,
@@ -133,7 +115,6 @@ export function Alerts({
             )}
           </p>
         </div>
-        <AlertTabs rules />
       </div>
       {target && (
         <>

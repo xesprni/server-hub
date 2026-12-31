@@ -1,8 +1,31 @@
-import { DisplayAccess } from "./governance/DisplayAccess";
+import { lazy, Suspense } from "react";
+const DisplayAccess = lazy(() =>
+  import("./governance/DisplayAccess").then((m) => ({
+    default: m.DisplayAccess,
+  })),
+);
+const Billing = lazy(() =>
+  import("./governance/Billing").then((m) => ({ default: m.Billing })),
+);
+const Alerts = lazy(() =>
+  import("./governance/Alerts").then((m) => ({ default: m.Alerts })),
+);
+const Detail = lazy(() =>
+  import("./detail").then((m) => ({ default: m.Detail })),
+);
+const Records = lazy(() =>
+  import("./records").then((m) => ({ default: m.Records })),
+);
+const Routing = lazy(() =>
+  import("./routing/Routing").then((m) => ({ default: m.Routing })),
+);
+const Overview = lazy(() =>
+  import("./overview").then((m) => ({ default: m.Overview })),
+);
+
 import { matches } from "./presentation/records";
 import { StreamNotice } from "./ui/StreamNotice";
-import { Billing } from "./governance/Billing";
-import { Alerts, AlertTabs } from "./governance/Alerts";
+
 import { phrase, txt } from "./locale";
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -12,15 +35,13 @@ import { StatePanel } from "./ui/status";
 import { useConsole, useSessionVersion } from "./hooks/useConsole";
 import { Editor, Output } from "./forms";
 import { forms } from "./forms-model";
-import { Detail } from "./detail";
-import { Records } from "./records";
+
 import { Button } from "./ui/button";
 import "./style.css";
-import { Routing } from "./routing/Routing";
 
 import { Loading } from "./ui/loading";
 import { Login } from "./shell/Login";
-import { Overview } from "./overview";
+
 import type { Snapshot } from "./telemetry";
 function App() {
   const state = useConsole();
@@ -89,118 +110,117 @@ function App() {
   return (
     <>
       <Layout state={state}>
-        <StreamNotice feed={state.feed} />
-        {!state.overview && !page.startsWith("routing") && (
-          <div className="line">
-            <h1>
-              {selected
-                ? (page === "hosts"
-                    ? txt("主机运维", "Host operations") + " · "
-                    : "") + (current?.name || current?.id || detail)
-                : title}
-            </h1>
-            {page === "notifications" && can("rules") && (
-              <AlertTabs rules={false} />
-            )}
-            {page === "nodes" && can("nodes") && (
-              <Button variant="outline" onClick={() => edit(forms.machines)}>
-                {phrase("签发机器凭据")}
-              </Button>
-            )}
-            {!selected &&
-              page !== "display-grants" &&
-              add &&
-              can(
-                page === "hosts"
-                  ? "admin"
-                  : page === "artifacts"
-                    ? "register"
-                    : page === "releases"
-                      ? "deploy"
-                      : pages.find((x) => x[0] === page)?.[2] || "admin",
-              ) && (
-                <Button disabled={busy} onClick={() => edit(add)}>
-                  <Plus />
-                  {add.title}
+        <Suspense fallback={<Loading />}>
+          <StreamNotice feed={state.feed} />
+          {!state.overview && !page.startsWith("routing") && (
+            <div className="line">
+              <h1>
+                {selected
+                  ? (page === "hosts"
+                      ? txt("主机运维", "Host operations") + " · "
+                      : "") + (current?.name || current?.id || detail)
+                  : title}
+              </h1>
+              {page === "nodes" && state.canOpen("machines") && (
+                <Button variant="outline" onClick={() => edit(forms.machines)}>
+                  {phrase("签发机器凭据")}
                 </Button>
               )}
-          </div>
-        )}
-        {error && (!state.overview || !!rows.length) && (
-          <p role="alert">{error}</p>
-        )}
-        {state.feed.phase === "retry" ? (
-          <Loading />
-        ) : state.overview && error && !rows.length ? (
-          <StatePanel
-            kind={state.statusCode === 403 ? "revoked" : "error"}
-            code={state.statusCode}
-            retry={refresh}
-          />
-        ) : !pages.length ? (
-          <p>{phrase("此账号尚未分配菜单权限。")}</p>
-        ) : state.overview && !rows.length && !error && !last ? (
-          <Loading />
-        ) : state.overview && !rows.length ? (
-          <StatePanel kind="empty" retry={refresh} />
-        ) : page.startsWith("routing") ? (
-          <Routing
-            sourcesOnly={page === "routing/sources"}
-            refreshAt={last}
-            key={JSON.stringify(me)}
-            canOpenSubscriptions={state.canOpen("subscriptions")}
-          />
-        ) : page === "billing" ? (
-          <Billing hosts={rows as Snapshot[]} />
-        ) : page === "alerts" ? (
-          <Alerts hosts={rows as Snapshot[]} revision={last} />
-        ) : page === "monitor" && !selected ? (
-          <Overview
-            rows={rows as Snapshot[]}
-            refresh={refresh}
-            edit={edit}
-            admin={can("admin")}
-          />
-        ) : selected && current ? (
-          <Detail
-            actor={me.name}
-            canRoute={state.canOpen("routing") && !!can("routing")}
-            {...{ page, detail, current, busy, can, run, edit, path }}
-          />
-        ) : (
-          !selected && (
-            <>
-              {page === "display-grants" && (
-                <DisplayAccess {...{ rows, edit, run }} />
-              )}
-              <Records
-                {...{
-                  page,
-                  title,
-                  q,
-                  filter,
-                  visible,
-                  columns,
-                  can,
-                  edit,
-                  show,
-                }}
-              />
-              <div className="actions">
-                {!!location.search && (
-                  <Button variant="outline" onClick={() => history.back()}>
-                    {phrase("返回上一页")}
+              {!selected &&
+                page !== "display-grants" &&
+                add &&
+                can(
+                  page === "hosts"
+                    ? "admin"
+                    : page === "artifacts"
+                      ? "register"
+                      : page === "releases"
+                        ? "deploy"
+                        : pages.find((x) => x[0] === page)?.[2] || "admin",
+                ) && (
+                  <Button disabled={busy} onClick={() => edit(add)}>
+                    <Plus />
+                    {add.title}
                   </Button>
                 )}
-                {page !== "display-grants" && rows.length > 0 && (
-                  <Button variant="ghost" onClick={next}>
-                    {phrase("下一页")}
-                  </Button>
+            </div>
+          )}
+          {error && (!state.overview || !!rows.length) && (
+            <p role="alert">{error}</p>
+          )}
+          {state.feed.phase === "retry" ? (
+            <Loading />
+          ) : state.overview && error && !rows.length ? (
+            <StatePanel
+              kind={state.statusCode === 403 ? "revoked" : "error"}
+              code={state.statusCode}
+              retry={refresh}
+            />
+          ) : !pages.length ? (
+            <p>{phrase("此账号尚未分配菜单权限。")}</p>
+          ) : state.overview && !rows.length && !error && !last ? (
+            <Loading />
+          ) : state.overview && !rows.length ? (
+            <StatePanel kind="empty" retry={refresh} />
+          ) : page.startsWith("routing") ? (
+            <Routing
+              sourcesOnly={page === "routing/sources"}
+              refreshAt={last}
+              key={JSON.stringify(me)}
+              canOpenSubscriptions={state.canOpen("subscriptions")}
+            />
+          ) : page === "billing" ? (
+            <Billing hosts={rows as Snapshot[]} />
+          ) : page === "alerts" ? (
+            <Alerts hosts={rows as Snapshot[]} revision={last} />
+          ) : page === "monitor" && !selected ? (
+            <Overview
+              rows={rows as Snapshot[]}
+              refresh={refresh}
+              edit={edit}
+              admin={can("admin")}
+            />
+          ) : selected && current ? (
+            <Detail
+              actor={me.name}
+              canRoute={state.canOpen("routing") && !!can("routing")}
+              {...{ page, detail, current, busy, can, run, edit, path }}
+            />
+          ) : (
+            !selected && (
+              <>
+                {page === "display-grants" && (
+                  <DisplayAccess {...{ rows, edit, run }} />
                 )}
-              </div>
-            </>
-          )
-        )}
+                <Records
+                  {...{
+                    page,
+                    title,
+                    q,
+                    filter,
+                    visible,
+                    columns,
+                    can,
+                    edit,
+                    show,
+                  }}
+                />
+                <div className="actions">
+                  {!!location.search && (
+                    <Button variant="outline" onClick={() => history.back()}>
+                      {phrase("返回上一页")}
+                    </Button>
+                  )}
+                  {page !== "display-grants" && rows.length > 0 && (
+                    <Button variant="ghost" onClick={next}>
+                      {phrase("下一页")}
+                    </Button>
+                  )}
+                </div>
+              </>
+            )
+          )}
+        </Suspense>
       </Layout>
       {form && (
         <Editor

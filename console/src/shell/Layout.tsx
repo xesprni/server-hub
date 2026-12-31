@@ -4,38 +4,20 @@ import { useRail } from "./useRail";
 import {
   Layers3,
   LogOut,
-  Moon,
-  Sun,
   RefreshCw,
   PanelLeftOpen,
   PanelLeftClose,
-  ChartNoAxesCombined,
   Menu,
   X,
 } from "lucide-react";
-import { english, phrase, txt } from "../locale";
-import { Appearance, Palette } from "../appearance";
-import { useAppearance, setPreference } from "../hooks/useAppearance";
+import { phrase, txt } from "../locale";
+import { Appearance } from "../appearance";
+
 import type { useConsole } from "../hooks/useConsole";
 import { severity, type Snapshot } from "../telemetry";
-const groups = [
-  ["monitor", "hosts", "upgrades"],
-  ["alerts", "notifications", "billing", "quota-events", "traffic"],
-  [
-    "releases",
-    "artifacts",
-    "release-policies",
-    "nodes",
-    "machines",
-    "subscriptions",
-    "routing",
-    "routing/sources",
-  ],
-  ["display-grants", "roles", "grants", "audit-events"],
-];
-const names = english
-  ? ["Monitoring & Ops", "Governance", "Delivery & nodes", "Administration"]
-  : ["监控与运维", "治理与配置", "发布与节点", "管理与审计"];
+import { visibleDomains } from "./domains";
+import { Commands } from "./Commands";
+import { Access } from "./Access";
 export function Logo() {
   return (
     <span className="brand-link">
@@ -60,7 +42,7 @@ export function Layout({
 }) {
   const {
     logout,
-    pages,
+
     page,
     title,
     selected,
@@ -76,7 +58,13 @@ export function Layout({
   const action = expanded
     ? txt("收起侧栏", "Collapse sidebar")
     : txt("展开侧栏", "Expand sidebar");
-  const { dark } = useAppearance();
+  const groups = visibleDomains(state.canOpen);
+  const activeDomain = groups.find((d) =>
+    d.entries.some((e) => e.tabs.some((t) => t.key === page)),
+  );
+  const section = activeDomain?.entries.find((e) =>
+    e.tabs.some((t) => t.key === page),
+  );
   const hosts = page === "monitor" ? (rows as Snapshot[]) : [];
   const count = hosts.filter(severity).length;
   const stream =
@@ -119,56 +107,38 @@ export function Layout({
           )}
         </div>
         <div className="rail-scroll">
-          {groups.map((ids, i) => {
-            const entries = pages.filter(([k]) => ids.includes(k));
-            if (!entries.length) return null;
-            return (
-              <nav className="nav-section" key={names[i]} aria-label={names[i]}>
-                <span className="nav-section-label">{names[i]}</span>
-                {entries.map(([k, label, , Icon]) => {
-                  const active = k === page && !(selected && k === "monitor");
-                  return (
-                    <div key={k}>
-                      <a
-                        title={label}
-                        aria-label={label}
-                        className={"nav-item" + (active ? " is-active" : "")}
-                        aria-current={active ? "page" : undefined}
-                        href={"/" + k}
-                      >
-                        <span className="nav-icon">
-                          <Icon />
-                        </span>
-                        <span className="nav-label">{label}</span>
-                        {k === "monitor" && count > 0 && (
-                          <span className="nav-badge">{count}</span>
-                        )}
-                      </a>
-                      {k === "monitor" && selected && page === "monitor" && (
-                        <a
-                          className="nav-item is-active"
-                          href={"/monitor/" + detail}
-                          title={detail}
-                          aria-current="page"
-                        >
-                          <span className="nav-icon">
-                            <ChartNoAxesCombined />
-                          </span>
-                          <span className="nav-label truncate">
-                            {detail} {phrase("详情")}
-                          </span>
-                        </a>
-                      )}
-                    </div>
-                  );
-                })}
-              </nav>
-            );
-          })}
+          {groups.map(({ name, core, entries }) => (
+            <nav key={name} className="nav-section" aria-label={name}>
+              <span className="nav-section-label">
+                {name}
+                {core && <em>{txt("核心", "Core")}</em>}
+              </span>
+              {entries.map(({ label, tabs, Icon }) => {
+                const active =
+                  !state.denied && tabs.some((t) => t.key === page);
+                return (
+                  <a
+                    key={label}
+                    title={label}
+                    aria-label={label}
+                    aria-current={active ? "page" : undefined}
+                    className={"nav-item" + (active ? " is-active" : "")}
+                    href={tabs[0].href}
+                  >
+                    <span className="nav-icon">
+                      <Icon />
+                    </span>
+                    <span className="nav-label">{label}</span>
+                    {tabs[0].key === "monitor" && !selected && count > 0 && (
+                      <span className="nav-badge">{count}</span>
+                    )}
+                  </a>
+                );
+              })}
+            </nav>
+          ))}
         </div>
         <div className="nav-footer">
-          <Palette />
-          <Appearance rail />
           <button className="nav-item" onClick={logout} title={phrase("退出")}>
             <span className="nav-icon">
               <LogOut />
@@ -201,12 +171,15 @@ export function Layout({
               )}
             </button>
             <nav className="breadcrumbs">
+              {activeDomain && (
+                <span className="crumb-domain">{activeDomain.name} / </span>
+              )}
               {selected ? (
                 <a className="crumb-btn" href={"/" + page}>
                   {title}
                 </a>
               ) : (
-                <span className="crumb-current">{title}</span>
+                <span className="crumb-current">{section?.label ?? title}</span>
               )}
               {selected && (
                 <>
@@ -221,7 +194,8 @@ export function Layout({
             )}
           </div>
           <div className="topbar-right">
-            {page === "monitor" && (
+            <Commands domains={groups} />
+            {page === "monitor" && !selected && (
               <span
                 title={stream}
                 className={
@@ -244,20 +218,6 @@ export function Layout({
                   ? phrase("更新于 ") + clock(last)
                   : phrase("未同步")}
             </span>
-            <button
-              className="btn btn-ghost btn-sm mono"
-              aria-label={txt("切换语言", "Switch language")}
-              onClick={() => setPreference("language", english ? "zh" : "en")}
-            >
-              {english ? "中文" : "EN"}
-            </button>
-            <button
-              className="btn btn-ghost btn-sm btn-icon"
-              aria-label={txt("切换明暗", "Toggle theme")}
-              onClick={() => setPreference("mode", dark ? "light" : "dark")}
-            >
-              {dark ? <Sun /> : <Moon />}
-            </button>
             <Appearance />
             <button
               className="btn btn-ghost btn-sm btn-icon"
@@ -268,7 +228,34 @@ export function Layout({
             </button>
           </div>
         </header>
-        <main className="workspace is-route-anim">{children}</main>
+        <Access.Provider value={state.me}>
+          <main className="workspace is-route-anim">
+            {section &&
+              !state.denied &&
+              !selected &&
+              section.tabs.length > 1 && (
+                <nav className="context-tabs" aria-label={section.label}>
+                  {section.tabs.map((t) => (
+                    <a
+                      key={t.href}
+                      href={t.href}
+                      aria-current={
+                        t.key === page &&
+                        (state.view
+                          ? t.href.endsWith("=" + state.view)
+                          : !t.href.includes("?"))
+                          ? "page"
+                          : undefined
+                      }
+                    >
+                      {t.label}
+                    </a>
+                  ))}
+                </nav>
+              )}
+            {children}
+          </main>
+        </Access.Provider>
       </div>
     </div>
   );

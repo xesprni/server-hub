@@ -1,0 +1,190 @@
+.nav-section-label em {
+  float: right;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 5px;
+  font-style: normal;
+  padding: 1px 6px;
+}
+.nav-item.is-active .nav-icon {
+  color: currentColor;
+}
+.nav-item.is-active {
+  font-weight: 600;
+  background: var(--bg-elevated);
+}
+[data-theme="dark"] .nav-item.is-active {
+  background: var(--bg-surface-hover);
+}
+.nav-item:hover {
+  text-decoration: none;
+}
+.nav-section {
+  margin-bottom: 12px;
+}
+.nav-rail .brand-row,
+.topbar {
+  height: 52px;
+  box-shadow: none;
+}
+.crumb-domain {
+  white-space: nowrap;
+  color: var(--ink-tertiary);
+}
+.command-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+  color: var(--ink-tertiary);
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  min-width: 195px;
+}
+.command-trigger kbd {
+  margin-left: auto;
+  font: inherit;
+  background: var(--bg-surface);
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+}
+.command-trigger:hover {
+  border-color: var(--border-strong);
+}
+.commands.dialog {
+  width: min(500px, 93vw);
+  padding: 10px;
+}
+.commands > div {
+  max-height: 48vh;
+  overflow: auto;
+  margin-top: 8px;
+}
+.commands a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  color: inherit;
+  border-radius: var(--r-sm);
+}
+.commands input {
+  width: 100%;
+}
+.commands a.highlight,
+.commands a:hover {
+  background: var(--bg-well);
+  text-decoration: none;
+}
+.commands small {
+  margin-left: auto;
+  color: var(--ink-secondary);
+}
+.hub-dialog:has(.preferences) {
+  top: 50px;
+  right: 12px;
+  left: auto;
+  translate: none;
+}
+.preferences.dialog {
+  width: min(310px, 92vw);
+}
+.dialog {
+  background: var(--bg-elevated);
+}
+.workspace :is(.panel, .ops-content, .toolbar, .table-card, .scroll) {
+  padding-inline: 0;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+}
+.workspace .toolbar {
+  padding-block: 0;
+}
+.workspace :is(h1, h2, h3) {
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.workspace :is(h1, h2, h3, p, a, span) {
+  min-width: 0;
+}
+.workspace .line h1 {
+  margin-right: auto;
+}
+.workspace .line > .btn {
+  margin-left: 0;
+}
+.context-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 20px;
+}
+.context-tabs :is(a, button) {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  padding: 10px 4px;
+  color: var(--ink-secondary);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+.context-tabs :is(a, button):hover {
+  color: var(--ink-primary);
+  text-decoration: none;
+  background: var(--bg-well);
+}
+.context-tabs [aria-current="page"] {
+  font-weight: 600;
+  color: var(--ink-primary);
+  border-color: currentColor;
+}
+.btn.danger-outline {
+  color: var(--status-crit);
+  --face-line: var(--status-crit-border);
+  --face-bg: transparent;
+}
+.btn.danger-outline:hover {
+  --face-bg: var(--status-crit-bg);
+}
+@media (max-width: 1060px) {
+  .command-trigger {
+    min-width: 0;
+  }
+  .command-trigger :is(span, kbd),
+  .crumb-domain {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .context-tabs {
+    gap: 2px 10px;
+  }
+  .topbar-right {
+    gap: 1px;
+  }
+  .command-trigger {
+    min-height: 34px;
+    background: none;
+    border: none;
+  }
+  .workspace .line {
+    gap: 8px;
+  }
+}
+@media (max-height: 700px) and (min-width: 768px) {
+  .nav-section {
+    margin-bottom: 5px;
+  }
+  .nav-item {
+    height: 29px;
+  }
+  .nav-footer {
+    padding-block: 8px;
+  }
+}

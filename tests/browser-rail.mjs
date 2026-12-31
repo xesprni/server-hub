@@ -72,7 +72,7 @@ try {
       assert.equal(result.top, 0);
       assert.equal(result.overflow, 0);
       if (p.viewportSize().width >= 768) {
-        assert.equal(result.width, expanded ? 232 : 68);
+        assert.equal(result.width, expanded ? 236 : 60);
         for (const key of ["gap", "divider", "center"])
           assert.equal(result[key], 0);
       }

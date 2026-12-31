@@ -66,18 +66,18 @@
   flex: none;
 }
 .btn-primary {
-  --face-bg: var(--accent);
-  --face-line: var(--accent);
+  --face-bg: var(--btn-primary-bg);
+  --face-line: var(--btn-primary-bg);
   --face-shadow: var(--btn-raised);
-  color: var(--accent-ink);
+  color: var(--btn-primary-fg);
 }
 .btn-primary:hover:not(:disabled) {
-  --face-bg: var(--accent-hover);
-  --face-line: var(--accent-hover);
+  --face-bg: color-mix(in srgb, var(--btn-primary-bg) 85%, var(--bg-canvas));
+  --face-line: color-mix(in srgb, var(--btn-primary-bg) 85%, var(--bg-canvas));
 }
 .btn-primary:active:not(:disabled) {
-  --face-bg: var(--accent-active);
-  --face-line: var(--accent-active);
+  --face-bg: var(--ink-secondary);
+  --face-line: var(--ink-secondary);
   --face-shadow: var(--btn-pressed);
 }
 .btn-secondary {
@@ -298,7 +298,7 @@
   border: 1px dashed var(--border-strong);
 }
 .status-pill.accent {
-  color: var(--accent);
+  color: var(--btn-primary-bg);
   background: var(--accent-soft);
   border-color: var(--accent-border);
 }

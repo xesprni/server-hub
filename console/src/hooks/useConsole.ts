@@ -1,3 +1,4 @@
+import { canVisit, capability, subview } from "../shell/domains";
 import {
   sessionMessage,
   revalidate,
@@ -35,26 +36,16 @@ export function useConsole() {
   const [, first = "", detail = ""] = location.pathname.split("/");
   const route =
     first === "routing" && detail === "sources" ? "routing/sources" : first;
-  const can = (p: string) =>
-    me?.permissions.includes("admin") ||
-    p.split(" ").some((k) => me?.permissions.includes(k));
-  const pages = nav.filter(
-    ([k, , p]) =>
-      (k !== "alerts" || can("monitor")) &&
-      (k !== "display-grants" || me?.display) &&
-      (!(k === "subscriptions" || k.startsWith("routing")) || !me?.scope) &&
-      can(p) &&
-      (!me?.menus?.length ||
-        me.menus.includes(k) ||
-        (k === "routing/sources" && me.menus.includes("routing"))),
-  );
+  const can = (p: string) => capability(me, p);
+  const pages = nav.filter(([key]) => canVisit(me, key));
   const requested = nav.find(([key]) => key === route);
   const permitted = pages.find(([key]) => key === route);
   // Do not resolve a known but denied deep link to an unrelated default page.
   const denied = !!route && !permitted;
   const [page, title, , , columns] =
     permitted ?? requested ?? pages[0] ?? nav[0];
-  const canOpen = (key: string) => !me?.scope && pages.some(([k]) => k === key);
+  const canOpen = (key: string) => canVisit(me, key);
+  const view = subview(page);
 
   const overview = ["monitor", "alerts", "billing"].includes(page);
   const path = "/" + page;
@@ -84,19 +75,20 @@ export function useConsole() {
     setError("");
     if (!pages.length || denied) return;
     try {
-      const data = page.startsWith("routing")
-        ? []
-        : overview
-          ? await monitoring.snapshot(
-              page === "monitor" && selected ? detail : undefined,
-              signal,
-            )
-          : await resource(
-              path,
-              selected ? detail : "",
-              location.search,
-              signal,
-            );
+      const data =
+        page.startsWith("routing") || view === "reports"
+          ? []
+          : overview || view === "channels"
+            ? await monitoring.snapshot(
+                page === "monitor" && selected ? detail : undefined,
+                signal,
+              )
+            : await resource(
+                path,
+                selected ? detail : "",
+                location.search,
+                signal,
+              );
       if (generation.current !== id) return;
       if (page === "monitor" && selected && !data.some((r) => r.id === detail))
         throw Object.assign(new Error("Forbidden"), { status: 403 });
@@ -244,6 +236,7 @@ export function useConsole() {
     statusCode,
     denied,
     canOpen,
+    view,
     overview,
     feed,
     connected: feed.phase === "live",

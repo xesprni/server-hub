@@ -12,5 +12,6 @@
 @import "./monitor.css";
 @import "./shell/responsive.css";
 @import "./themes.css";
+@import "./shell/workspace.css";
 @import "./ui/motion.css";
 @import "./governance/governance.css";

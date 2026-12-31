@@ -1,24 +1,29 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
+  --btn-primary-bg: #13151a;
+  --btn-primary-fg: white;
+  --ok: #059669;
+  --warn: #d97706;
+  --danger: #dc2626;
 
-  --bg-canvas: #f3f5f8;
-  --bg-rail: #ebeff4;
+  --bg-canvas: #ffffff;
+  --bg-rail: #f6f6f8;
   --bg-surface: #ffffff;
   --bg-surface-hover: #f8fafc;
-  --bg-well: #eef2f6;
+  --bg-well: #f8f8fa;
   --bg-elevated: #ffffff;
   --bg-glass: rgba(243, 245, 248, 0.82);
   --bg-scrim: rgba(12, 18, 28, 0.44);
 
-  --ink-primary: #101828;
-  --ink-secondary: #435064;
-  --ink-tertiary: #66758c;
-  --ink-muted: #8492a6;
+  --ink-primary: #111216;
+  --ink-secondary: #525663;
+  --ink-tertiary: #707585;
+  --ink-muted: #707585;
   --ink-inverse: #ffffff;
 
-  --border-subtle: #e2e7ef;
-  --border-default: #d0d8e4;
+  --border-subtle: #eaecef;
+  --border-default: #dadce2;
   --border-strong: #b4c0d1;
   --border-chart-grid: rgba(16, 24, 40, 0.08);
   --border-chart-axis: rgba(16, 24, 40, 0.16);
@@ -53,21 +58,21 @@
   --status-missing-bg: #f1f4f8;
   --status-missing-stripe: rgba(100, 116, 139, 0.22);
 
-  --series-latency: #1f5eff;
+  --series-latency: #3b5bdb;
   --series-latency-area: rgba(31, 94, 255, 0.11);
   --series-loss: #d96b08;
   --series-loss-crit: #c82333;
 
-  --carrier-ct: #1f5eff;
+  --carrier-ct: #3b5bdb;
   --carrier-cu: #7c3aed;
   --carrier-cm: #0891b2;
   --carrier-bgp: #475569;
 
-  --metric-cpu: #1f5eff;
+  --metric-cpu: #3b5bdb;
   --metric-mem: #0891b2;
   --metric-disk: #0a7f56;
   --metric-swap: #6366f1;
-  --metric-rx: #1f5eff;
+  --metric-rx: #3b5bdb;
   --metric-tx: #0a7f56;
 
   --outage-band: rgba(200, 35, 51, 0.11);
@@ -75,10 +80,10 @@
   --threshold-line: rgba(180, 90, 0, 0.55);
 
   --font-sans:
-    "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC",
+    Inter, system-ui, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC",
     -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono:
-    "IBM Plex Mono", "SF Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+    "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
 
   --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
@@ -102,8 +107,8 @@
   --r-lg: 14px;
   --r-pill: 999px;
 
-  --rail-width: 232px;
-  --rail-compact: 68px;
+  --rail-width: 236px;
+  --rail-compact: 60px;
   --topbar-height: 56px;
 
   --dur-instant: 90ms;
@@ -126,21 +131,26 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
+  --btn-primary-bg: #f3f4f6;
+  --btn-primary-fg: #111216;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --danger: #f87171;
 
-  --bg-canvas: #0b0e14;
-  --bg-rail: #10141c;
-  --bg-surface: #141923;
-  --bg-surface-hover: #19202d;
-  --bg-well: #1b2230;
-  --bg-elevated: #1c2432;
+  --bg-canvas: #111216;
+  --bg-rail: #0b0c0f;
+  --bg-surface: #111216;
+  --bg-surface-hover: #21242d;
+  --bg-well: #16181e;
+  --bg-elevated: #171920;
   --bg-glass: rgba(11, 14, 20, 0.8);
   --bg-scrim: rgba(4, 6, 10, 0.68);
 
-  --ink-primary: #f1f5f9;
-  --ink-secondary: #b6c2d3;
-  --ink-tertiary: #8896ab;
-  --ink-muted: #647388;
-  --ink-inverse: #0b0e14;
+  --ink-primary: #f3f4f6;
+  --ink-secondary: #a1a6b4;
+  --ink-tertiary: #858b9a;
+  --ink-muted: #858b9a;
+  --ink-inverse: #111216;
 
   --border-subtle: rgba(255, 255, 255, 0.075);
   --border-default: rgba(255, 255, 255, 0.125);
@@ -197,19 +207,19 @@
 
 :root,
 [data-accent="cobalt"] {
-  --accent: #1f5eff;
+  --accent: #3b5bdb;
   --accent-hover: #174ce0;
   --accent-active: #123ec0;
-  --accent-soft: rgba(31, 94, 255, 0.1);
+  --accent-soft: rgba(59, 91, 219, 0.085);
   --accent-border: rgba(31, 94, 255, 0.28);
   --accent-ink: #ffffff;
 }
 [data-theme="dark"][data-accent="cobalt"],
 [data-theme="dark"]:not([data-accent]) {
-  --accent: #4c82ff;
+  --accent: #748ffc;
   --accent-hover: #6494ff;
   --accent-active: #3c70ec;
-  --accent-soft: rgba(76, 130, 255, 0.16);
+  --accent-soft: rgba(116, 143, 252, 0.13);
   --accent-border: rgba(76, 130, 255, 0.36);
   --accent-ink: #071226;
 }
@@ -245,7 +255,7 @@
   --accent-active: #cbd5e1;
   --accent-soft: rgba(226, 232, 240, 0.14);
   --accent-border: rgba(226, 232, 240, 0.32);
-  --accent-ink: #0b0e14;
+  --accent-ink: #111216;
 }
 
 [data-accent="amber"] {

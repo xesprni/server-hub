@@ -1,3 +1,4 @@
+import { useAccess } from "../shell/Access";
 import { CreditCard } from "lucide-react";
 import { useState } from "react";
 import { phrase, txt } from "../locale";
@@ -50,6 +51,7 @@ function exportRows(hosts: Snapshot[]) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 export function Billing({ hosts }: { hosts: Snapshot[] }) {
+  const { canOpen } = useAccess();
   const [filter, set] = useState("");
   const sorted = [...hosts].sort(
     (a, b) => (a.asset?.expires || Infinity) - (b.asset?.expires || Infinity),
@@ -148,9 +150,13 @@ export function Billing({ hosts }: { hosts: Snapshot[] }) {
                 <tr key={h.id}>
                   <td>
                     <span className="meta-chip region">{regionCode(h)}</span>{" "}
-                    <a className="mono" href={"/monitor/" + h.id}>
-                      {h.id}
-                    </a>
+                    {canOpen("monitor") ? (
+                      <a className="mono" href={"/monitor/" + h.id}>
+                        {h.id}
+                      </a>
+                    ) : (
+                      h.id
+                    )}
                   </td>
                   <td className="mono">{a ? price(a) : "—"}</td>
                   <td>
@@ -170,12 +176,14 @@ export function Billing({ hosts }: { hosts: Snapshot[] }) {
                     <Usage h={h} />
                   </td>
                   <td>
-                    <a
-                      className="btn btn-sm btn-secondary"
-                      href={"/monitor/" + h.id}
-                    >
-                      {txt("管理主机", "Manage host")}
-                    </a>
+                    {canOpen("monitor") && (
+                      <a
+                        className="btn btn-sm btn-secondary"
+                        href={"/monitor/" + h.id}
+                      >
+                        {txt("管理主机", "Manage host")}
+                      </a>
+                    )}
                   </td>
                 </tr>
               );
