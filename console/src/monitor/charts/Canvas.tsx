@@ -402,7 +402,9 @@ export function Canvas({
                     i === 0 ? "start" : i === ticks - 1 ? "end" : "middle"
                   }
                 >
-                  {timeLabel(at, w < 320 && span === 86400 ? 86401 : span)}
+                  {w < 320 && span === 86400 && i !== 0 && i !== ticks - 1
+                    ? timeLabel(at, 86399)
+                    : timeLabel(at, w < 320 && span === 86400 ? 86401 : span)}
                 </text>
               );
             })}
@@ -450,16 +452,23 @@ export function Canvas({
           {cursor != null && (
             <div className="cross-tip">
               {timeLabel(cursor, span, true)} ·{" "}
-              {items
-                .map((it) => {
-                  const p = readingAt(it.points, cursor);
-                  return p?.value == null
-                    ? p?.outage
-                      ? phrase("中断")
-                      : phrase("缺测")
-                    : show(p.value, it.unit);
-                })
-                .join(" / ")}
+              {items.map((it, i) => {
+                const p = readingAt(it.points, cursor);
+                return (
+                  <span key={i}>
+                    <i
+                      className="carrier-swatch"
+                      style={{ background: it.color }}
+                    />
+                    {items.length > 1 && it.label + " "}
+                    {p?.value == null
+                      ? p?.outage
+                        ? phrase("中断")
+                        : phrase("缺测")
+                      : show(p.value, it.unit)}
+                  </span>
+                );
+              })}
             </div>
           )}
           {!items.some((t) =>

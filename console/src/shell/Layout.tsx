@@ -17,7 +17,7 @@ import type { useConsole } from "../hooks/useConsole";
 import { severity, type Snapshot } from "../telemetry";
 const groups = [
   ["monitor", "hosts", "upgrades"],
-  ["notifications", "billing", "quota-events", "traffic"],
+  ["alerts", "notifications", "billing", "quota-events", "traffic"],
   [
     "releases",
     "artifacts",

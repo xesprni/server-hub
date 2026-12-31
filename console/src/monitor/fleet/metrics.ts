@@ -41,7 +41,7 @@ export function expiry(a: Asset) {
       txt(" 到期", " exp")
   );
 }
-export function spend(hosts: Snapshot[]) {
+export function spend(hosts: Snapshot[], factor = 1) {
   const totals = new Map<string, number>();
   for (const h of hosts) {
     const current = monthly(h);
@@ -51,7 +51,7 @@ export function spend(hosts: Snapshot[]) {
         current + (totals.get(h.asset.currency) ?? 0),
       );
   }
-  return [...totals].map(([c, v]) => money(v, c)).join(" + ") || "—";
+  return [...totals].map(([c, v]) => money(v * factor, c)).join(" + ") || "—";
 }
 export function quota(h: Snapshot) {
   const t = h.traffic;

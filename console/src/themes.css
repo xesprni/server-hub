@@ -329,3 +329,51 @@ p[role="alert"] {
 .res-rings .ring-item svg circle {
   transition: stroke-dasharray var(--dur-base) var(--ease-standard);
 }
+.gate form {
+  max-width: 398px;
+}
+.gate .brand-sub {
+  font-weight: 400;
+}
+.gate .line {
+  margin-bottom: 0;
+}
+.gate input {
+  width: 100%;
+}
+.dialog .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+.hub-dialog,
+.hub-drawer,
+.shade {
+  animation-fill-mode: both;
+}
+.hub-dialog[data-leaving="true"],
+.hub-drawer[data-leaving="true"] {
+  pointer-events: none;
+}
+.scroll {
+  max-height: 74dvh;
+}
+.scroll td:first-child {
+  white-space: nowrap;
+}
+.scroll table tr:hover td {
+  background: var(--bg-surface-hover);
+}
+@media (max-width: 767px) {
+  .scroll td {
+    min-width: 90px;
+  }
+  .scroll td:last-child {
+    min-width: 60px;
+  }
+  .scroll .data-table {
+    min-width: 640px;
+  }
+}

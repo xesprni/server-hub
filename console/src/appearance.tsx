@@ -62,6 +62,7 @@ export function Appearance({ rail = false }: { rail?: boolean }) {
               {title}
               <Button
                 variant="ghost"
+                data-dismiss
                 aria-label={phrase("关闭")}
                 onClick={() => show(false)}
               >

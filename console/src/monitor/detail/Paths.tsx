@@ -50,7 +50,7 @@ export function Compare({
         <Canvas
           items={lines
             .filter((l) => !hidden.includes(l.id))
-            .map((l) => l.latency)}
+            .map((l) => ({ ...l.latency, label: l.name }))}
           controls={controls}
           height={205}
         />

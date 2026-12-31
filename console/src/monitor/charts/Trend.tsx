@@ -16,9 +16,11 @@ export function Stats({
 }) {
   const { min, peak, mean, p95 } = useMemo(() => stats(item.points), [item]);
   const fmt = (n: number | null) =>
-    item.unit.startsWith("B")
+    large
       ? show(n, item.unit)
-      : format(n, item.unit === "%" ? "%" : "");
+      : item.unit.startsWith("B")
+        ? show(n, item.unit)
+        : format(n, item.unit === "%" ? "%" : "");
   return (
     <div className={"chart-stats-strip " + (large ? "inspector-stats" : "")}>
       {large && (
@@ -74,6 +76,7 @@ export function Trend({
         </span>
         <div className="chart-pane-val-group">
           <span
+            title={show(point?.value ?? null, item.unit)}
             className={
               "chart-pane-value " +
               (point?.outage
@@ -97,13 +100,19 @@ export function Trend({
     </div>
   );
 }
-export function Legend({ threshold }: { threshold?: number }) {
+export function Legend({
+  threshold,
+  color,
+}: {
+  threshold?: number;
+  color?: string;
+}) {
   return (
     <div className="chart-legend">
       <span className="legend-item">
         <span
           className="legend-swatch-line"
-          style={{ background: "var(--series-latency)" }}
+          style={{ background: color ?? "var(--series-latency)" }}
         />
         {txt("有效读数", "Reading")}
       </span>
@@ -147,6 +156,7 @@ export function Inspector({
           <h2 className="section-title">{title}</h2>
           <button
             className="btn btn-icon btn-ghost"
+            data-dismiss
             aria-label={phrase("关闭放大")}
             onClick={close}
           >
@@ -155,7 +165,10 @@ export function Inspector({
         </div>
         <Stats item={item} large />
         <Canvas items={[item]} height={290} controls={controls} />
-        <Legend threshold={item.threshold} />
+        <Legend
+          threshold={item.threshold}
+          color={item.loss ? "var(--series-loss)" : item.color}
+        />
       </div>
     </Dialog>
   );

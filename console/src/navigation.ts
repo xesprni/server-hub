@@ -1,6 +1,8 @@
-import { phrase } from "./locale";
+import { phrase, txt } from "./locale";
 import {
   Activity,
+  Bell,
+  CreditCard,
   Archive,
   Boxes,
   RadioTower,
@@ -28,6 +30,8 @@ export const nav = [
     Archive,
     "id version hosts state step",
   ],
+  ["alerts", txt("告警规则", "Alert rules"), "rules", Bell, ""],
+  ["billing", txt("费用与配额", "Billing & quotas"), "monitor", CreditCard, ""],
   [
     "notifications",
     phrase("通知中心"),

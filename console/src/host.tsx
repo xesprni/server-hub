@@ -1,3 +1,5 @@
+import { Services } from "./operations/Services";
+import { Capabilities } from "./operations/Capabilities";
 import { phrase } from "./locale";
 import type { Host as HostData } from "./models";
 import type { Run, Form } from "./forms-model";
@@ -107,14 +109,7 @@ export function Host({
           </>
         )}
       </div>
-      <p>
-        {phrase("本地上限")}
-        {h.caps.join(" / ") || phrase("尚未注册")}
-      </p>
-      <p>
-        {phrase("已开启")}
-        {h.policy.join(" / ") || phrase("无")}
-      </p>
+      <Capabilities h={h} />
       {(can("control") || (can("write") && can("read"))) && (
         <details className="my-4">
           <summary className="cursor-pointer font-medium">
@@ -138,7 +133,11 @@ export function Host({
             >
               {phrase("查询结果")}
             </Button>
-            <Button disabled={!uncertain} onClick={() => run(inspect)}>
+            <Button
+              variant="outline"
+              disabled={!uncertain}
+              onClick={() => run(inspect)}
+            >
               {phrase("只读核实")}
             </Button>
           </div>
@@ -149,45 +148,9 @@ export function Host({
           </p>
         </details>
       )}
-      <h2>{phrase("服务清单")}</h2>
-      <p>
-        {Object.entries(h.engines)
-          .map(([k, v]) => k + " · " + v)
-          .join("　")}
-      </p>
-      {loadingError && <p role="alert">{loadingError}</p>}
-      {!loadingError && !items.length && (
-        <p>
-          {phrase("尚无服务记录。可执行服务发现，检查本地可用的运行环境。")}
-        </p>
-      )}
-      {items.map((i) => (
-        <div className="line" key={i.id}>
-          <b>{i.id}</b>
-          <span>
-            {i.info.runtime}　{i.info.status}　{i.info.blocked || ""}　
-            {i.adopted ? phrase("已接管") : phrase("只读")}
-          </span>
-          {can("adopt") && (
-            <Button variant="outline" onClick={() => run(() => adopt(i))}>
-              {i.adopted ? phrase("解除管理") : phrase("预览接管")}
-            </Button>
-          )}
-          {i.adopted &&
-            ["logs", "start", "stop", "restart"].map(
-              (op) =>
-                can(op === "logs" ? "logs" : "control") && (
-                  <Button
-                    key={op}
-                    variant="ghost"
-                    onClick={() => run(() => runTask(op, i.id))}
-                  >
-                    {op}
-                  </Button>
-                ),
-            )}
-        </div>
-      ))}
+      <Services
+        {...{ h, items, loadingError, adopt, runTask, ask, can, run }}
+      />
       {(can("read") || can("write")) && (
         <>
           <h2>{phrase("服务文件")}</h2>
@@ -212,18 +175,21 @@ export function Host({
             {can("read") && (
               <>
                 <Button
+                  variant="outline"
                   disabled={!service}
                   onClick={() => run(() => file("list"))}
                 >
                   {phrase("目录")}
                 </Button>
                 <Button
+                  variant="outline"
                   disabled={!service || !path}
                   onClick={() => run(() => file("read"))}
                 >
                   {phrase("读取")}
                 </Button>
                 <Button
+                  variant="outline"
                   disabled={!service || !path}
                   onClick={() => run(() => file("download"))}
                 >

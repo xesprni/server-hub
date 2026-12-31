@@ -29,12 +29,14 @@ export function useConsole() {
     p.split(" ").some((k) => me?.permissions.includes(k));
   const pages = nav.filter(
     ([k, , p]) =>
+      (k !== "alerts" || can("monitor")) &&
       (k !== "display-grants" || me?.display) &&
       can(p) &&
       (!me?.menus?.length || me.menus.includes(k)),
   );
   const [page, title, , , columns] =
     pages.find(([k]) => k === route) ?? pages[0] ?? nav[0];
+  const overview = ["monitor", "alerts", "billing"].includes(page);
   const path = "/" + page;
   const selected =
     detail &&
@@ -50,10 +52,9 @@ export function useConsole() {
     setError("");
     if (!pages.length) return;
     try {
-      const data =
-        page === "monitor"
-          ? await monitoring.snapshot()
-          : await resource(path, selected ? detail : "", location.search);
+      const data = overview
+        ? await monitoring.snapshot()
+        : await resource(path, selected ? detail : "", location.search);
       if (generation.current !== id) return;
       if (page === "monitor" && selected && !data.some((r) => r.id === detail))
         throw Object.assign(new Error("Forbidden"), { status: 403 });
@@ -61,7 +62,7 @@ export function useConsole() {
       setLast(Date.now());
     } catch (e) {
       if (generation.current !== id) return;
-      if (page === "monitor") {
+      if (overview) {
         setRows([]);
         recordStatus((e as { status?: number }).status);
         setLast(0);
@@ -134,6 +135,7 @@ export function useConsole() {
   return {
     me,
     statusCode,
+    overview,
     connected,
     error,
     busy,

@@ -38,13 +38,13 @@
 .hub-drawer .dialog h2 {
   margin-top: 0;
 }
-.hub-drawer[data-state="closed"] {
+.hub-drawer[data-leaving="true"] {
   animation-name: slide-out;
 }
-.hub-dialog[data-state="closed"] {
+.hub-dialog[data-leaving="true"] {
   animation-name: inspect-out;
 }
-.shade[data-state="closed"] {
+.shade[data-leaving="true"] {
   animation-name: fade-out;
 }
 @keyframes slide-in {
@@ -97,7 +97,7 @@
     border-radius: 16px 16px 0 0;
     animation-name: sheet-in;
   }
-  .hub-drawer[data-state="closed"] {
+  .hub-drawer[data-leaving="true"] {
     animation-name: sheet-out;
   }
 }

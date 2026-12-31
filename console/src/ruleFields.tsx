@@ -1,4 +1,4 @@
-import { phrase } from "./locale";
+import { txt, phrase } from "./locale";
 import { useState } from "react";
 import { cycles, lineName, targetName, type Asset } from "./telemetry";
 import type { Row } from "./models";
@@ -114,6 +114,7 @@ const channels = {
 export function RuleFields({ rules: r }: { rules: Row }) {
   const targets = (r.targets || {}) as Record<string, Row>;
   const [probes, set] = useState(((r.probes || []) as string[]).join(", "));
+  const [mute, muteTo] = useState(timeInput(r.muteUntil));
   const names = [
     ...new Set([
       "host",
@@ -140,6 +141,9 @@ export function RuleFields({ rules: r }: { rules: Row }) {
   return (
     <>
       <div className="form-grid">
+        <h3 className="rule-heading">
+          {txt("采集与判定策略", "Sampling and evaluation")}
+        </h3>
         {shape.map(([k, title, v, min, max]) => (
           <label key={k}>
             {title}
@@ -153,6 +157,32 @@ export function RuleFields({ rules: r }: { rules: Row }) {
             />
           </label>
         ))}
+        <h3 className="rule-heading">
+          {txt("本机线路目标", "Local probe targets")}
+        </h3>
+        <div className="chip-group whole">
+          {["ct", "cu", "cm", "bgp"].map((k) => {
+            const list = probes.split(/[,， ]+/).filter(Boolean),
+              on = list.includes(k);
+            return (
+              <button
+                type="button"
+                key={k}
+                className={"chip-toggle " + (on ? "is-active" : "")}
+                aria-pressed={on}
+                onClick={() =>
+                  set(
+                    (on ? list.filter((s) => s !== k) : [...list, k]).join(
+                      ", ",
+                    ),
+                  )
+                }
+              >
+                {lineName(k)}
+              </button>
+            );
+          })}
+        </div>
         <label className="whole">
           {phrase("本机已授权的线路目标名（逗号分隔）")}
           <input
@@ -162,6 +192,9 @@ export function RuleFields({ rules: r }: { rules: Row }) {
             placeholder="ct, cu, cm, bgp"
           />
         </label>
+        <h3 className="rule-heading">
+          {txt("通知渠道与静默", "Delivery and muting")}
+        </h3>
         <label>
           {phrase("通知级别")}
           <select
@@ -199,9 +232,28 @@ export function RuleFields({ rules: r }: { rules: Row }) {
             name="muteUntil"
             type="datetime-local"
             step="1"
-            defaultValue={timeInput(r.muteUntil)}
+            value={mute}
+            onChange={(e) => muteTo(e.target.value)}
           />
         </label>
+      </div>
+      <div className="chip-group mt-2">
+        {[1, 4, 24, 0].map((hours) => (
+          <button
+            className="chip-toggle"
+            type="button"
+            key={hours}
+            onClick={() =>
+              muteTo(
+                hours
+                  ? timeInput(Math.floor(Date.now() / 1000) + hours * 3600)
+                  : "",
+              )
+            }
+          >
+            {hours ? "+" + hours + "h" : txt("清除静默", "Unmute")}
+          </button>
+        ))}
       </div>
       <fieldset className="checks">
         <legend>{phrase("通知渠道")}</legend>

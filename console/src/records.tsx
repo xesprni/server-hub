@@ -135,7 +135,7 @@ export function Records({
         </span>
       </div>
       <section className="scroll">
-        <Table>
+        <Table className="data-table">
           <thead>
             <tr>
               {columns.split(" ").map((k) => (

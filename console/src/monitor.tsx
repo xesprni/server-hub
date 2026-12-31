@@ -6,7 +6,7 @@ import { HostHeader } from "./monitor/detail/HostHeader";
 import { Trend, Inspector } from "./monitor/charts/Trend";
 import { Canvas } from "./monitor/charts/Canvas";
 import { Segments } from "./motion/Segments";
-import { timeLabel } from "./monitor/charts/model";
+import { SyncReadout } from "./monitor/charts/SyncReadout";
 import { useMonitor } from "./hooks/useMonitor";
 import { type Snapshot, risk, bytes } from "./telemetry";
 import { Usage } from "./monitor/fleet/Machine";
@@ -135,48 +135,16 @@ export function Monitor({
           </div>
         </div>
       </div>
-      <div className="sync-readout-bar">
-        {cursor == null ? (
-          <span role="status" className="header-note">
-            {info} ·{" "}
-            {txt(
-              "悬停、触屏或按 ← → 查看同一时刻",
-              "Hover, touch or use ← → to inspect",
-            )}
-          </span>
-        ) : (
-          <div className="sync-readout-metrics">
-            <strong>{timeLabel(cursor, axis[1] - axis[0], true)}</strong>
-            {[
-              ...lines.map((l) => ({ ...l.latency, label: l.name })),
-              ...trends.slice(0, 2),
-            ].map((item, i) => {
-              const p = readingAt(item.points, cursor);
-              return (
-                <span key={i} className="sync-kv">
-                  <span className="k">{item.label}</span>
-                  <span className="v">
-                    {p?.outage
-                      ? phrase("中断")
-                      : p?.value == null
-                        ? phrase("缺测")
-                        : show(p.value, item.unit)}
-                  </span>
-                </span>
-              );
-            })}
-          </div>
-        )}
-        {t && (
-          <span className="header-note">
-            {phrase("每月")}
-            {t.reset}
-            {phrase("日重置（UTC），已记录")}
-            {t.days}
-            {phrase("天")}
-          </span>
-        )}
-      </div>
+      <SyncReadout
+        cursor={cursor}
+        info={info}
+        span={axis[1] - axis[0]}
+        traffic={t}
+        items={[
+          ...lines.map((l) => ({ ...l.latency, label: l.name })),
+          ...trends.slice(0, 2),
+        ]}
+      />
       {compare && <Compare lines={lines} controls={controls} />}
       <Paths
         lines={lines}

@@ -105,6 +105,7 @@ export function Editor({
             type="button"
             variant="ghost"
             onClick={close}
+            data-dismiss
             aria-label={phrase("关闭")}
           >
             <X />
@@ -155,7 +156,12 @@ export function Editor({
           ))
         )}
         {error && <p role="alert">{error}</p>}
-        <Button disabled={busy}>{form.title}</Button>
+        <Button
+          variant={form.path.endsWith("/revoke") ? "destructive" : "default"}
+          disabled={busy}
+        >
+          {form.title}
+        </Button>
       </form>
     </Dialog>
   );
@@ -172,13 +178,19 @@ export function Output({
   const { secret, notice, copy, send } = useOutput(data);
   return (
     <Dialog
+      drawer={!secret && !data.settings}
       title={secret ? phrase("请保存凭据") : phrase("操作结果")}
       close={close}
     >
       <section className="dialog">
         <h2>
           {secret ? phrase("请保存凭据") : phrase("操作结果")}
-          <Button variant="ghost" onClick={close} aria-label={phrase("关闭")}>
+          <Button
+            variant="ghost"
+            onClick={close}
+            data-dismiss
+            aria-label={phrase("关闭")}
+          >
             <X />
           </Button>
         </h2>

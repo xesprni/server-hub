@@ -1,7 +1,9 @@
-import { phrase } from "./locale";
+import { Billing } from "./governance/Billing";
+import { Alerts, AlertTabs } from "./governance/Alerts";
+import { phrase, txt } from "./locale";
 import { createRoot } from "react-dom/client";
 import { Plus } from "lucide-react";
-import { Layout, Logo } from "./shell/Layout";
+import { Layout } from "./shell/Layout";
 import { StatePanel } from "./ui/status";
 import { useConsole } from "./hooks/useConsole";
 import { Editor, Output } from "./forms";
@@ -12,7 +14,7 @@ import { Button } from "./ui/button";
 import "./style.css";
 
 import { Loading } from "./ui/loading";
-import { Appearance } from "./appearance";
+import { Login } from "./shell/Login";
 import { Overview } from "./overview";
 import type { Snapshot } from "./telemetry";
 function App() {
@@ -47,37 +49,7 @@ function App() {
     login,
     logout,
   } = state;
-  if (!me)
-    return (
-      <main className="gate">
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            await login(String(new FormData(e.currentTarget).get("key")));
-          }}
-        >
-          <div className="line">
-            <Logo />
-            <Appearance />
-          </div>
-          <h1>{phrase("登录运维台")}</h1>
-          <label>
-            {phrase("个人访问密钥")}
-            <input
-              type="password"
-              name="key"
-              autoComplete="current-password"
-              required
-              minLength={32}
-            />
-          </label>
-          {error && <p role="alert">{error}</p>}
-          <Button disabled={busy} className="w-full">
-            {phrase("登录")}
-          </Button>
-        </form>
-      </main>
-    );
+  if (!me) return <Login {...{ busy, error, login }} />;
   const visible = rows.filter((r) =>
     JSON.stringify(r).toLowerCase().includes(q.toLowerCase()),
   );
@@ -85,9 +57,18 @@ function App() {
   return (
     <>
       <Layout state={state}>
-        {page !== "monitor" && (
+        {!state.overview && (
           <div className="line">
-            <h1>{selected ? current?.name || current?.id || detail : title}</h1>
+            <h1>
+              {selected
+                ? (page === "hosts"
+                    ? txt("主机运维", "Host operations") + " · "
+                    : "") + (current?.name || current?.id || detail)
+                : title}
+            </h1>
+            {page === "notifications" && can("rules") && (
+              <AlertTabs rules={false} />
+            )}
             {page === "nodes" && can("nodes") && (
               <Button variant="outline" onClick={() => edit(forms.machines)}>
                 {phrase("签发机器凭据")}
@@ -111,10 +92,10 @@ function App() {
               )}
           </div>
         )}
-        {error && (page !== "monitor" || !!rows.length) && (
+        {error && (!state.overview || !!rows.length) && (
           <p role="alert">{error}</p>
         )}
-        {page === "monitor" && error && !rows.length ? (
+        {state.overview && error && !rows.length ? (
           <StatePanel
             kind={state.statusCode === 403 ? "revoked" : "error"}
             code={state.statusCode}
@@ -122,8 +103,14 @@ function App() {
           />
         ) : !pages.length ? (
           <p>{phrase("此账号尚未分配菜单权限。")}</p>
-        ) : page === "monitor" && !rows.length && !error && !last ? (
+        ) : state.overview && !rows.length && !error && !last ? (
           <Loading />
+        ) : state.overview && !rows.length ? (
+          <StatePanel kind="empty" retry={refresh} />
+        ) : page === "billing" ? (
+          <Billing hosts={rows as Snapshot[]} />
+        ) : page === "alerts" ? (
+          <Alerts hosts={rows as Snapshot[]} revision={last} />
         ) : page === "monitor" && !selected ? (
           <Overview
             rows={rows as Snapshot[]}

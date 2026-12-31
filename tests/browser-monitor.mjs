@@ -86,7 +86,7 @@ try {
       ),
     );
     const animated = await p.evaluate(() => [...new Set(window.animations)]);
-    assert.ok(animated.includes("hub-enter"));
+    assert.ok(animated.includes("viewReveal"));
     await p.emulateMedia({ reducedMotion: "reduce" });
     await click(label("7 天"));
     await click(cpu);

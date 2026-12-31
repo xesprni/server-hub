@@ -105,3 +105,95 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+/* A stable readout track keeps the pointer target fixed during scrubbing. */
+.sync-readout-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 14px;
+}
+.readout-track,
+.cycle-note {
+  height: 22px;
+  line-height: 22px;
+  min-width: 0;
+  overflow: auto hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.readout-track .sync-readout-metrics {
+  width: max-content;
+  flex-wrap: nowrap;
+  line-height: 22px;
+  gap: 14px;
+}
+.sync-readout-metrics .carrier-swatch {
+  width: 7px;
+  height: 7px;
+}
+.chart-pane-top {
+  flex-wrap: nowrap;
+  height: 28px;
+}
+.chart-pane-value,
+.chart-pane-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chart-pane-val-group,
+.chart-pane-label {
+  min-width: 0;
+}
+.chart-pane-label {
+  flex: 1 1 auto;
+}
+.chart-pane-val-group {
+  max-width: 70%;
+  flex: none;
+}
+.chart-pane-value {
+  font-size: 14px;
+}
+.chart-pane-val-group .btn {
+  flex: none;
+}
+.chart-stats-strip {
+  min-height: 17px;
+}
+.inspector-stats span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.chart-stage .cross-tip {
+  max-width: 100%;
+  display: flex;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  line-height: 17px;
+}
+.cross-tip span {
+  white-space: nowrap;
+}
+.cross-tip .carrier-swatch {
+  display: inline-block;
+  margin-right: 4px;
+}
+.chart-stage {
+  overflow: clip;
+}
+@media (max-width: 1239px) {
+  .sync-readout-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  .readout-track {
+    height: 46px;
+    white-space: normal;
+  }
+  .readout-track .sync-readout-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, max-content);
+    gap: 2px 16px;
+  }
+}

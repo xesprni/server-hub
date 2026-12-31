@@ -21,7 +21,9 @@ export function useConfirmation() {
           <Button variant="outline" onClick={() => close(false)}>
             {phrase("取消")}
           </Button>
-          <Button onClick={() => close(true)}>{phrase("确认执行")}</Button>
+          <Button variant="destructive" onClick={() => close(true)}>
+            {phrase("确认执行")}
+          </Button>
         </div>
       </section>
     </Dialog>

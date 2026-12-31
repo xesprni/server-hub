@@ -1,0 +1,142 @@
+.govern-grid,
+.ops-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(290px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.govern-grid .panel,
+.ops-grid .panel {
+  min-width: 0;
+}
+.target-host {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.target-host .select {
+  max-width: 250px;
+  margin: 0;
+}
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  font-size: var(--text-xs);
+  margin: 14px 0;
+  color: var(--ink-secondary);
+}
+.facts dd {
+  font-family: var(--font-mono);
+  text-align: end;
+  overflow-wrap: anywhere;
+  color: var(--ink-primary);
+}
+.hint {
+  padding: 12px;
+  background: var(--bg-well);
+  color: var(--ink-secondary);
+  font-size: var(--text-xs);
+  border-radius: var(--r-sm);
+  margin-top: 12px;
+}
+.rule-builder .form-grid {
+  gap: 18px 14px;
+}
+.rule-builder .checks,
+.rule-builder .targets {
+  margin-block: 20px;
+}
+.rule-builder .threshold {
+  min-height: 40px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 8px;
+}
+.rule-builder legend,
+.rule-heading {
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin-block: 8px;
+  grid-column: 1/-1;
+}
+.rule-builder .checks label,
+.rule-builder .checks label input {
+  cursor: pointer;
+}
+.rule-builder fieldset {
+  min-width: 0;
+}
+.rule-builder small,
+.rule-builder p {
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+}
+.rule-builder .btn-primary {
+  margin-top: 15px;
+}
+.fleet-kpi[aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+.fleet-kpi-val.warn {
+  color: var(--status-warn);
+}
+.bg-surface {
+  background: var(--bg-surface);
+}
+.billing-table {
+  min-width: 780px;
+}
+.billing-table .quota-row,
+.billing-table .bar-track {
+  margin-block: 5px;
+}
+.billing-table .quota-row > span:first-child {
+  display: none;
+}
+.ops-grid {
+  margin-bottom: 18px;
+}
+.cap-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  background: var(--bg-well);
+  border-radius: var(--r-sm);
+  padding: 12px;
+  margin-block: 10px;
+}
+.cap-row > h3 {
+  width: 100%;
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+}
+.ops-grid .meta-chip {
+  background: var(--bg-surface);
+}
+.ops-grid .panel {
+  height: 100%;
+}
+@media (max-width: 960px) {
+  .govern-grid,
+  .ops-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 520px) {
+  .rule-builder .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .rule-builder .threshold {
+    grid-template-columns: 1.2fr 1fr 1fr;
+  }
+  .rule-builder input {
+    width: 100%;
+  }
+  .rule-builder input[type="checkbox"] {
+    width: auto;
+  }
+  .rule-builder .checks label {
+    font-size: 12px;
+  }
+}

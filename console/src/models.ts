@@ -18,6 +18,10 @@ export interface Instance {
   };
 }
 export interface Host {
+  os?: string;
+  arch?: string;
+  version?: string;
+  seen?: number;
   id: string;
   grp: string;
   caps: string[];

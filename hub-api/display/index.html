@@ -1,27 +1,49 @@
 <!doctype html>
-<html lang="zh-CN">
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Server Hub · 状态屏</title>
-  <link rel="stylesheet" href="board.css" />
-  <main>
-    <h1>Server Hub <span>状态屏</span></h1>
-    <form>
-      <label
-        >展示授权码
-        <input
-          autocomplete="off"
-          type="password"
-          minlength="32"
-          maxlength="256"
-          required /></label
-      ><button>查看状态</button>
-    </form>
-    <p role="status"></p>
-    <button id="widget" hidden>打开桌面小组件</button>
-    <section></section>
-    <button id="leave" hidden>退出展示</button>
-  </main>
-  <script type="module" src="widget.js"></script>
-  <script src="board.js"></script>
+<html lang="zh-CN" data-accent="cobalt">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Server Hub</title>
+    <link rel="stylesheet" href="board.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>
+          <b class="logo">◇</b> Server Hub <span id="caption">只读状态屏</span>
+        </h1>
+        <nav>
+          <select aria-label="Theme" id="accent">
+            <option value="cobalt">Cobalt</option>
+            <option value="alpine">Alpine</option>
+            <option value="titanium">Titanium</option>
+            <option value="amber">Amber</option>
+          </select>
+          <button id="theme" aria-label="明暗 / Theme">◐</button
+          ><button id="lang">EN</button>
+          <button id="widget" hidden>打开桌面小组件</button>
+          <button id="leave" hidden>退出展示</button>
+        </nav>
+      </header>
+      <form>
+        <label
+          ><span id="prompt">展示授权码</span
+          ><input
+            autocomplete="off"
+            type="password"
+            minlength="32"
+            maxlength="256"
+            required
+        /></label>
+        <button id="submit">查看状态</button>
+        <small id="notice"
+          >请使用独立展示授权，访问码仅在本次连接中使用。</small
+        >
+      </form>
+      <p role="status"></p>
+      <section></section>
+    </main>
+    <script type="module" src="widget.js"></script>
+    <script src="board.js"></script>
+  </body>
 </html>
