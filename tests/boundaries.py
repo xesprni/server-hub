@@ -3,7 +3,6 @@
 import re
 from pathlib import Path
 
-
 HUB = {
     "accounts": set(),
     "hosts": {"accounts"},
@@ -171,7 +170,7 @@ def worker_graph(worker):
             assert not re.search(
                 r"\b(?:drizzle|select\s+.+\s+from|insert into|update\s+\w+\s+set|delete from)\b|\.prepare\(|\.storage\b|env\.DB\b",
                 text,
-                re.I,
+                re.IGNORECASE,
             ), path
         edges[path] = set()
         for spec in re.findall(

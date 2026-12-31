@@ -1,8 +1,9 @@
 """Check every mapped table column against the isolated PostgreSQL catalog."""
 
-import subprocess
 import re
+import subprocess
 from pathlib import Path
+
 from isolated import local_pg
 
 docker, _ = local_pg()

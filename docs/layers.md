@@ -1,64 +1,79 @@
-# 分层与持久化
+# 业务模块与持久化
 
-## 代码边界
+Hub 的模块以业务命名。运行单元仍是 Hub、Agent 与监控 Worker。Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18，SQLx 0.8.6 负责连接池和迁移账本。全部 16 个迁移按原顺序执行，实体不派生对外序列化。以下 Hub 路径均相对 hub-api/src。
 
-Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接池、连接选项与现有迁移账本。SeaORM 直接接入同一个异步池，支持本项目实际使用的复合主键、数组、JSONB、事务、行锁、冲突处理和批量插入。保留前 12 个 SQL 迁移，新增 0013 至 0016，记录监控游标、通道状态、核验约束和独立展示授权。通用实体不派生对外序列化。通过显式字段投影提供领域数据，不自动重建表。
+## 入口与接口
 
-| 层 | 位置与责任 |
-| --- | --- |
-| 组合入口 | hub-api/src/main.rs 装配监听、CORS、超时、并发上限和后台服务。入口看不到 SQL 和 ORM 实体 |
-| HTTP 和 WS | hub-api/src/controller/mod.rs 装配路由。input.rs 解析路径、查询、请求体和凭据。agent.rs 处理消息协议，node.rs 处理握手和帧，download.rs 与 formats.rs 转换客户端配置。output.rs 保护管理端响应 |
-| 应用服务 | hub-api/src/service/mod.rs 的 Hub::execute 负责鉴权、命令幂等、审计和提交或回滚。accounts、hosts、agent、nodes、subscriptions、traffic、transfers、upgrades、monitoring 和 release 目录按业务执行。inspection.rs 核验未知任务，sync.rs 组织按主机代次分批归档。background.rs 编排调度、重试与保留期 |
-| 领域 | hub-api/src/domain 下的 identity、subscription、rollout、metrics、rate、models 定义权限求交、部分更新、审批状态、逐机失败策略、加权归档、限流状态与领域记录。没有 Axum、ORM 和网络依赖 |
-| 仓储 | hub-api/src/repository 的 Store 和 Tx 封装连接与事务句柄。entity 内 28 张表和两个只读视图由 DeriveEntityModel 映射。仓储按模块实现查询、持久化和到领域记录的映射。只有该目录导入 SeaORM 或 SQLx |
-| 外部适配 | hub-api/src/integration/worker.rs 与 mail.rs 分别处理监控 HTTP 和 SMTP。后台任务在调用外部接口时不持有批量写入事务，时间与接收人来自配置 |
-| 管理界面 | console/src 的 TSX 只渲染和处理交互。hooks 管理页面、文件与监控状态，client/actions.ts 和 client/forms.ts 组织请求，api.ts 和 transfer.ts 执行通信与分片。菜单不作为安全边界 |
-| Agent | agent/src/main.rs 负责进程生命周期。client.rs 处理出站消息，policy.rs 校验本地配置与上限，tasks.rs 调度操作，journal.rs 维护身份、回执和崩溃标记。原有文件、监控、制品和驱动适配器继续独立 |
-| 监控 | monitor-worker/src/ingress.rs 通过 workers-rs 处理外部协议、来源、认证和流式限长。index.js 只派发内部对象请求。src/alerts.rs、src/budget.rs 归约故障与恢复并约束采样。service/monitor.js 组织 domain/metrics.js、checkpoint.js、resources.js 与 Rust WASM 调用。service/delivery.js 管理即时告警和待补录队列，maintenance.js 和 events.js 处理清理和历史兼容。integration/live.js 负责连接投递，notifications.js 负责独立通知。repository/state.js 封装 DO 存储，repository/schema.js 和 history.js 通过 Drizzle 0.45.4 访问 D1 |
+main.rs 处理配置、监听、CORS、超时、并发限制和依赖注入。lib.rs 合并各模块的 routes，展示页独立监听。background.rs 调度后台作业。controller/mod.rs 的 admin 把模块的 Action 绑定到 HTTP 方法与路径，handle 提取参数与凭据，input.rs 生成脱敏审计目标，output.rs 只允许签发操作在根级返回指定字段。
+
+service/mod.rs 的 Hub::execute 和 run_command 管理凭据、限速、权限范围、命令幂等、审计、提交与回滚。模块在各自 mod.rs 的 Action 声明可接受的操作及校验、签发、幂等和失效策略，默认不开放。成功时审计与业务写入一起提交，提交后按需调用注入的 access_changed。拒绝时回滚，符合条件的失败审计再独立写入。远端监控请求由 Monitoring::execute 选择独立的鉴权与事务路径。
+
+模块间使用 mod.rs 声明的能力 trait 和明确公开的领域记录或用例。多个 trait 可作用在同一个借用的 Tx 上，调用方控制事务边界。私有仓储方法用 pub(in crate::模块) 或更小范围，SQL、实体和连接只在 repository 内使用。hosts::scope 仅提供用于子查询和过滤的表达式，供其他仓储在分页之前裁剪可见范围。共享 repository 封装连接、事务、静态参数绑定、错误转换、审计与幂等键。共享 domain 保留 Actor、命令与审计契约、错误、输入校验和限速。
+
+| 模块 | 职责 | 直接依赖的业务模块 |
+| --- | --- | --- |
+| accounts | 会话、主体、角色、授权和实时失效序号。Credentials 是共享鉴权端口 | 无 |
+| hosts | 主机、注册、实例、授权求交、部署锁、监控代次和游标 | accounts |
+| registry | 节点与机器注册表、身份锁、授权快照和联系时间 | hosts |
+| billing | 订阅、下载格式、用量重置、报告、配额与入账 | registry |
+| tasks | 任务队列、执行核验、写入互斥、文件分片和升级批次 | accounts、hosts |
+| release | 制品与策略、计划、审批、逐机执行、失败恢复和超时处理 | accounts、hosts、registry、tasks |
+| monitoring | 规则、聚合、历史、告警、邮件与 Worker 通信 | accounts、hosts |
+| display | 只读授权、脱敏投影与独立 WS 监听 | hosts、monitoring |
+| nodes | 节点管理、部署水位、面板协议与 WS | hosts、registry、billing、release |
+| probes | 主机管理与接管、探针注册、轮询、结果回执等跨模块用例 | accounts、hosts、registry、tasks、release、monitoring |
 
 ## 请求追踪
 
-以 POST /subscriptions 创建含两个授权节点的订阅为例。使用隔离运维密钥，不传业务用户或节点凭据。
+1. POST /subscriptions 经 billing/routes.rs 的 routes 和 controller::handle 进入 Hub::execute。accounts/repository/identity.rs 的 Credentials::identify 读取主体和角色。billing/mod.rs 的 Billing::run 调用 billing/subscriptions.rs 的 manage、save，在 billing/domain/subscription.rs 执行 Subscription::parse。registry/mod.rs 的 NodeCatalog::known_nodes 由 registry/repository/servers.rs 批量检查节点。billing/repository/subscriptions_repo.rs 的 Tx::save_subscription 通过本模块 entity/subscriptions.rs 保存记录。下载密钥只存摘要，节点凭据需可恢复。列表按 traffic 权限裁剪。
+2. POST /api/server/report 经 nodes/routes.rs 的 rest 进入 nodes/panel.rs 的 Hub::panel。registry 的 Gateway::servers 先核对身份，必要时 Gateway::applied 写入内核回执。billing/traffic.rs 的 report 校验用量，billing/repository/meter.rs 的 Tx::remember_report 绑定 charge.sql，按订阅编号有序锁定并取得报告号。新事件才由 Tx::charge 批量写入 usage，重复事件校验摘要。必要的 Gateway::activate 与计量一起提交。WS 的 Hub::node_snapshot 在一次事务内取授权与节点，提交后发送帧。
+3. POST /agent/result 经 probes/routes.rs 的 receipt 到 probes/agent.rs 的 Hub::receipt。先校验心跳，经 tasks::Queue::lock_task 按主机锁任务，原始操作仍须通过当前授权。清单由 hosts::Inventory::inventory 写入，tasks::TransferLifecycle::cancel_stale_parts 取消失效分片。发布结果则由 release 的 advance 或 recovery::observed 处理，复核版本、保存进度，只调度当前主机。回执、审计和关联更新共用事务。
+4. POST /releases 的快照由 release/service/planning.rs 的 snapshot、prepare 预取主机、实例与节点。workflow.rs 的 start、lock 调用 tasks::WriteFence::fence_writes 和 hosts::InstanceLocks，按主机名有序锁定实例。release/interruption.rs 的 expire_deployments 先按任务编号锁定到期任务，再锁发布记录并核实最后一步，不因超时直接解锁。
 
-1. console/src/forms.tsx 收集输入，hooks/useForms.ts 调用 client/forms.ts 的 submit 将列表和数值转为 JSON，api.ts 的 request 携带管理会话。
-2. hub-api/src/controller/mod.rs 的 routes 和 admin 接收请求。controller/input.rs 的 request、credential 和 target 负责格式、凭据摘要和脱敏审计目标。
-3. service/mod.rs 的 Hub::execute 开启工作单元，repository/identity.rs 的 Tx::identify 联查有效主体与角色。服务层 run_command、dispatch 分发到 service/subscriptions.rs 的 manage 与 save，检查独立授权，拒绝受限流水线跨域调用。
-4. domain/subscription.rs 的 Subscription::parse 负责合并可编辑字段，拒绝重复节点、负数和不合法的周期。repository/servers.rs 的 known_nodes 一次确认节点存在。服务层分别生成一次下载令牌和独立协议身份。
-5. repository/subscriptions_repo.rs 的 Tx::save_subscription 构建 repository/entity/subscriptions.rs 的 ActiveModel，调用 Entity::insert 或 update。下载令牌仅以摘要入库，节点协议 UUID 需要可恢复，须保护磁盘和备份。服务层把审计和业务写入一起提交。失败则回滚，再用独立写入记录拒绝事件。
-6. controller/output.rs 的 admin 仅允许签发动作返回根级一次凭据。普通列表由白名单投影生成，不暴露下载摘要和协议身份。无流量授权的账号不获得 up、down。节点协议帧和订阅配置使用各自的授权与展示器。
+## 其他运行单元
 
-其他真实链路包括以下几条。
+- agent/src/main.rs 负责进程生命周期。control/client.rs 负责注册、轮询、回执，control/mod.rs 先检查策略和任务日志再调用执行模块。files 处理目录、文件与暂存，discovery 维护实例发现，monitoring 负责指标、诊断与采样传输，release 负责生命周期、制品、恢复与升级。policy 维护配置和绑定摘要，driver 与 journal 封装本地进程和耐久写入。shared/src/task.rs 和 files.rs 只放两端复用的协议及校验。
+- monitor-worker/src/ingress.rs 校验外部方法、来源、认证和流式大小，limits.rs 定义长度规则，alerts 和 budget 执行状态归约及预算判断。index.js 装配本地 Durable Object 路由与定时任务。live 管理一次性授权、撤权与 WS，sampling 处理配置、时间窗与采样，archive 管理查询与历史，alerts 管理投递、重试和旧队列。sampling/repository/state.js 将主机状态和告警任务原子写入 DO，提交后才广播。live/repository/tickets.js 管理访问票据。archive/repository/history.js 和 alerts/repository/leases.js 通过共享 schema 使用 Drizzle 0.45.4 访问 D1。WASM 和 JS 共同构成 Worker。
+- console/src 的组件负责渲染与交互，hooks 维护页面状态，client/actions.ts、client/forms.ts 组织请求，api.ts 和 transfer.ts 执行通信与分片。菜单只控制显示，权限由服务端校验。
 
-- service/agent.rs 的 receipt 锁定该主机任务，校验整批清单、登记结果与审计，再调用 repository/inventory.rs 的 inventory。冲突或不合法条目不会只留下成功状态。
-- service/release/planning.rs 的 snapshot 通过 fleet、targets、linked_nodes 预取集合，依原顺序组成目标快照。workflow.rs 调用 domain/rollout.rs 的 next、approval_state 和 is_healthy，经 repository/rollouts.rs、jobs.rs 批量锁定目标并只调度当前主机。
-- service/nodes.rs 的 panel 在同一事务内执行节点鉴权、应用授权确认、service/traffic.rs 的 report、计量和心跳。repository/meter.rs 使用 reports 的冲突键、订阅有序行锁和 usage 批量插入。node_snapshot 在一次事务中读取所有关联节点与授权，提交后才经控制器发送帧。
-- service/background.rs 独立调度发布超时、邮件、访问撤销、监控配置和归档。service/sync.rs 按主机和游标分组请求监控端，每批最多 30 台，按页读取。repository/monitor.rs 的 ingest 和 archive 使用 SeaORM 分批写入，小时汇总和游标共同提交。增量覆盖同一 UTC 窗口。后台查询数可随主机批次、时间窗口和分页数增长。
-- repository/files.rs 联查传输步骤与任务，传输元数据、分片任务按同一事务提交。repository/batches.rs 维护升级进度与失败状态。repository/maintenance.rs 用条件更新和删除维护过期记录。
+## 路由与边界复核
+
+执行 `python3 tests/layers.py`。tests/boundaries.py 检查模块依赖方向、私有导入、跨层访问、环和违规样例。Rust 编译器还会检查模块可见性、trait 签名和借用边界。静态工具不能证明宏展开或运行时行为。tests/schema.py 对照 PostgreSQL 实际列和可空性，tests/paths.py 在隔离环境用无副作用的未知方法核对各路径 Allow（含自动 HEAD），检查负例。配置 MONITOR_URL 和 TEST_DISPLAY 可覆盖两个额外监听端。
+
+tests/routes.tsv 每行记录监听端、显式方法和含前缀的完整路径，三个监听端都从根挂载。测试拒绝未识别的嵌套挂载。可在仓库根目录复现本次路由对照，基线只需导出源文件。
+
+```sh
+baseline=$(mktemp -d)
+git archive edd83f04f3e37ace669e1562b2b963d88030cd3b hub-api/src monitor-worker/src | tar -xf - -C "$baseline"
+python3 tests/routes.py "$baseline" > "$baseline/before.tsv"
+python3 tests/routes.py > "$baseline/after.tsv"
+diff -u "$baseline/before.tsv" "$baseline/after.tsv"
+```
 
 ## 手写数据库语句清单
 
-除迁移、建库权限脚本和隔离测试的观测或造数语句外，PostgreSQL 应用层保留以下十个静态 SQL 文件、一条锁语句、一次时钟读取、一个复合游标表达式及两条固定关联谓词，均限制在 hub-api/src/repository。值参数由 Statement::from_sql_and_values 绑定。没有拼接用户输入的 SQL、表名或排序表达式。
+除迁移、建库权限脚本和隔离测试的观测或造数语句外，PostgreSQL 应用层保留以下十个静态 SQL 文件、一条锁语句、一次时钟读取、一个复合游标表达式及两条固定关联谓词，均限制在各自的 repository 目录。值参数由 Statement::from_sql_and_values 绑定。没有拼接用户输入的 SQL、表名或排序表达式。
 
 | 位置 | 保留原因 |
 | --- | --- |
-| mod.rs 的 Tx::serialize | pg_advisory_xact_lock 对尚不存在的命令键、队列配额、策略或批次做事务级互斥，避免先查后写竞态 |
-| meter.rs 的 billing_time | 重置读取数据库实际时钟值，避免长事务开始时间冒充锁定后时刻。配额列表的三列元组游标绑定三个参数，防止同秒漏项 |
-| sql/charge.sql | 节点身份用共享锁，应用内核回执才用排他锁。旧事件先取原摘要，订阅按序锁定后才取数据库时钟及报告序号。相同事件并发插入冲突后在下一语句用 ORM 复核内容。入账仍由 SeaORM 批量执行 |
-| sql/inventory.sql | jsonb_array_elements 将清单展开为一次 upsert。来源漂移或已就绪引擎确认实例消失时递增修订并撤销接管 |
-| sql/activate.sql | JSONB 快照、发布基线和目标节点成员关系共同判定就绪，和通信时间原子更新 |
-| sql/download.sql | 授权视图、有效期、余额和过滤后的节点聚合必须读取同一 MVCC 快照 |
-| sql/subscriptions.sql | 按直接节点、组、实效回执和时间边界计算待同步集合，在单条查询内按权限裁剪字段 |
-| sql/traffic.sql | 按订阅和节点合计、时间半开区间和 FILTER 统计缺事件号报告，避免读取明细后逐条汇总 |
-| sql/quota.sql | 一次 INSERT SELECT 为达到配额的订阅按周期与手动重置边界去重 |
-| sql/timeline.sql | generate_series 与小时记录左连接，填补缺测而不伪造成功或失败 |
-| sql/claim_mail.sql | FOR UPDATE SKIP LOCKED 与 UPDATE RETURNING 同时领取并记录限时租约，防止多消费者重复发送 |
-| sql/mail_results.sql | jsonb_to_recordset 按每一封确认及时回写投递结果，按尝试号避免过时回执覆盖新状态 |
+| repository/mod.rs 的 Tx::serialize | pg_advisory_xact_lock 对尚不存在的命令键、队列配额、策略或批次做事务级互斥，避免先查后写竞态 |
+| billing/repository/meter.rs 的 billing_time | 重置读取数据库实际时钟值，避免长事务开始时间冒充锁定后时刻。配额列表的三列元组游标绑定三个参数，防止同秒漏项 |
+| billing/repository/sql/charge.sql | 节点身份用共享锁，应用内核回执才用排他锁。旧事件先取原摘要，订阅按序锁定后才取数据库时钟及报告序号。相同事件并发插入冲突后在下一语句用 ORM 复核内容。入账仍由 SeaORM 批量执行 |
+| hosts/repository/sql/inventory.sql | jsonb_array_elements 将清单展开为一次 upsert。来源漂移或已就绪引擎确认实例消失时递增修订并撤销接管 |
+| registry/repository/sql/activate.sql | JSONB 快照、发布基线和目标节点成员关系共同判定就绪，和通信时间原子更新 |
+| billing/repository/sql/download.sql | 授权视图、有效期、余额和过滤后的节点聚合必须读取同一 MVCC 快照 |
+| billing/repository/sql/subscriptions.sql | 按直接节点、组、实效回执和时间边界计算待同步集合，在单条查询内按权限裁剪字段 |
+| billing/repository/sql/traffic.sql | 按订阅和节点合计、时间半开区间和 FILTER 统计缺事件号报告，避免读取明细后逐条汇总 |
+| billing/repository/sql/quota.sql | 一次 INSERT SELECT 为达到配额的订阅按周期与手动重置边界去重 |
+| monitoring/repository/sql/timeline.sql | generate_series 与小时记录左连接，填补缺测而不伪造成功或失败 |
+| monitoring/repository/sql/claim_mail.sql | FOR UPDATE SKIP LOCKED 与 UPDATE RETURNING 同时领取并记录限时租约，防止多消费者重复发送 |
+| monitoring/repository/sql/mail_results.sql | jsonb_to_recordset 按每一封确认及时回写投递结果，按尝试号避免过时回执覆盖新状态 |
 
 权限列表使用 SeaORM 的关联子查询、数组和 JSON 运算符。普通角色、会话、主机、任务、发布、锁、审批、订阅、机器、节点、传输、批次及监控事件均走对应仓储与实体映射。按订阅创建、清单回执、发布锁冲突、混合越权上报和拒绝审计的真实数据库断言见 tests/persistence.py。
 
-D1 由 Drizzle 管理五张表。monitor-worker/repository/history.js 保留按主机时间窗、身份代次及键集展开的 JSON 查询，增量事件序号连接、有限批次升级与清理，以及旧版投递队列的重试和死信表达式。新告警在 DO 保存渠道租约和确认结果，在 D1 恢复后按事件 ID 补录。未把接收地址、令牌或凭据存进投递事件。关键外部入口、采样预算、地区和离线判断、告警阈值、恢复和投递结果判定在 src/ingress.rs、alerts.rs、budget.rs 和 lib.rs。JS 保留 DO 生命周期、WebSocket、D1、通知传输和编排，不能称为纯 Rust 实现。
+D1 由 Drizzle 管理五张表。monitor-worker/archive/repository/history.js 和 alerts/repository/leases.js 保留按主机时间窗、身份代次及键集展开的 JSON 查询，增量事件序号连接、有限批次升级与清理，以及旧版投递队列的重试和死信表达式。新告警在 DO 保存渠道租约和确认结果，在 D1 恢复后按事件 ID 补录。未把接收地址、令牌或凭据存进投递事件。关键外部入口、采样预算、地区和离线判断、告警阈值、恢复和投递结果判定在 src/ingress.rs、alerts、budget.rs 和 limits.rs。JS 保留 DO 生命周期、WebSocket、D1、通知传输和编排，不能称为纯 Rust 实现。
 
-repository/monitor.rs 里两条 Expr::cust 仅表达按主机当前代次关联筛选的 EXISTS 固定谓词，均无参数。主机名、时间、来源等值由独立 ORM 条件绑定。业务层 inspection.rs 只接受当前权限与绑定下的新鲜只读核验，repository/jobs.rs 保存必要版本摘要和关联任务，未持久化第二份文件内容。service/agent.rs 对过时发现和错误文件元数据给出终态确认。
+monitoring/repository/monitor.rs 里两条 Expr::cust 仅表达按主机当前代次关联筛选的 EXISTS 固定谓词，均无参数。主机名、时间、来源等值由独立 ORM 条件绑定。tasks/inspection.rs 只接受当前权限与绑定下的新鲜只读核验，tasks/repository/jobs.rs 保存必要版本摘要和关联任务，未持久化第二份文件内容。probes/agent.rs 对过时发现和错误文件元数据给出终态确认。
 
 ## 复核与计量
 
@@ -68,6 +83,6 @@ repository/monitor.rs 里两条 Expr::cust 仅表达按主机当前代次关联�
 
 ## 并发边界
 
-- 分片写入从 controller/mod.rs 经 Hub::execute、service/transfers.rs 的 manage、repository/files.rs 的 transfer_identity 和 transfer，最终调用 repository/jobs.rs 的 enqueue 与 repository/files.rs 的 track_part 保存任务和关联。先无锁读取不可变的归属，再按主机、实例、传输的顺序加锁。管理员作废只走主机与传输。service/agent.rs 先核实心跳和任务归属，只有当前已下发任务能应用结果。摘要、挑战和实际观测由 inspection.rs 判定。
-- 实时访问和历史查询的远端调用在数据库事务之外。service/sync.rs 的 import_events 以 200 个序号为一组，先取新组，每组每次最多 8 页。API 回来后重新按主机名序锁定并核对代次，事件和水位在同一事务内写入。分批读取结束前未完成的主机不会推进小时游标。
-- deploy/node-journal.go 仅操作本机私有队列。deploy/node-report.go 分类服务端响应，所有外呼和重试等待均在文件锁之外。Hub 的接收路径在 service/traffic.rs 处理规则，repository/meter.rs 与 sql/charge.sql 保证入账唯一性。
+- 分片写入从 controller/mod.rs 经 Hub::execute、tasks/transfers.rs 的 manage、tasks/repository/files.rs 的 transfer_identity 和 transfer，最终调用 tasks/repository/jobs.rs 的 enqueue 与 tasks/repository/files.rs 的 track_part 保存任务和关联。先无锁读取不可变的归属，再按主机、实例、传输的顺序加锁。管理员作废只走主机与传输。probes/agent.rs 先核实心跳和任务归属，只有当前已下发任务能应用结果。摘要、挑战和实际观测由 inspection.rs 判定。
+- 实时访问和历史查询的远端调用在数据库事务之外。monitoring/sync.rs 的 import_events 以 200 个序号为一组，先取新组，每组每次最多 8 页。API 回来后重新按主机名序锁定并核对代次，事件和水位在同一事务内写入。分批读取结束前未完成的主机不会推进小时游标。
+- deploy/node-journal.go 仅操作本机私有队列。deploy/node-report.go 分类服务端响应，所有外呼和重试等待均在文件锁之外。Hub 的接收路径在 billing/traffic.rs 处理规则，billing/repository/meter.rs 与 billing/repository/sql/charge.sql 保证入账唯一性。

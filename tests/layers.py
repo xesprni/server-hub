@@ -25,7 +25,7 @@ for file in src.rglob("*.rs"):
         assert not re.search(
             r"\b(?:sqlx|sea_orm|PgPool|PgRow|DatabaseConnection|DatabaseTransaction)\b|\.connection\s*\(|\b(?:select\s+\S+\s+from|insert into|update [a-z_]+ set|delete from)\b",
             text,
-            re.I,
+            re.IGNORECASE,
         ), file
     if layer in {"controller", "main.rs"}:
         assert not re.search(
@@ -37,7 +37,7 @@ for file in src.rglob("*.rs"):
         assert not re.search(
             r"(?:use\s+crate::[^;]*\b(?:service|controller)\b|\bcrate::(?:service|controller)::)",
             text,
-            re.S,
+            re.DOTALL,
         ), file
     if layer == "domain":
         assert not re.search(r"\b(?:repository|integration|reqwest|tokio)\b", text), (
@@ -82,7 +82,7 @@ for file in (root / "console/src").rglob("*.tsx"):
     assert not re.search(
         r"""import\s+(?!type\s+)[^;]*?from\s+["'][^"']*(?:/api|/client/[^"']+|/transfer)["']""",
         file.read_text(),
-        re.S,
+        re.DOTALL,
     ), file
     assert not re.search(
         r"\b(?:fetch|request)\(|new WebSocket|sessionStorage", file.read_text()
