@@ -1,12 +1,6 @@
 import { ButtonLabel } from "./ui/button";
 import { lineCode } from "./presentation/alerts";
-import {
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { StreamNotice } from "./ui/StreamNotice";
 import { StatePanel } from "./ui/status";
 import { RefreshCw, ZoomOut } from "lucide-react";
@@ -15,51 +9,12 @@ import { Paths, Compare } from "./monitor/detail/Paths";
 import { HostHeader } from "./monitor/detail/HostHeader";
 import { Trend, Inspector } from "./monitor/charts/Trend";
 import { Canvas } from "./monitor/charts/Canvas";
-import { Segments } from "./motion/Segments";
+import { TimeRange, ranges } from "./monitor/detail/TimeRange";
 import { useCharts } from "./monitor/charts/useCharts";
 import { useMonitor } from "./hooks/useMonitor";
 import { type Snapshot, bytes } from "./telemetry";
 import { Usage } from "./monitor/fleet/Machine";
 import { show, series, type Plot } from "./series";
-const ranges = [
-  ["live", phrase("实时")],
-  ["1", phrase("1 小时")],
-  ["6", phrase("6 小时")],
-  ["24", phrase("24 小时")],
-  ["168", phrase("7 天")],
-  ["744", phrase("31 天")],
-  ["2160", phrase("90 天")],
-  ["8760", phrase("一年")],
-].map(([key, node]) => ({ key, node }));
-function useRangeScroll(range: string) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const strip = ref.current;
-    const active = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!strip || !active) return;
-    // Scroll this strip only, on selection or changed geometry. A telemetry
-    // refresh must never undo a deliberate pan to the other end of the bar.
-    let width = -1,
-      content = -1;
-    const reveal = () => {
-      if (width === strip.clientWidth && content === strip.scrollWidth) return;
-      width = strip.clientWidth;
-      content = strip.scrollWidth;
-      const box = strip.getBoundingClientRect(),
-        button = active.getBoundingClientRect();
-      if (button.left < box.left)
-        strip.scrollLeft -= box.left - button.left + 3;
-      else if (button.right > box.right)
-        strip.scrollLeft += button.right - box.right + 3;
-    };
-    reveal();
-    const observer = new ResizeObserver(reveal);
-    observer.observe(strip);
-    observer.observe(active.parentElement!);
-    return () => observer.disconnect();
-  }, [range]);
-  return ref;
-}
 export function Monitor({
   host,
   children,
@@ -71,7 +26,6 @@ export function Monitor({
 }) {
   const { range, setRange, info, axis, points, reload, feed, error } =
     useMonitor(host.id, host.timeout ?? 180, !!host.at);
-  const rangeScroll = useRangeScroll(range);
   const [wide, setWide] = useState(false),
     [compare, overlay] = useState(false),
     [hidden, hide] = useState<string[]>([]),
@@ -135,17 +89,13 @@ export function Monitor({
         <HostHeader host={host} />
         {children}
         <div className="range-bar">
-          <div className="range-scroll" ref={rangeScroll}>
-            <Segments
-              items={ranges}
-              value={range}
-              choose={(v) => {
-                reset();
-                setRange(v);
-              }}
-              label={txt("时间范围", "Time range")}
-            />
-          </div>
+          <TimeRange
+            range={range}
+            choose={(v) => {
+              reset();
+              setRange(v);
+            }}
+          />
           <div className="range-controls-right">
             <button
               type="button"

@@ -115,7 +115,6 @@
   }
   .crumb-btn {
     flex-shrink: 0;
-    max-width: 55%;
   }
   .stream-pill-text {
     display: none;
@@ -212,7 +211,7 @@
     width: 100%;
   }
   .detail-actions .btn-primary {
-    flex: 1;
+    flex: 1 0 auto;
   }
   .range-bar {
     flex-direction: column;

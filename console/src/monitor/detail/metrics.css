@@ -54,7 +54,41 @@
   background: var(--bg-well);
   border: 1px solid var(--border-subtle);
 }
+.range-viewport {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.range-edge {
+  position: absolute;
+  inset-block: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  width: 28px;
+  padding-inline: 5px;
+  pointer-events: none;
+  user-select: none;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  background: linear-gradient(
+    var(--edge-direction),
+    var(--bg-well) 40%,
+    transparent
+  );
+}
+.range-edge.start {
+  --edge-direction: to right;
+  left: -10px;
+}
+.range-edge.end {
+  --edge-direction: to left;
+  right: -10px;
+  justify-content: flex-end;
+}
 .range-scroll {
+  scroll-padding-inline: 20px;
   display: flex;
   align-items: center;
   gap: 4px;

@@ -92,6 +92,48 @@ try {
       await range.waitFor();
       await box(3);
     }
+    const keyboard = async (index) => {
+      await frames(p);
+      const result = await items.nth(index).evaluate((button) => {
+        const strip = button.closest(".range-scroll");
+        const target = button.getBoundingClientRect();
+        const box = strip.getBoundingClientRect();
+        const hints = [...strip.parentElement.querySelectorAll(".range-edge")];
+        return {
+          focused:
+            button === document.activeElement &&
+            button.matches(":focus-visible"),
+          visible: target.left >= box.left && target.right <= box.right,
+          clear: hints.every((h) => {
+            const rect = h.getBoundingClientRect();
+            return (
+              getComputedStyle(h).pointerEvents === "none" &&
+              (target.left >= rect.right || target.right <= rect.left)
+            );
+          }),
+          ring: getComputedStyle(button).outlineWidth,
+          left: !!strip.parentElement.querySelector(".range-edge.start"),
+          right: !!strip.parentElement.querySelector(".range-edge.end"),
+          overflow: strip.scrollWidth > strip.clientWidth,
+        };
+      });
+      assert(result.focused && result.visible && result.clear);
+      assert.equal(result.ring, "2px");
+      if (index === 0 || index === 7) {
+        assert.equal(result.left, index === 7 && result.overflow);
+        assert.equal(result.right, index === 0 && result.overflow);
+      }
+    };
+    await items.first().focus();
+    for (let i = 1; i <= 7; i++) {
+      await p.keyboard.press("Tab");
+      await keyboard(i);
+    }
+    for (let i = 6; i >= 0; i--) {
+      await p.keyboard.press("Shift+Tab");
+      await keyboard(i);
+    }
+    await items.first().blur();
     for (const width of [390, 984, 1366, 1440]) {
       await p.setViewportSize({ width, height: width === 390 ? 844 : 960 });
       await frames(p);
