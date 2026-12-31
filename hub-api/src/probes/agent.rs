@@ -61,7 +61,7 @@ impl Hub {
             match allowed(&tx, &h, &t).await {
                 Ok(()) => {
                     tx.task_state(t.id, "sent", None).await?;
-                    out["task"] = json!(shared::Task {
+                    out["task"] = json!(shared::task::Task {
                         id: t.id,
                         protocol: shared::PROTOCOL,
                         deadline: t.deadline,
@@ -215,7 +215,7 @@ fn inventory(v: &V) -> Result<&[V]> {
 }
 async fn allowed(tx: &Tx, h: &Host, t: &Task) -> Result<()> {
     let a = tx.actor(&t.actor).await?;
-    let cap = shared::capability(&t.op).ok_or(BAD)?;
+    let cap = shared::task::capability(&t.op).ok_or(BAD)?;
     a.authorize_host(h, cap)?;
     ensure(t.deadline > now() && t.rev == h.rev, CONFLICT)?;
     if t.instance_rev != 0 {

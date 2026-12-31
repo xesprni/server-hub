@@ -7,7 +7,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
 }
 async fn result(tx: &Tx, a: &Actor, id: i64) -> Result<V> {
     let t = tx.task(id).await?;
-    let cap = shared::capability(&t.op).ok_or(BAD)?;
+    let cap = shared::task::capability(&t.op).ok_or(BAD)?;
     check(tx, a, &t.host, cap).await?;
     if matches!(cap, "read" | "write" | "logs") {
         ensure(
@@ -20,7 +20,7 @@ async fn result(tx: &Tx, a: &Actor, id: i64) -> Result<V> {
 }
 async fn enqueue(tx: &Tx, a: &Actor, host: &str, op: &str, v: &V) -> Result<V> {
     let action = key(v, "op")?;
-    let cap = shared::capability(action).ok_or(BAD)?;
+    let cap = shared::task::capability(action).ok_or(BAD)?;
     ensure(
         !matches!(cap, "deploy" | "upgrade")
             && !action.starts_with("verify_")
@@ -37,10 +37,10 @@ async fn enqueue(tx: &Tx, a: &Actor, host: &str, op: &str, v: &V) -> Result<V> {
     let instance_rev = if matches!(cap, "read" | "write" | "control" | "logs") {
         let i = managed(tx, host, service).await?;
         if action == "list" && args.get("path").is_some() {
-            ensure(shared::relative_file(string(&args, "path")?), BAD)?;
+            ensure(shared::files::relative_file(string(&args, "path")?), BAD)?;
         }
         if matches!(action, "read" | "write") {
-            ensure(shared::relative_file(string(&args, "path")?), BAD)?
+            ensure(shared::files::relative_file(string(&args, "path")?), BAD)?
         }
         if matches!(cap, "write" | "control") {
             ensure(!tx.locked(host, service).await?, CONFLICT)?;

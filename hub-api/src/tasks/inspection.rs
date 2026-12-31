@@ -33,7 +33,7 @@ async fn validate(tx: &Tx, h: &Host, t: &Task, a: &Actor) -> Result<()> {
         a.scope.is_empty() && (t.actor == a.name || a.unrestricted()),
         DENY,
     )?;
-    let capability = shared::capability(&t.op).ok_or(BAD)?;
+    let capability = shared::task::capability(&t.op).ok_or(BAD)?;
     a.authorize_host(h, capability)?;
     if capability == "write" {
         a.authorize_host(h, "read")?;
@@ -67,7 +67,7 @@ pub(crate) async fn request(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     let h = tx.host(&snapshot.host).await?;
     if op != "fenceTask" {
         a.group(&h.grp)?;
-        a.authorize_host(&h, shared::capability(&snapshot.op).ok_or(DENY)?)?;
+        a.authorize_host(&h, shared::task::capability(&snapshot.op).ok_or(DENY)?)?;
     }
     let t = tx.lock_task(&h.id, id).await?;
     ensure(

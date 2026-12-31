@@ -50,7 +50,7 @@ fn nvidia(data: &str) -> Option<V> {
 }
 pub async fn collect() -> V {
     if cfg!(target_os = "macos") {
-        if let Ok(text) = service::run(
+        if let Ok(text) = driver::run(
             "ioreg",
             &[
                 "-r",
@@ -69,7 +69,7 @@ pub async fn collect() -> V {
             return json!({"gpu":busy,"gpu_status":"IOAccelerator","gpu_shared_bytes":apple(&text,"In use system memory")});
         }
     } else {
-        if let Ok(data) = service::run(
+        if let Ok(data) = driver::run(
             "nvidia-smi",
             &[
                 "--query-gpu=utilization.gpu,memory.used,temperature.gpu",

@@ -1,6 +1,9 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use shared::{MAX_FILE, PART, digest, relative_file};
+use shared::{
+    digest,
+    files::{MAX_FILE, PART, relative_file},
+};
 
 async fn create(tx: &Tx, a: &Actor, v: &V) -> Result<String> {
     let host = key(v, "host")?;

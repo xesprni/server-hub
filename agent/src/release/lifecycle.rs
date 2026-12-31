@@ -1,5 +1,5 @@
 use super::*;
-use service::run;
+use driver::run;
 pub(super) async fn lifecycle(s: &V, action: &str) -> Result<String> {
     let name = field(s, "name")?;
     ensure!(id(name));
@@ -84,7 +84,7 @@ async fn stable_state(s: &V) -> Result<&'static str> {
                 .context("no runtime evidence")?
                 .to_owned()
         }
-        _ => crate::service::status(s).await?,
+        _ => driver::status(s).await?,
     };
     let observed = match state.as_str() {
         "running" | "active" => "running",
@@ -98,7 +98,7 @@ pub(super) async fn observe(s: &V, t: &Task) -> Result<V> {
     let observed = stable_state(s).await?;
     sleep(Duration::from_millis(250)).await;
     ensure!(
-        stable_state(s).await? == observed && t.args["binding"] == artifacts::binding(s).await?,
+        stable_state(s).await? == observed && t.args["binding"] == policy::binding(s).await?,
         "unstable observation"
     );
     Ok(

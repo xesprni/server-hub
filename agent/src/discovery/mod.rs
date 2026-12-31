@@ -1,5 +1,7 @@
+mod definitions;
+mod inventory;
 use super::*;
-use service::{run, status};
+use driver::{run, status};
 fn unit_name(line: &str) -> Option<&str> {
     line.trim_start()
         .trim_start_matches('●')
@@ -125,7 +127,7 @@ pub async fn discover(config: &V) -> Result<V> {
                 }
             }
             instances.retain(|i| i["id"] != *name);
-            instances.push(json!({"id":name,"source":artifacts::binding(s).await?,"blocked":block,"definition":details,"approved":approved,"runtime":rt,"kind":s["kind"],"ready":ready,"version":version,"user":s["user"],"status":if status.is_empty(){"unknown"}else if version=="absent" || version=="stopped"{version}else{"running"},"recoverable":s["recoverable"]==true&&s["driver"].is_string()&&!status.is_empty()}))
+            instances.push(json!({"id":name,"source":policy::binding(s).await?,"blocked":block,"definition":details,"approved":approved,"runtime":rt,"kind":s["kind"],"ready":ready,"version":version,"user":s["user"],"status":if status.is_empty(){"unknown"}else if version=="absent" || version=="stopped"{version}else{"running"},"recoverable":s["recoverable"]==true&&s["driver"].is_string()&&!status.is_empty()}))
         }
     }
     let mut seen = std::collections::HashSet::new();

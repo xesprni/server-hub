@@ -1,25 +1,17 @@
-mod client;
+mod control;
+mod discovery;
+mod driver;
+mod files;
 mod journal;
+mod monitoring;
 mod policy;
-mod tasks;
+mod release;
+use anyhow::{Context, Result, ensure};
 use journal::atomic;
 use policy::{endpoint, field, seconds};
-mod artifacts;
-mod definitions;
-mod directory;
-mod discovery;
-mod files;
-mod gpu;
-mod inventory;
-mod lifecycle;
-mod metrics;
-mod release_asset;
-mod service;
-mod spool;
-use anyhow::{Context, Result, ensure};
 use reqwest::Client;
 use serde_json::{Value as V, json};
-use shared::{Task, id};
+use shared::{id, task::Task};
 use std::{
     env, fs,
     os::unix::fs::PermissionsExt,
@@ -51,7 +43,7 @@ async fn main() -> Result<()> {
     let lock = fs::File::create(agent.state.join("lock"))?;
     lock.try_lock()?;
     if agent.caps.iter().any(|c| c == "monitor") && agent.config["monitor"].is_string() {
-        tokio::spawn(metrics::run(agent.clone()));
+        tokio::spawn(monitoring::run(agent.clone()));
     }
     loop {
         let connected = agent.poll().await.is_ok();

@@ -1,8 +1,11 @@
 //! Agent-private spool lifecycle and checked multipart assembly.
+use super::io::{publish, target, version};
 use super::*;
-use crate::files::{publish, target, version};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use shared::{MAX_FILE, PART, hash};
+use shared::{
+    files::{MAX_FILE, PART},
+    hash,
+};
 use std::{
     io::{Read, Seek, SeekFrom, Write},
     os::unix::fs::MetadataExt,

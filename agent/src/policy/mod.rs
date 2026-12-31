@@ -1,4 +1,6 @@
+mod binding;
 use super::*;
+pub(crate) use binding::binding;
 pub(crate) fn field<'a>(v: &'a V, k: &str) -> Result<&'a str> {
     v[k].as_str().context("required field")
 }
@@ -59,7 +61,7 @@ pub fn read(path: &Path) -> Result<(V, PathBuf, Vec<String>)> {
                         .as_array()
                         .context("file extensions required")?;
                     ensure!(
-                        shared::relative_file(field(tree, "root")?)
+                        shared::files::relative_file(field(tree, "root")?)
                             && tree["depth"].as_u64().is_some_and(|n| (1..=8).contains(&n))
                             && !extensions.is_empty()
                             && extensions.len() <= 16
@@ -159,7 +161,7 @@ pub async fn authorize<'a>(agent: &'a Agent, t: &Task, policy: &[String]) -> Res
     let s = &agent.config["services"][&t.service];
     if t.adopted {
         ensure!(
-            s.is_object() && t.args["binding"] == artifacts::binding(s).await?,
+            s.is_object() && t.args["binding"] == binding(s).await?,
             "local binding changed"
         )
     }

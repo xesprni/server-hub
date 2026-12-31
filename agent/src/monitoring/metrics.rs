@@ -8,9 +8,9 @@ pub async fn diagnose(op: &str) -> Result<V> {
     let mut info = tokio::task::spawn_blocking(move || diagnostic(&request)).await??;
     if op == "network" {
         let ports = if cfg!(target_os = "linux") {
-            service::run("ss", &["-lntuH"], 4).await
+            driver::run("ss", &["-lntuH"], 4).await
         } else {
-            service::run("netstat", &["-an", "-p", "tcp"], 4).await
+            driver::run("netstat", &["-an", "-p", "tcp"], 4).await
         };
         info["listening"] = ports
             .ok()
@@ -83,7 +83,7 @@ pub async fn probe(client: &Client, p: &V) -> Result<f64> {
         }
         "icmp" => {
             ensure!(!target.starts_with('-'));
-            let output = service::run("ping", &["-c", "1", target], 5).await?;
+            let output = driver::run("ping", &["-c", "1", target], 5).await?;
             let ms = output
                 .split_whitespace()
                 .find_map(|s| s.strip_prefix("time=").or_else(|| s.strip_prefix("time<")))
@@ -106,7 +106,7 @@ pub async fn probe(client: &Client, p: &V) -> Result<f64> {
             if let Some(ca) = p["caFile"].as_str() {
                 options.extend(["-CAfile", ca]);
             }
-            let output = service::run(tool, &options, 6).await?;
+            let output = driver::run(tool, &options, 6).await?;
             let elapsed = start.elapsed().as_secs_f64() * 1000.;
             use tokio::io::AsyncWriteExt;
             let mut cmd = tokio::process::Command::new(tool)
@@ -142,7 +142,7 @@ async fn optional_metrics() -> V {
             .ok()
             .map(|s| s.lines().skip(1).count())
     } else {
-        service::run("netstat", &["-an", "-p", "tcp"], 3)
+        driver::run("netstat", &["-an", "-p", "tcp"], 3)
             .await
             .ok()
             .map(|s| s.lines().filter(|s| s.starts_with("tcp")).count())
@@ -210,7 +210,7 @@ pub async fn run(agent: Arc<Agent>) {
                 && let Some(services) = agent.config["services"].as_object()
             {
                 for (name, s) in services.iter().take(12) {
-                    if let Some(sample) = crate::inventory::metrics(name, s).await {
+                    if let Some(sample) = services::metrics(name, s).await {
                         samples.push(sample)
                     }
                 }
@@ -247,7 +247,7 @@ pub async fn run(agent: Arc<Agent>) {
         seq = (seq + 1).max(shared::now() * 1000);
         let payload =
             json!({"host":agent.identity["host"],"seq":seq,"at":shared::now(),"samples":samples});
-        let delay = match client::sample(
+        let delay = match transport::sample(
             &agent.client,
             &url,
             agent.identity["monitor"].as_str().unwrap_or(""),
@@ -255,11 +255,11 @@ pub async fn run(agent: Arc<Agent>) {
         )
         .await
         {
-            Ok(client::Sampling::Limited(delay)) => {
+            Ok(transport::Sampling::Limited(delay)) => {
                 unavailable = 0;
                 delay
             }
-            Ok(client::Sampling::Data(v)) => {
+            Ok(transport::Sampling::Data(v)) => {
                 unavailable = 0;
                 agent
                     .transport

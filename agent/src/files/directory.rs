@@ -19,11 +19,11 @@ fn covers(tree: &V, path: &str) -> bool {
     else {
         return false;
     };
-    shared::relative_file(root)
+    shared::files::relative_file(root)
         && relative.split('/').count() <= tree["depth"].as_u64().unwrap_or(1).min(8) as usize
 }
 pub fn permits(s: &V, path: &str) -> bool {
-    if !shared::relative_file(path) {
+    if !shared::files::relative_file(path) {
         return false;
     }
     if s["allowed"]
@@ -47,12 +47,13 @@ fn inside_tree(s: &V, path: &str) -> bool {
     let Some(file) = path.strip_suffix('/') else {
         return false;
     };
-    shared::relative_file(file) && policies(s).any(|tree| covers(tree, &format!("{file}/entry")))
+    shared::files::relative_file(file)
+        && policies(s).any(|tree| covers(tree, &format!("{file}/entry")))
 }
 fn enter(s: &V, name: &str) -> Result<File> {
-    let mut d = files::root(s)?;
+    let mut d = io::root(s)?;
     if !name.is_empty() {
-        ensure!(shared::relative_file(name), "invalid directory");
+        ensure!(shared::files::relative_file(name), "invalid directory");
         for part in name.split('/') {
             d = File::from(openat(&d, part, DIRECTORY, Mode::empty())?)
         }
@@ -76,8 +77,8 @@ pub fn list(s: &V, t: &Task) -> Result<V> {
         .filter(|p| p.starts_with(&prefix))
         .take(512)
     {
-        if files::target(s, name)
-            .and_then(|(dir, key)| files::inspect(&dir, &key))
+        if io::target(s, name)
+            .and_then(|(dir, key)| io::inspect(&dir, &key))
             .is_ok_and(|f| f.is_some())
         {
             paths.insert(name.to_owned());
@@ -109,7 +110,7 @@ pub fn list(s: &V, t: &Task) -> Result<V> {
                 && openat(&dir, name, DIRECTORY, Mode::empty()).is_ok()
             {
                 paths.insert(format!("{path}/"));
-            } else if permits(s, &path) && files::inspect(&dir, name).is_ok_and(|f| f.is_some()) {
+            } else if permits(s, &path) && io::inspect(&dir, name).is_ok_and(|f| f.is_some()) {
                 paths.insert(path);
             }
             ensure!(paths.len() <= 512, "directory too large");

@@ -1,27 +1,17 @@
 //! Authorization, side-effect boundary and task replay.
 use super::*;
+mod client;
 impl Agent {
     async fn execute(&self, t: &Task, policy: &[String]) -> Result<V> {
         let s = policy::authorize(self, t, policy).await?;
-        match t.op.as_str() {
-            "summary" | "network" | "processes" => metrics::diagnose(&t.op).await,
-            "discover" => discovery::discover(&self.config).await,
-            "verify_write" | "read" | "write" | "list" | "file_chunk" | "file_meta"
-            | "file_stage" | "file_finish" => {
-                let state = self.state.clone();
-                let s = s.clone();
-                let task: Task = serde_json::from_value(json!(t))?;
-                tokio::task::spawn_blocking(move || {
-                    if matches!(task.op.as_str(), "file_stage" | "file_finish") {
-                        spool::stage(&state, &s, &task)
-                    } else {
-                        files::handle(&s, &task)
-                    }
-                })
-                .await?
-            }
-            "upgrade" => service::upgrade(self, t).await,
-            _ => service::operate(self, s, t).await,
+        // Only the checked capability contract defines which verbs belong to a handler.
+        match shared::task::capability(&t.op) {
+            Some("monitor" | "diagnose") => monitoring::diagnose(&t.op).await,
+            Some("discover") => discovery::discover(&self.config).await,
+            Some("read" | "write") => files::execute(&self.state, s, t).await,
+            Some("upgrade") => release::upgrade(self, t).await,
+            Some("deploy" | "control" | "logs") => release::operate(self, s, t).await,
+            _ => anyhow::bail!("unknown action"),
         }
     }
 
@@ -36,7 +26,7 @@ impl Agent {
         let payload = if saved["id"] == task.id {
             if saved["result"]["unknown"] == true
                 && matches!(task.op.as_str(), "deploy" | "rollback")
-                && let Ok(data) = service::reconcile(self, &task, policy).await
+                && let Ok(data) = release::reconcile(self, &task, policy).await
             {
                 let r = json!({"protocol":shared::PROTOCOL,"id":task.id,"result":{"ok":true,"data":data,"at":shared::now()}});
                 journal::save(&self.state, "last.json", &r)?;

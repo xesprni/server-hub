@@ -5,7 +5,10 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use rustix::fs::{AtFlags, Mode, OFlags, open, openat, renameat, unlinkat};
 use rustix::io::Errno;
 use sha2::{Digest, Sha256};
-use shared::{MAX_FILE, PART, hash};
+use shared::{
+    files::{MAX_FILE, PART},
+    hash,
+};
 use std::{
     fs::File,
     io::{Read, Seek, SeekFrom, Write},

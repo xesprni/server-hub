@@ -61,7 +61,7 @@ pub(super) fn target(op: &str, v: &V) -> String {
     if matches!(op, "file" | "task")
         && let Some(path) = v["args"]["path"]
             .as_str()
-            .filter(|s| shared::relative_file(s))
+            .filter(|s| shared::files::relative_file(s))
     {
         target.push('/');
         target.push_str(path);

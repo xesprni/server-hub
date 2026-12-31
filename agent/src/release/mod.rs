@@ -1,55 +1,11 @@
 use super::*;
-use crate::lifecycle::lifecycle;
-use std::process::Stdio;
-use tokio::{
-    io::AsyncReadExt,
-    process::Command,
-    time::{Instant, timeout},
-};
-pub async fn run(program: &str, args: &[&str], limit: u64) -> Result<String> {
-    let mut child = Command::new(program)
-        .args(args)
-        .env_remove("ENROLLMENT")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .context("adapter unavailable")?;
-    let mut out = child.stdout.take().context("adapter output")?;
-    timeout(Duration::from_secs(limit), async {
-        let mut data = vec![];
-        let tail = args.contains(&"logs") || program == "journalctl";
-        let cap = if matches!(
-            args.first().copied(),
-            Some("list" | "list-units" | "ps" | "compose")
-        ) || matches!(program, "netstat" | "ss" | "ioreg")
-        {
-            1_048_576
-        } else {
-            65536
-        };
-        let mut buffer = [0u8; 8192];
-        loop {
-            let n = out.read(&mut buffer).await?;
-            if n == 0 {
-                break;
-            }
-            data.extend_from_slice(&buffer[..n]);
-            if data.len() > cap {
-                ensure!(tail, "adapter output too large");
-                data.drain(..data.len() - cap);
-            }
-        }
-        ensure!(child.wait().await?.success(), "adapter check failed");
-        Ok(String::from_utf8_lossy(&data).trim().to_string())
-    })
-    .await
-    .context("adapter timeout")?
-}
-pub(super) async fn status(s: &V) -> Result<String> {
-    run(field(s, "driver")?, &["status"], 6).await
-}
+use driver::{run, status};
+use tokio::time::{Instant, timeout};
+mod artifacts;
+mod lifecycle;
+mod release_asset;
+mod upgrade;
+pub(crate) use upgrade::upgrade;
 async fn health(agent: &Agent, s: &V, expected: &str) -> Result<()> {
     ensure!(status(s).await? == expected, "version mismatch");
     if expected == "absent" {
@@ -76,10 +32,10 @@ async fn health(agent: &Agent, s: &V, expected: &str) -> Result<()> {
 pub async fn operate(agent: &Agent, s: &V, t: &Task) -> Result<V> {
     ensure!(s.is_object(), "local binding missing");
     if matches!(t.op.as_str(), "logs" | "start" | "stop" | "restart") {
-        return Ok(json!(lifecycle(s, &t.op).await?));
+        return Ok(json!(lifecycle::lifecycle(s, &t.op).await?));
     }
     if t.op == "verify_control" {
-        return crate::lifecycle::observe(s, t).await;
+        return lifecycle::observe(s, t).await;
     }
     if t.op == "release_check" {
         let actual = status(s).await?;
@@ -128,7 +84,7 @@ pub async fn operate(agent: &Agent, s: &V, t: &Task) -> Result<V> {
         ensure!(status(s).await? == previous, "state drift");
         run(driver, &["check", digest, previous, config], 30).await?;
         ensure!(
-            t.deadline > shared::now() && t.args["binding"] == artifacts::binding(s).await?,
+            t.deadline > shared::now() && t.args["binding"] == policy::binding(s).await?,
             "preflight changed"
         );
         run(driver, &["apply", digest, previous, config], 90)
@@ -157,7 +113,7 @@ pub async fn reconcile(agent: &Agent, t: &Task, policy: &[String]) -> Result<V> 
     t.check(&agent.caps).map_err(anyhow::Error::msg)?;
     let s = &agent.config["services"][&t.service];
     ensure!(
-        t.args["binding"] == artifacts::binding(s).await?,
+        t.args["binding"] == policy::binding(s).await?,
         "binding drift"
     );
     let expected = if t.op == "rollback" {
@@ -169,30 +125,4 @@ pub async fn reconcile(agent: &Agent, t: &Task, policy: &[String]) -> Result<V> 
     let mut data = verify_health(agent, s, t, expected).await?;
     data["reconciled"] = json!(true);
     Ok(data)
-}
-pub async fn upgrade(agent: &Agent, t: &Task) -> Result<V> {
-    let digest = field(&t.args, "digest")?;
-    let path = field(&agent.config["upgrades"], digest)?;
-    ensure!(
-        env::var_os("HUB_SUPERVISED").is_some(),
-        "upgrade requires supervisor"
-    );
-    ensure!(
-        Path::new(path).is_absolute() && !path.contains(['\r', '\n']),
-        "invalid candidate path"
-    );
-    artifacts::verified(Path::new(path), digest).await?;
-    let version = run(path, &["--version"], 10).await?;
-    ensure!(
-        version == field(&t.args, "version")?,
-        "upgrade version mismatch"
-    );
-    atomic(
-        &agent.state.join("next-task"),
-        t.id.to_string().as_bytes(),
-        0o600,
-    )?;
-    atomic(&agent.state.join("next-digest"), digest.as_bytes(), 0o600)?;
-    atomic(&agent.state.join("next"), path.as_bytes(), 0o600)?;
-    Ok(json!({"staged":version}))
 }
