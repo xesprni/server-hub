@@ -1,27 +1,4 @@
 @media (max-width: 1239px) {
-  .app-shell {
-    grid-template-columns: var(--rail-compact) minmax(0, 1fr);
-  }
-  .app-shell .brand-text,
-  .app-shell .nav-label,
-  .app-shell .nav-badge,
-  .app-shell .nav-section-label,
-  .app-shell .rail-expanded-only {
-    display: none;
-  }
-  .app-shell .brand-row {
-    justify-content: center;
-    padding: 4px 0 14px;
-  }
-  .app-shell .nav-item {
-    justify-content: center;
-    padding: 0;
-  }
-  .app-shell .accent-dots {
-    flex-direction: column;
-    padding: 4px 0;
-  }
-
   .hosts-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -71,20 +48,34 @@
   }
 }
 
-@media (max-width: 767px) {
+@media (768px <= width <= 900px) {
+  .app-shell:not(.is-rail-compact)
+    :is(.hosts-grid, .carriers-grid, .resources-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 984px) {
+  .updated-clock,
+  .demo-pill {
+    display: none;
+  }
+}
+
+@media (width < 768px) {
+  .rail-scroll {
+    overscroll-behavior: contain;
+  }
   .app-shell,
   .app-shell.is-rail-compact {
-    grid-template-columns: 1fr;
-  }
-  .mobile-menu-btn {
-    display: inline-flex;
+    grid-template-columns: minmax(0, 1fr);
   }
   .nav-rail {
     position: fixed;
     left: 0;
     top: 0;
     bottom: 0;
-    width: 256px;
+    width: min(256px, 88vw);
     transform: translateX(-100%);
     transition: transform var(--dur-sheet) var(--ease-out-expo);
     box-shadow: var(--shadow-lg);
@@ -92,24 +83,11 @@
   .app-shell.is-mobile-nav-open .nav-rail {
     transform: translateX(0);
   }
-  .app-shell.is-mobile-nav-open .brand-text,
-  .app-shell.is-mobile-nav-open .nav-label,
-  .app-shell.is-mobile-nav-open .nav-badge,
-  .app-shell.is-mobile-nav-open .nav-section-label,
-  .app-shell.is-mobile-nav-open .rail-expanded-only {
-    display: initial;
-  }
-  .app-shell.is-mobile-nav-open .nav-item {
-    justify-content: flex-start;
-    padding: 0 10px;
-  }
-  .app-shell.is-mobile-nav-open .brand-row {
-    justify-content: space-between;
-    padding: 4px 6px 14px;
-  }
-  .app-shell.is-mobile-nav-open .accent-dots {
-    flex-direction: row;
-    padding: 4px 8px;
+  .app-shell:not(.is-mobile-nav-open) .nav-rail {
+    visibility: hidden;
+    transition:
+      transform var(--dur-sheet),
+      visibility 0s var(--dur-sheet);
   }
   .rail-backdrop {
     display: block;
@@ -129,8 +107,6 @@
   .topbar {
     padding: 0 14px;
   }
-  .demo-pill,
-  .updated-clock,
   .stream-pill-text {
     display: none;
   }

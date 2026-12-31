@@ -2,7 +2,7 @@
 @import "./marks.css";
 .map-shell {
   display: grid;
-  scroll-margin-top: calc(var(--topbar-height) + 12px);
+  scroll-margin-top: 12px;
   grid-template-columns: minmax(0, 1.62fr) minmax(300px, 1fr);
   gap: 16px;
   align-items: start;

@@ -1,12 +1,14 @@
 import { clock } from "../presentation/terms";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useRail } from "./useRail";
 import {
   Layers3,
   LogOut,
   Moon,
   Sun,
   RefreshCw,
-  PanelLeft,
+  PanelLeftOpen,
+  PanelLeftClose,
   ChartNoAxesCombined,
   Menu,
   X,
@@ -57,8 +59,6 @@ export function Layout({
   children: ReactNode;
 }) {
   const {
-    mobile,
-    menu,
     logout,
     pages,
     page,
@@ -71,29 +71,14 @@ export function Layout({
     connected,
     rows,
   } = state;
-  const [compact, toggle] = useState(
-    () => localStorage.getItem("hub.rail") === "compact",
-  );
+  const { compact, mobile, phone, trigger, dismiss, toggle, close } = useRail();
+  const expanded = phone ? mobile : !compact;
+  const action = expanded
+    ? txt("收起侧栏", "Collapse sidebar")
+    : txt("展开侧栏", "Expand sidebar");
   const { dark } = useAppearance();
   const hosts = page === "monitor" ? (rows as Snapshot[]) : [];
   const count = hosts.filter(severity).length;
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") menu(false);
-    };
-    const media = matchMedia("(min-width:768px)");
-    const close = () => menu(false);
-    media.addEventListener("change", close);
-    window.addEventListener("keydown", key);
-    return () => {
-      media.removeEventListener("change", close);
-      window.removeEventListener("keydown", key);
-    };
-  }, []);
-  const collapse = () => {
-    toggle(!compact);
-    localStorage.setItem("hub.rail", !compact ? "compact" : "open");
-  };
   const stream =
     state.feed.phase === "retry"
       ? txt("断线重连中", "Reconnecting")
@@ -108,69 +93,89 @@ export function Layout({
         (mobile ? " is-mobile-nav-open" : "")
       }
     >
-      <div className="rail-backdrop" onClick={() => menu(false)} />
-      <aside className="nav-rail">
+      <div className="rail-backdrop" onClick={close} />
+      <aside
+        className="nav-rail"
+        id="nav-rail"
+        aria-label={phrase("导航")}
+        role={mobile ? "dialog" : undefined}
+        aria-modal={mobile || undefined}
+        inert={phone && !mobile}
+        onKeyDown={(e) => {
+          if (
+            mobile &&
+            e.key === "Escape" &&
+            !document.querySelector("dialog[open]")
+          ) {
+            e.preventDefault();
+            close();
+          }
+        }}
+      >
         <div className="brand-row">
-          <button
-            onClick={compact ? collapse : () => location.assign("/")}
-            title={txt("主页", "Home")}
-          >
+          <a href="/" aria-label={txt("主页", "Home")}>
             <Logo />
-          </button>
-          <button
-            className="btn btn-ghost btn-sm btn-icon rail-expanded-only"
-            aria-label={txt("折叠导航", "Collapse navigation")}
-            onClick={mobile ? () => menu(false) : collapse}
-          >
-            {mobile ? <X /> : <PanelLeft />}
-          </button>
+          </a>
+          {phone && (
+            <button
+              id="btn-mobile-drawer-close"
+              ref={dismiss}
+              className="btn btn-ghost btn-icon"
+              aria-label={txt("关闭侧栏", "Close sidebar")}
+              onClick={close}
+            >
+              <X />
+            </button>
+          )}
         </div>
-        {groups.map((ids, i) => {
-          const entries = pages.filter(([k]) => ids.includes(k));
-          if (!entries.length) return null;
-          return (
-            <nav className="nav-section" key={names[i]} aria-label={names[i]}>
-              <span className="nav-section-label">{names[i]}</span>
-              {entries.map(([k, label, , Icon]) => {
-                const active = k === page && !(selected && k === "monitor");
-                return (
-                  <div key={k}>
-                    <a
-                      title={label}
-                      aria-label={label}
-                      className={"nav-item" + (active ? " is-active" : "")}
-                      aria-current={active ? "page" : undefined}
-                      href={"/" + k}
-                    >
-                      <span className="nav-icon">
-                        <Icon />
-                      </span>
-                      <span className="nav-label">{label}</span>
-                      {k === "monitor" && count > 0 && (
-                        <span className="nav-badge">{count}</span>
-                      )}
-                    </a>
-                    {k === "monitor" && selected && page === "monitor" && (
+        <div className="rail-scroll">
+          {groups.map((ids, i) => {
+            const entries = pages.filter(([k]) => ids.includes(k));
+            if (!entries.length) return null;
+            return (
+              <nav className="nav-section" key={names[i]} aria-label={names[i]}>
+                <span className="nav-section-label">{names[i]}</span>
+                {entries.map(([k, label, , Icon]) => {
+                  const active = k === page && !(selected && k === "monitor");
+                  return (
+                    <div key={k}>
                       <a
-                        className="nav-item is-active"
-                        href={"/monitor/" + detail}
-                        title={detail}
-                        aria-current="page"
+                        title={label}
+                        aria-label={label}
+                        className={"nav-item" + (active ? " is-active" : "")}
+                        aria-current={active ? "page" : undefined}
+                        href={"/" + k}
                       >
                         <span className="nav-icon">
-                          <ChartNoAxesCombined />
+                          <Icon />
                         </span>
-                        <span className="nav-label truncate">
-                          {detail} {phrase("详情")}
-                        </span>
+                        <span className="nav-label">{label}</span>
+                        {k === "monitor" && count > 0 && (
+                          <span className="nav-badge">{count}</span>
+                        )}
                       </a>
-                    )}
-                  </div>
-                );
-              })}
-            </nav>
-          );
-        })}
+                      {k === "monitor" && selected && page === "monitor" && (
+                        <a
+                          className="nav-item is-active"
+                          href={"/monitor/" + detail}
+                          title={detail}
+                          aria-current="page"
+                        >
+                          <span className="nav-icon">
+                            <ChartNoAxesCombined />
+                          </span>
+                          <span className="nav-label truncate">
+                            {detail} {phrase("详情")}
+                          </span>
+                        </a>
+                      )}
+                    </div>
+                  );
+                })}
+              </nav>
+            );
+          })}
+        </div>
         <div className="nav-footer">
           <Palette />
           <Appearance rail />
@@ -188,11 +193,22 @@ export function Layout({
         <header className="topbar">
           <div className="topbar-left">
             <button
-              className="btn btn-ghost btn-icon btn-sm mobile-menu-btn"
-              aria-label={phrase("导航")}
-              onClick={() => menu(true)}
+              id={phone ? "btn-mobile-menu" : "btn-topbar-rail-toggle"}
+              ref={trigger}
+              className="btn btn-ghost btn-icon rail-toggle"
+              aria-label={action}
+              title={action}
+              aria-expanded={expanded}
+              aria-controls="nav-rail"
+              onClick={toggle}
             >
-              <Menu />
+              {phone ? (
+                <Menu />
+              ) : compact ? (
+                <PanelLeftOpen />
+              ) : (
+                <PanelLeftClose />
+              )}
             </button>
             <nav className="breadcrumbs">
               {selected ? (

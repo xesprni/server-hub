@@ -23,7 +23,7 @@ a.host-card {
 aside .brand-mark {
   cursor: pointer;
 }
-.nav-rail {
+.rail-scroll {
   scrollbar-width: thin;
 }
 .nav-section {
@@ -234,20 +234,8 @@ p[role="alert"] {
   .topbar {
     gap: 4px;
   }
-  .app-shell:not(.is-mobile-nav-open) .nav-rail {
-    visibility: hidden;
-    transition:
-      transform var(--dur-sheet),
-      visibility 0s var(--dur-sheet);
-  }
-  .nav-rail .brand-row {
-    min-height: 52px;
-  }
   .detail-actions .btn {
     padding-inline: 9px;
-  }
-  .app-shell.is-mobile-nav-open .brand-text {
-    display: flex;
   }
   .range-scroll .segmented-btn {
     padding-inline: 7px;

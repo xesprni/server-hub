@@ -25,8 +25,19 @@
   gap: 10px;
   min-width: 0;
 }
-.mobile-menu-btn {
-  display: none;
+.rail-toggle {
+  flex: none;
+  color: var(--ink-primary);
+}
+.rail-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+html:has(.app-shell) {
+  scroll-padding-top: var(--topbar-height);
+}
+html:has(.is-mobile-nav-open) {
+  overflow: hidden;
 }
 .breadcrumbs {
   display: flex;
@@ -37,6 +48,9 @@
   min-width: 0;
 }
 .crumb-btn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: 0;
   background: transparent;
   padding: 2px 4px;

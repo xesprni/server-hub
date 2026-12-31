@@ -31,7 +31,6 @@ export function useConsole() {
     [q, filter] = useState(""),
     [form, edit] = useState<Form>(),
     [output, show] = useState<Row>(),
-    [mobile, menu] = useState(false),
     [last, setLast] = useState(0);
   const [, first = "", detail = ""] = location.pathname.split("/");
   const route =
@@ -258,8 +257,6 @@ export function useConsole() {
     edit,
     output,
     show,
-    mobile,
-    menu,
     last,
     detail,
     can,
