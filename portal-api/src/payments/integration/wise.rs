@@ -63,9 +63,35 @@ impl Gateway for Wise {
         Ok(fact)
     }
     async fn refund(&self, c: &Context<'_>) -> Result<V> {
-        let id = field(&c.job["receipt"], "return_ref")?
-            .strip_prefix("TRANSFER-")
-            .ok_or(Error::Invalid)?;
+        let observed;
+        let reference = if c.job["receipt"]["manual"] == true {
+            let transfer = field(c.job, "transaction")?;
+            check(shared::id(transfer))?;
+            let raw = read(
+                c.client
+                    .get(url(&format!("incoming-transfers/{transfer}"))?)
+                    .bearer_auth(c.key),
+            )
+            .await?;
+            observed = serde_json::from_slice::<V>(&raw).map_err(|_| Error::Invalid)?;
+            let credit = serde_json::from_slice::<Incoming>(&raw)
+                .map_err(|_| Error::Invalid)?
+                .amounts
+                .credited;
+            check(
+                observed["id"] == transfer
+                    && observed["state"] == "CREDITED"
+                    && credit.currency == "USD"
+                    && units(credit.value.get(), 2)? == field(c.job, "amount")?
+                    && observed["profileId"].as_u64() == c.merchant()?.parse::<u64>().ok()
+                    && observed["balanceId"].as_u64()
+                        == field(&c.ch()["settings"], "balance")?.parse::<u64>().ok(),
+            )?;
+            field(&observed, "reconciliationReference")?
+        } else {
+            field(&c.job["receipt"], "return_ref")?
+        };
+        let id = reference.strip_prefix("TRANSFER-").ok_or(Error::Invalid)?;
         check(id.parse::<u64>().is_ok() && c.job["refund_minor"] == c.job["amount"])?;
         if c.job["refund_external"].is_null() {
             let path = format!(
@@ -82,6 +108,6 @@ impl Gateway for Wise {
             .await?;
         }
         // Acceptance is not debit confirmation. Hold for independent reconciliation.
-        Ok(json!({"state":"review","external_id":id}))
+        Ok(json!({"state":"pending","external_id":id}))
     }
 }

@@ -50,7 +50,7 @@ pub(in crate::payments) fn verify(
     key: &str,
     sig: &str,
     delivery: &str,
-) -> Result<(String, String)> {
+) -> Result<(String, String, Option<V>)> {
     let (event, lookup) = match field(channel, "kind")? {
         "stripe" => {
             check_stripe(raw, sig, key)?;
@@ -73,6 +73,13 @@ pub(in crate::payments) fn verify(
                 .verify(raw, &mac)
                 .map_err(|_| Error::Denied)?;
             let v = object(raw)?;
+            if v["event_type"] == "balances#update" && shared::id(delivery) {
+                return Ok((
+                    delivery.to_owned(),
+                    String::new(),
+                    Some(super::debit::normalize(raw, channel)?),
+                ));
+            }
             if v["event_type"] != "incoming-transfer#credited" {
                 return Err(Error::Denied);
             }
@@ -90,7 +97,7 @@ pub(in crate::payments) fn verify(
     if !shared::id(&lookup) || !shared::id(&event) {
         return Err(Error::Denied);
     }
-    Ok((event, lookup))
+    Ok((event, lookup, None))
 }
 #[cfg(test)]
 mod tests {

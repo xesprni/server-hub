@@ -34,7 +34,10 @@ impl Hooks {
         } else {
             wise
         };
-        let (event, lookup) = verify::verify(raw, &channel, &secret, sig, delivery)?;
+        let (event, lookup, debit) = verify::verify(raw, &channel, &secret, sig, delivery)?;
+        if let Some(fact) = debit {
+            return db::record_debit(&self.db, id, event, shared::hash(raw), fact).await;
+        }
         db::record(&self.db, id, event, shared::hash(raw), lookup).await
     }
 }
@@ -67,6 +70,18 @@ impl Worker {
         match field(j, "job")? {
             "create" => provider.create(&c).await,
             "poll" | "expire" | "cancel" | "event" => provider.lookup(&c).await,
+            "refund"
+                if self.mode == "live"
+                    && ch["kind"] == "wise"
+                    && !j["refund_external"].is_null() =>
+            {
+                let state = if db::bank_return(&self.db, j).await? {
+                    "succeeded"
+                } else {
+                    "pending"
+                };
+                Ok(json!({"state":state,"external_id":j["refund_external"]}))
+            }
             "refund" => provider.refund(&c).await,
             #[cfg(all(feature = "sandbox", debug_assertions))]
             "simulate" if self.mode == "sandbox" => {

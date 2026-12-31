@@ -62,3 +62,32 @@ pub(in crate::payments) async fn finish(db: &Store, j: &V, data: V) -> Result<V>
     .await?
     .ok_or(Error::Unavailable)
 }
+
+pub(in crate::payments) async fn record_debit(
+    db: &Store,
+    id: Uuid,
+    event: String,
+    digest: String,
+    fact: V,
+) -> Result<()> {
+    query(
+        db,
+        "SELECT to_jsonb(portal.record_bank_debit($1,$2,$3,$4))",
+        vec![id.into(), event.into(), digest.into(), fact.into()],
+    )
+    .await?;
+    Ok(())
+}
+pub(in crate::payments) async fn bank_return(db: &Store, j: &V) -> Result<bool> {
+    let ids = ["refund", "lease"].map(|k| j[k].as_str().and_then(|s| s.parse::<Uuid>().ok()));
+    Ok(query(
+        db,
+        "SELECT to_jsonb(portal.bank_debit_seen($1,$2))",
+        vec![
+            ids[0].ok_or(Error::Invalid)?.into(),
+            ids[1].ok_or(Error::Invalid)?.into(),
+        ],
+    )
+    .await?
+        == Some(json!(true)))
+}

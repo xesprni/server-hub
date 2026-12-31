@@ -20,6 +20,8 @@ GRANT SELECT,UPDATE(frozen,revision) ON portal.customer_directory TO hub_app;
 GRANT SELECT,UPDATE(revoked) ON portal.session_control TO hub_app;
 GRANT USAGE ON SCHEMA portal TO portal_hook,portal_settlement,hub_fulfill;
 GRANT EXECUTE ON FUNCTION portal.shop_read(bytea,text,jsonb),portal.shop_write(bytea,text,jsonb,uuid) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION portal.record_bank_debit(uuid,text,text,jsonb) TO portal_hook;
+GRANT EXECUTE ON FUNCTION portal.bank_debit_seen(uuid,uuid) TO portal_settlement;
 GRANT EXECUTE ON FUNCTION portal.hook_channel(uuid),portal.record_hook(uuid,text,text,text) TO portal_hook;
 GRANT EXECUTE ON FUNCTION portal.claim_payment(text),portal.finish_payment(text,uuid,uuid,jsonb) TO portal_settlement;
 GRANT EXECUTE ON FUNCTION portal.unmatched_transfers(integer) TO hub_app;

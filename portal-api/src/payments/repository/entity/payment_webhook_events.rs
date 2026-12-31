@@ -13,6 +13,7 @@ pub struct Model {
     pub lease_until: Option<DateTimeUtc>,
     pub lease: Option<Uuid>,
     pub attempts: i32,
+    pub debit: Option<Json>,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
 pub enum Relation {}

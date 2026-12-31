@@ -1,5 +1,6 @@
 use crate::domain::{Error, Result, V};
 mod cryptomus;
+mod debit;
 pub(super) mod verify;
 pub(super) fn field<'a>(v: &'a V, k: &str) -> Result<&'a str> {
     v[k].as_str()

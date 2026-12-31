@@ -95,7 +95,7 @@ if __name__ == "__main__":
 
     atomic_replay(sql)
     assert sql("SELECT count(*) FROM public._sqlx_migrations") == "17"
-    assert sql("SELECT count(*) FROM portal._sqlx_migrations") == "13"
+    assert sql("SELECT count(*) FROM portal._sqlx_migrations") == "14"
     assert sql("SHOW search_path", "portal_runtime") == "pg_catalog, portal, pg_temp"
     assert sql("SHOW search_path", "hub_app") == "pg_catalog, public, pg_temp"
     assert sql("SELECT count(*) FROM portal.live_site", "portal_runtime") == "1"
@@ -203,6 +203,12 @@ if __name__ == "__main__":
                 n += 1
             elif role != "portal_runtime":
                 sql(query, role)
+        if role != "portal_hook":
+            sql("SELECT portal.record_bank_debit(null,null,null,null)", role, True)
+            n += 1
+        if role != "portal_settlement":
+            sql("SELECT portal.bank_debit_seen(null,null)", role, True)
+            n += 1
         if role != "hub_app":
             sql("INSERT INTO public.subscriptions DEFAULT VALUES", role, True)
             sql("SELECT secret FROM public.nodes", role, True)
