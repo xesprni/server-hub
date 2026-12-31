@@ -88,22 +88,33 @@ pub(super) async fn preview(
     plan: &Plan,
     data: &Compiled,
     v: &V,
+    groups: Option<&domain::proxy::Resolution>,
 ) -> Result<Document> {
     let request = draft(v, plan, a.name.clone())?;
     if request.kind == "rules" {
         return render::independent(data, &plan.spec, &request.path);
     }
+    ensure(
+        plan.spec.proxy_groups.is_none() || request.subscription == plan.spec.group_subscription,
+        conflict("subscription mismatch"),
+    )?;
     let grant = selection(tx, a, &plan.group, request.subscription).await?;
     let nodes = grant
         .nodes
         .iter()
         .enumerate()
-        .map(|(i, _)| json!({"id":i,"name":"redacted","address":"redacted.invalid","port":1}))
+        .map(|(i, n)| {
+            if groups.is_some() {
+                json!({"id":n["id"],"name":n["name"],"address":"redacted.invalid","port":1})
+            } else {
+                json!({"id":i,"name":"redacted","address":"redacted.invalid","port":1})
+            }
+        })
         .collect::<Vec<_>>();
     let urls = (0..data.resources().len())
         .map(|i| format!("https://redacted.invalid/provider/set-{i}"))
         .collect::<Vec<_>>();
-    render::merged(&plan.spec, data, &nodes, "REDACTED", &urls)
+    render::merged(&plan.spec, data, &nodes, "REDACTED", &urls, groups)
 }
 pub(super) async fn change(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     ensure(v["confirmed"] == true, BAD)?;
@@ -133,15 +144,27 @@ pub(super) async fn change(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         ensure(owner.scope.is_empty() && owner.can("routing"), DENY)?;
         let sources = plans::resolve_sources(tx, &owner, &plan).await?;
         ensure(v["versions"] == plans::manifest(&sources), CONFLICT)?;
-        let health = prepare::status(&plan, &sources)?;
+        let outcome =
+            outlets::live(tx, a, &plan, &sources, prepare::status(&plan, &sources)?).await?;
+        outcome.confirm(v)?;
+        let health = outcome.health;
+        if plan.spec.proxy_groups.is_some() {
+            ensure(
+                link.kind != "merged" || plan.spec.group_subscription == link.subscription,
+                CONFLICT,
+            )?;
+            if a.name != owner.name {
+                let nodes = outlets::pool(tx, &owner, &plan).await?;
+                ensure(outlets::stamp(nodes.as_deref()) == outcome.binding, DENY)?;
+            }
+        }
         ensure(
             review::supports(&health, &link.path),
             conflict("format not supported for selected rules"),
         )?;
-        if health["state"] == "limited" {
+        if health["state"] == "limited" || plan.spec.proxy_groups.is_some() {
             ensure(
-                v["review"]
-                    == review::receipt(&plan, &sources, &link.kind, &link.path, link.subscription)?,
+                v["review"] == review::for_link(&plan, &sources, &link, a)?,
                 CONFLICT,
             )?;
         }
@@ -185,7 +208,9 @@ async fn present(tx: &Tx, plans: Vec<Plan>, links: Vec<Link>, a: &Actor) -> Resu
         let p = plans.get(&l.plan).ok_or(MISSING)?;
         a.group(&p.group)?;
         let health = if let Ok(s) = plans::resolve_sources(tx, a, p).await {
-            prepare::status(p, &s)?
+            outlets::live(tx, a, p, &s, prepare::status(p, &s)?)
+                .await?
+                .health
         } else {
             review::blocked(p)
         };
@@ -196,10 +221,14 @@ async fn present(tx: &Tx, plans: Vec<Plan>, links: Vec<Link>, a: &Actor) -> Resu
         } else if let Ok(owner) = tx.actor(&l.owner).await {
             if !owner.scope.is_empty() || !owner.can("routing") || owner.group(&p.group).is_err() {
                 "revoked"
-            } else if l.kind == "merged"
-                && selection(tx, &owner, &p.group, l.subscription)
-                    .await
-                    .is_err()
+            } else if p.spec.proxy_groups.is_some()
+                && (l.kind == "merged" && l.subscription != p.spec.group_subscription
+                    || outlets::pool(tx, &owner, p).await?.is_none())
+                || p.spec.proxy_groups.is_none()
+                    && l.kind == "merged"
+                    && selection(tx, &owner, &p.group, l.subscription)
+                        .await
+                        .is_err()
             {
                 "unavailable"
             } else if plans::resolve_sources(tx, &owner, p).await.is_ok()

@@ -30,9 +30,14 @@ fn signature(link: &Link, resource: &str) -> Result<Hmac<Sha256>> {
         &json!([link.digest, link.id, link.revision, resource]).to_string(),
     )
 }
-fn resource(data: &Compiled, revision: i64, index: usize) -> Result<String> {
+fn resource(data: &Compiled, revision: i64, index: usize, context: &str) -> Result<String> {
     let g = data.resources().get(index).ok_or(MISSING)?;
     let digest = hash(json!([revision, g.source, g.path, g.target, g.lines]).to_string());
+    let digest = if context.is_empty() {
+        digest
+    } else {
+        hash(format!("{digest}/{context}"))
+    };
     Ok(format!("{index}-{digest}"))
 }
 impl Hub {
@@ -76,17 +81,43 @@ async fn authorize(
         DENY,
     )?;
     let sources = plans::resolve_sources(tx, &owner, &plan).await?;
-    let grant = if link.kind == "merged" {
-        Some(service::selection(tx, &owner, &plan.group, link.subscription).await?)
+    let custom = plan.spec.proxy_groups.is_some();
+    if custom && link.kind == "merged" {
+        ensure(link.subscription == plan.spec.group_subscription, MISSING)?;
+    }
+    let grant = if link.kind == "merged" || custom {
+        Some(
+            service::selection(
+                tx,
+                &owner,
+                &plan.group,
+                if custom {
+                    plan.spec.group_subscription
+                } else {
+                    link.subscription
+                },
+            )
+            .await?,
+        )
     } else {
         None
     };
     Ok((plan, sources, grant))
 }
 async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<Document> {
-    let (plan, sources, _) = authorize(&tx, &link).await?;
+    let (plan, sources, initial) = authorize(&tx, &link).await?;
     tx.commit().await?;
     let data = plans::compile(hub, &plan, &sources, "").await?;
+    let graph = if plan.spec.proxy_groups.is_some() {
+        let nodes = initial.as_ref().map(|g| g.nodes.as_slice());
+        Some((
+            outlets::stamp(nodes),
+            std::sync::Arc::new(domain::proxy::resolve(&plan.spec, nodes)?),
+        ))
+    } else {
+        None
+    };
+    let outcome = outlets::evaluate(&plan, &sources, data.report["health"].clone(), graph)?;
     let check = hub.store.snapshot().await?;
     let fresh = check.read_link(link.id).await?;
     ensure(
@@ -99,14 +130,19 @@ async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<D
         MISSING,
     )?;
     check.commit().await?;
-    ensure(
-        review::supports(&data.report["health"], &link.path),
-        MISSING,
-    )?;
-    ensure(data.report["valid"] == true, CONFLICT)?;
-    let Some(grant) = grant else {
+    ensure(review::supports(&outcome.health, &link.path), MISSING)?;
+    let mut context = String::new();
+    if outcome.resolved.is_some() {
+        ensure(
+            outcome.binding == outlets::stamp(grant.as_ref().map(|g| g.nodes.as_slice())),
+            MISSING,
+        )?;
+        context = outcome.proof.clone().ok_or(MISSING)?;
+    }
+    if link.kind == "rules" {
         return render::independent(&data, &plan.spec, &link.path);
-    };
+    }
+    let grant = grant.ok_or(MISSING)?;
     if let Some(key) = child {
         let i = key
             .split_once('-')
@@ -114,7 +150,7 @@ async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<D
             .0
             .parse::<usize>()
             .map_err(|_| MISSING)?;
-        ensure(resource(&data, plan.revision, i)? == key, MISSING)?;
+        ensure(resource(&data, plan.revision, i, &context)? == key, MISSING)?;
         return Ok(render::provider(
             &data.resources()[i],
             plan.spec.client == "mihomo",
@@ -123,7 +159,7 @@ async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<D
     let origin = service::origin()?;
     let urls = (0..data.resources().len())
         .map(|i| {
-            let key = resource(&data, plan.revision, i)?;
+            let key = resource(&data, plan.revision, i, &context)?;
             let proof = URL_SAFE_NO_PAD.encode(signature(&link, &key)?.finalize().into_bytes());
             Ok(format!(
                 "{origin}/routing/providers/{}/{key}/{proof}",
@@ -131,5 +167,12 @@ async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<D
             ))
         })
         .collect::<Result<Vec<_>>>()?;
-    render::merged(&plan.spec, &data, &grant.nodes, &grant.credential, &urls)
+    render::merged(
+        &plan.spec,
+        &data,
+        &grant.nodes,
+        &grant.credential,
+        &urls,
+        outcome.resolved.as_deref(),
+    )
 }

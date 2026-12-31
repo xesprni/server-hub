@@ -43,6 +43,12 @@ fn in_region(value: &str, labels: &[&str]) -> bool {
         }
     })
 }
+pub(super) fn region(name: &str) -> &'static str {
+    ZONES
+        .iter()
+        .find(|(_, terms)| in_region(name, terms))
+        .map_or("Other", |(id, _)| id)
+}
 pub(super) fn scoped(id: i64, name: &str) -> String {
     if id > 0 && policy_name(name) {
         format!("S{id}-{name}")

@@ -1,6 +1,8 @@
+mod diagnostics;
 mod domain;
 mod download;
 mod integration;
+mod outlets;
 mod plans;
 mod prepare;
 mod repository;
@@ -23,7 +25,13 @@ impl Action for Routing {
     }
     async fn execute(hub: &Hub, cmd: Command<'_>) -> Result<V> {
         let sync = matches!(cmd.operation, "sourceSync" | "sourceValidate");
-        let work = prepare::stage(hub, &cmd).await.unwrap_or_default();
+        let work = match prepare::stage(hub, &cmd).await {
+            Ok(work) => work,
+            Err(e) => prepare::Stage {
+                failure: Some(e),
+                ..Default::default()
+            },
+        };
         let output = prepare::WORK.scope(work, hub.execute::<Self>(cmd)).await?;
         if sync && output["started"] == true {
             tokio::spawn(hub.clone().routing_fetch(output.clone()));
@@ -37,11 +45,23 @@ impl Action for Routing {
         )?;
         let op = cmd.operation;
         let v = cmd.body;
+        if let Some(e) = prepare::WORK.with(|work| work.failure) {
+            return if op == "routingPreview" {
+                diagnostics::failure(e, v)
+            } else {
+                Err(e)
+            };
+        }
         match op {
             "sources" | "sourceValidation" | "sourceHistory" | "sourceDiff" | "routingCatalog"
             | "routingFiles" => sources::read(tx, a, op, v).await,
             "sourceValidate" | "sourceCreate" | "sourceSync" | "sourceEdit" | "sourceRollback"
             | "sourceDelete" | "sourceImpact" => sources::write(tx, a, op, v).await,
+            "routingDefinitions" if v.get("client").is_some() => {
+                let c = key(v, "client")?;
+                ensure(matches!(c, "mihomo" | "shadowrocket"), BAD)?;
+                Ok(domain::proxy::capabilities(c == "mihomo"))
+            }
             "routingDefinitions" => Ok(json!([])),
             "routingImport" => {
                 a.require("routing")?;
@@ -77,7 +97,7 @@ impl Action for Routing {
             "routingEligible" => plans::eligible(tx, a, v).await,
             "routingPlans" => plans::list(tx, a).await,
             "routingLinks" => service::list(tx, a).await,
-            "routingPreview" => plans::preview(tx, a, v).await,
+            "routingPreview" => diagnostics::preview(tx, a, v).await,
             _ => {
                 a.require("routing")?;
                 tx.serialize("routing:mutations").await?;

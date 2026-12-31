@@ -97,6 +97,7 @@ pub fn merged(
     nodes: &[V],
     credential: &str,
     urls: &[String],
+    resolved: Option<&proxy::Resolution>,
 ) -> Result<Document> {
     ensure(
         !nodes.is_empty() && urls.len() == compiled.resources().len(),
@@ -108,7 +109,12 @@ pub fn merged(
         .iter()
         .map(|n| Ok(format!("{}-{}", key(n, "name")?, num(n, "id")?)))
         .collect::<Result<Vec<_>>>()?;
-    let groups = selectors(&names, spec);
+    ensure(spec.proxy_groups.is_some() == resolved.is_some(), CONFLICT)?;
+    let groups = if resolved.is_some() {
+        vec![]
+    } else {
+        selectors(&names, spec)
+    };
     let mut providers = json!({});
     let mut limits = if let Some(bundle) = &compiled.bundle {
         let names = urls
@@ -132,7 +138,11 @@ pub fn merged(
             if segment.source > 0 && first_source.is_none() {
                 first_source = Some(limits.len());
             }
-            let mut target = scoped(segment.source, &segment.target);
+            let mut target = if resolved.is_some() {
+                segment.target.clone()
+            } else {
+                scoped(segment.source, &segment.target)
+            };
             if mi && segment.target == "Advertising" {
                 target = "Advertising".into();
             }
@@ -171,6 +181,8 @@ pub fn merged(
         limits.splice(boundary..boundary, standard);
         limits
     };
+    proxy::rename_rules(spec, &mut limits)?;
+    let terminal = proxy::exported(spec, &spec.terminal)?;
     let mut proxies = vec![];
     for (node, name) in nodes.iter().zip(names) {
         let address = field(node, "address")?;
@@ -183,7 +195,7 @@ pub fn merged(
         proxies.push(json!({"type":"ss","server":address,"name":name,"port":node["port"],"password":credential,"cipher":"aes-128-gcm","udp":true}));
     }
     if mi {
-        limits.push(format!("MATCH,{}", spec.terminal));
+        limits.push(format!("MATCH,{terminal}"));
         let selectors = groups
             .into_iter()
             .map(|(name, ty, list)| {
@@ -195,6 +207,15 @@ pub fn merged(
                 obj
             })
             .collect::<Vec<_>>();
+        let selectors = if let Some(layout) = resolved {
+            let mut cfg = proxy::config(layout, true)?;
+            if limits.iter().any(|s| s.ends_with(",Advertising")) {
+                cfg.as_array_mut().ok_or(BAD)?.push(json!({"name":"Advertising","type":"select","proxies":if spec.ad_block{["REJECT","PASS"]}else{["PASS","REJECT"]}}));
+            }
+            cfg
+        } else {
+            json!(selectors)
+        };
         let cfg = json!({"mode":"rule","allow-lan":false,"proxies":proxies,"proxy-groups":selectors,"rule-providers":providers,"rules":limits,
    "profile":{"store-selected":true,"store-fake-ip":true},
    "dns":{"enable":true,"enhanced-mode":"fake-ip","nameserver":["https://1.1.1.1/dns-query","https://8.8.8.8/dns-query"]},
@@ -223,7 +244,12 @@ pub fn merged(
                 p["port"]
             ));
         }
-        out.push_str("\n[Proxy Group]\n");
+        if let Some(layout) = resolved {
+            out.push('\n');
+            out.push_str(proxy::config(layout, false)?.as_str().ok_or(BAD)?);
+        } else {
+            out.push_str("\n[Proxy Group]\n");
+        }
         for (name, ty, list) in groups {
             let suffix = if ty == "fallback" {
                 ",interval=600,timeout=5,url=https://cp.cloudflare.com/generate_204"
@@ -234,7 +260,8 @@ pub fn merged(
         }
         out.push_str("\n[Rule]\n");
         out.push_str(&limits.join("\n"));
-        let end = if spec.policy.is_none()
+        let end = if resolved.is_none()
+            && spec.policy.is_none()
             && compiled.report["adaptations"]["terminal"]
                 .as_i64()
                 .unwrap_or_default()
@@ -242,7 +269,7 @@ pub fn merged(
         {
             scoped(spec.sources.last().ok_or(BAD)?.id, &spec.terminal)
         } else {
-            spec.terminal.clone()
+            terminal.to_owned()
         };
         out.push_str(&format!("\nFINAL,{end},dns-failed\n"));
         Ok(Document {

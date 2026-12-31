@@ -10,10 +10,15 @@ use std::{
 static CACHE: LazyLock<Mutex<BTreeMap<String, V>>> = LazyLock::new(Default::default);
 #[derive(Default)]
 pub struct Stage {
+    pub failure: Option<Error>,
+    pub graphs: BTreeMap<String, outlets::Snapshot>,
     pub preview: Option<(String, Result<Compiled>)>,
     pub summaries: BTreeMap<String, V>,
 }
 tokio::task_local! {pub static WORK: Stage;}
+pub fn graph(key: &str) -> Result<outlets::Snapshot> {
+    WORK.with(|w| w.graphs.get(key).cloned()).ok_or(CONFLICT)
+}
 pub fn status(plan: &Plan, sources: &[Source]) -> Result<V> {
     let key = review::key(plan, sources);
     WORK.with(|w| w.summaries.get(&key).cloned())
@@ -141,12 +146,30 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
         else {
             continue;
         };
-        pending.push((p, s));
+        let inventory = if p.spec.proxy_groups.is_some() {
+            outlets::pool(&tx, &a, &p).await?
+        } else {
+            None
+        };
+        pending.push((p, s, inventory));
     }
     tx.commit().await?;
     let mut stage = Stage::default();
-    for (p, s) in pending {
+    for (p, s, inventory) in pending {
         let key = review::key(&p, &s);
+        if p.spec.proxy_groups.is_some() {
+            let spec = p.spec.clone();
+            let stage_key = key.clone();
+            let snapshot = tokio::task::spawn_blocking(move || {
+                let pool = inventory.as_deref();
+                let binding = outlets::stamp(pool);
+                domain::proxy::resolve(&spec, pool)
+                    .map(|layout| (binding, std::sync::Arc::new(layout)))
+            })
+            .await
+            .map_err(|_| DOWN)??;
+            stage.graphs.insert(stage_key, snapshot);
+        }
         let preview = cmd.operation == "routingPreview";
         if !preview
             && p.id > 0

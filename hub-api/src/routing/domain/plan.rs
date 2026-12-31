@@ -5,6 +5,12 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Spec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy_groups: Option<Vec<proxy::Group>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_defaults: Option<proxy::Probe>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_subscription: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<package::Profile>,
     #[serde(default)]
     pub accepted: String,
@@ -279,7 +285,8 @@ impl Spec {
             BAD,
         )?;
         ensure(
-            spec.accepted.is_empty() || shared::digest(&spec.accepted),
+            (spec.accepted.is_empty() || shared::digest(&spec.accepted))
+                && (spec.import_receipt.is_empty() || shared::digest(&spec.import_receipt)),
             BAD,
         )?;
         if let Some(p) = &spec.profile {
@@ -294,6 +301,13 @@ impl Spec {
                     .collect::<BTreeSet<_>>()
                     .len()
                     == names.len(),
+            BAD,
+        )?;
+        ensure(
+            spec.proxy_groups.as_ref().map_or(
+                spec.group_defaults.is_none() && spec.group_subscription.is_none(),
+                |g| g.len() <= 64 && g.iter().map(|g| g.members.len()).sum::<usize>() <= 1024,
+            ),
             BAD,
         )?;
         projects::validate(&spec)?;

@@ -16,16 +16,36 @@ pub fn seal(p: &Plan, s: &[Source]) -> Result<String> {
     clean.spec.accepted.clear();
     download::seal("decision", &key(&clean, s))
 }
-pub fn receipt(
-    p: &Plan,
-    s: &[Source],
-    kind: &str,
-    format: &str,
-    subscription: Option<i64>,
-) -> Result<String> {
+pub fn receipt(p: &Plan, s: &[Source], v: &V, actor: &str) -> Result<String> {
+    let name = v.get("name").and_then(V::as_str).unwrap_or("").trim();
+    let expires = v.get("expires").and_then(V::as_i64).unwrap_or_default();
+    let id = v.get("linkId").and_then(V::as_i64).unwrap_or_default();
+    let revision = v
+        .get("linkRevision")
+        .and_then(V::as_i64)
+        .unwrap_or_default();
     download::seal(
         "delivery",
-        &json!([key(p, s), kind, format, subscription]).to_string(),
+        &json!([
+            key(p, s),
+            actor,
+            v["kind"],
+            v["format"],
+            v["subscription"],
+            name,
+            expires,
+            id,
+            revision
+        ])
+        .to_string(),
+    )
+}
+pub fn for_link(p: &Plan, s: &[Source], l: &domain::Link, a: &Actor) -> Result<String> {
+    receipt(
+        p,
+        s,
+        &json!({"kind":l.kind,"format":l.path,"subscription":l.subscription,"name":l.name,"expires":l.expires,"linkId":l.id,"linkRevision":l.revision}),
+        &a.name,
     )
 }
 pub fn blocked(p: &Plan) -> V {
@@ -43,7 +63,7 @@ pub fn describe(p: &Plan, s: &[Source], c: &mut Compiled) -> Result<()> {
     if stale {
         message = Some("review exclusions again");
     }
-    if changed && valid {
+    if changed && valid && p.spec.proxy_groups.is_none() {
         let proof = seal(p, s)?;
         if p.spec.accepted != proof {
             message = Some("confirm routing changes");
@@ -86,7 +106,7 @@ pub fn describe(p: &Plan, s: &[Source], c: &mut Compiled) -> Result<()> {
         "ready"
     };
     c.report["valid"] = json!(valid);
-    c.report["health"] = json!({"state":state,"blocking":c.report["unsupported"].as_u64().unwrap_or_default()+u64::from(message.is_some()),"excluded":excluded,"converted":converted,"terminal":terminal,"formats":formats,"deviceUnverified":!mi,"mergedOnly":terminal>0||excluded>0});
+    c.report["health"] = json!({"state":state,"enabled":p.enabled,"unresolved":c.report["unresolved"],"needsReview":stale||message.is_some(),"pendingReview":u64::from(stale||message.is_some()),"blocking":c.report["unsupported"].as_u64().unwrap_or_default(),"excluded":excluded,"converted":converted,"terminal":terminal,"formats":formats,"deviceUnverified":!mi,"mergedOnly":terminal>0||excluded>0});
     Ok(())
 }
 pub fn supports(status: &V, format: &str) -> bool {

@@ -200,10 +200,15 @@ pub(super) async fn list(tx: &Tx, a: &Actor) -> Result<V> {
         }
         row["conflicts"] = json!(conflicts);
         row["health"] = if let Ok(s) = resolve_sources(tx, a, &p).await {
-            prepare::status(&p, &s)?
+            outlets::live(tx, a, &p, &s, prepare::status(&p, &s)?)
+                .await?
+                .health
         } else {
             review::blocked(&p)
         };
+        if p.spec.proxy_groups.is_some() && row["health"]["authorized"] != true {
+            outlets::redact(&mut row);
+        }
         out.push(row);
     }
     Ok(V::Array(out))
@@ -239,12 +244,18 @@ pub(super) async fn edit(tx: &Tx, a: &Actor, v: &V, edit: bool) -> Result<V> {
             BAD,
         )?;
         ensure(v["revision"] == prior.revision, CONFLICT)?;
+        ensure(
+            prior.spec.proxy_groups.is_none() || p.spec.proxy_groups.is_some(),
+            conflict("cannot remove group definitions"),
+        )?;
         p.id = prior.id;
         p.revision = prior.revision;
     }
     let sources = resolve_sources(tx, a, &p).await?;
     ensure(v["versions"] == manifest(&sources), CONFLICT)?;
-    let health = prepare::status(&p, &sources)?;
+    let outcome = outlets::live(tx, a, &p, &sources, prepare::status(&p, &sources)?).await?;
+    outcome.confirm(v)?;
+    let health = outcome.health;
     ensure(
         health["state"] != "blocked",
         conflict("unresolved routing conflicts"),
@@ -262,7 +273,7 @@ pub(super) async fn edit(tx: &Tx, a: &Actor, v: &V, edit: bool) -> Result<V> {
     }
     let mut saved = tx.save_plan(p).await?;
     if !saved.spec.accepted.is_empty() {
-        saved.spec.accepted = review::seal(&saved, &sources)?;
+        saved.spec.accepted = outlets::seal(&saved, &sources, &outcome.binding)?;
         tx.reseal_plan(&saved).await?;
     }
     let mut out = json!(saved);
@@ -276,53 +287,13 @@ pub(super) async fn eligible(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
         .map(|_| num(v, "subscription"))
         .transpose()?;
     let list = crate::billing::select(tx, a, group, id).await?;
-    Ok(V::Array(
-        list.into_iter()
-            .map(|s| json!({"id":s.id,"name":s.name,"nodes":s.nodes.len(),"expires":s.expires}))
-            .collect(),
-    ))
-}
-async fn preview_checked(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
-    let plan = if v.get("spec").is_some() {
-        parse(a, v)?
-    } else {
-        tx.routing_plan(num(v, "plan")?, false).await?
-    };
-    let sources = resolve_sources(tx, a, &plan).await?;
-    let data = prepare::preview(&plan, &sources)?;
-    let mut result = data.report.clone();
-    result["versions"] = manifest(&sources);
-    result["revision"] = json!(plan.revision);
-    if result["valid"] == true && v["kind"] != "plan" {
-        ensure(plan.enabled, CONFLICT)?;
-        let fmt = key(v, "format")?;
-        if !review::supports(&data.report["health"], fmt) {
-            result["valid"] = json!(false);
-            result["health"]["state"] = json!("blocked");
-            result["errors"] = json!([{"reason":"format not supported for selected rules"}]);
-            return Ok(result);
+    let mut result = vec![];
+    for s in list {
+        let mut item = json!({"id":s.id,"name":s.name,"nodes":s.nodes.len(),"expires":s.expires});
+        if id.is_some() {
+            item["options"] = json!(domain::proxy::nodes(&s.nodes)?);
         }
-        let doc = service::preview(tx, a, &plan, &data, v).await?;
-        if result["health"]["state"] == "limited" {
-            result["deliveryProof"] = json!(review::receipt(
-                &plan,
-                &sources,
-                key(v, "kind")?,
-                fmt,
-                v["subscription"].as_i64()
-            )?);
-        }
-        result["preview"] = json!(doc.body.chars().take(5000).collect::<String>());
-        result["format"] = json!(doc.format);
+        result.push(item);
     }
-    Ok(result)
-}
-pub(super) async fn preview(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
-    match preview_checked(tx, a, v).await {
-        Err(e) if (e == DENY || e == MISSING) && v.get("spec").is_none() => Err(DENY),
-        Err(e) if e == BAD || e == MISSING || e.0 == Failure::Conflict => Ok(
-            json!({"valid":false,"health":{"state":"blocked","blocking":1,"formats":[]},"errors":[{"reason":e.1}],"versions":[]}),
-        ),
-        other => other,
-    }
+    Ok(json!(result))
 }

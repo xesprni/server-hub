@@ -13,6 +13,7 @@ pub(super) mod package;
 mod plan;
 pub(super) mod policy;
 pub(super) mod projects;
+pub(super) mod proxy;
 pub(super) mod render;
 mod source;
 pub(super) mod variants;
