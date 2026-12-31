@@ -18,7 +18,7 @@ type Fields = {
   pg?: string;
   source?: string;
 };
-type Draft = { dirty: boolean; plan: number; fallback: number };
+type Draft = { dirty: boolean; plan: number; fallback: number | undefined };
 type Move = { run: () => void; focus: Element | null; traversal?: boolean };
 function position(): Position {
   return {
@@ -237,7 +237,7 @@ export function usePlanLocation(
   plan: Plan,
   stored: Plan,
   dirty: boolean,
-  fallback: number,
+  fallback: number | undefined,
 ) {
   const { entry, query, navigate, draft } = useHistoryNavigation();
   const [ephemeral, local] = useState<string>();

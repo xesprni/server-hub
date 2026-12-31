@@ -3,7 +3,13 @@ import {
   Switch,
   GroupSummary,
 } from "./groups/Workbench";
-import { targets, nameOf, templates } from "./groups/schema";
+import {
+  targets,
+  nameOf,
+  templates,
+  initialTarget,
+  chooseTarget,
+} from "./groups/schema";
 import { usePlanLocation, useHistoryNavigation } from "./useHistoryNavigation";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -86,10 +92,15 @@ function Target({
       value={value}
       onChange={(e) => change(e.target.value)}
     >
+      {!value && (
+        <option value="" disabled>
+          {chooseTarget()}
+        </option>
+      )}
       {[
         ...new Set([
           ...targets(spec),
-          value,
+          ...(value ? [value] : []),
           ...(advertising ? ["Advertising"] : []),
         ]),
       ].map((k) => (
@@ -168,7 +179,7 @@ function CustomEditor({
             ...items,
             {
               id: crypto.randomUUID(),
-              target: "Default",
+              target: initialTarget(spec),
               value: "",
               type: "DOMAIN-SUFFIX",
               enabled: true,
@@ -234,7 +245,7 @@ function Workbench({
     focus,
     pick: pickGroup,
     entry,
-  } = usePlanLocation(plan, initial, dirty, store.plans[0]?.id || 0);
+  } = usePlanLocation(plan, initial, dirty, store.plans[0]?.id);
   const jump = pickGroup;
   useEffect(() => {
     diagnose(false);
@@ -1096,7 +1107,11 @@ function Workbench({
               if (!items.some((x) => x.path === row.path))
                 update(i, [
                   ...items,
-                  { path: row.path, target: "Default", enabled: true },
+                  {
+                    path: row.path,
+                    target: initialTarget(spec),
+                    enabled: true,
+                  },
                 ]);
               pick(undefined);
             }}
@@ -1105,6 +1120,20 @@ function Workbench({
       )}
     </>
   );
+}
+
+// A change in authorization invalidates the editor containing the previous
+// projection. Ordinary refreshes and temporary delivery failures keep edits.
+function hiddenReferences(spec: Spec) {
+  if (!spec.proxyGroups) return "";
+  if (!spec.groupSubscription) return "unbound";
+  return spec.proxyGroups
+    .flatMap((g) =>
+      g.members.flatMap((m, i) =>
+        m.kind === "node" && !m.nodeId ? [g.id + ":" + i] : [],
+      ),
+    )
+    .join(",");
 }
 
 export function Plans({
@@ -1122,6 +1151,7 @@ export function Plans({
     health?: Health;
   }>();
   const { query, navigate } = useHistoryNavigation();
+  const addButton = useRef<HTMLButtonElement>(null);
   const fresh = query.get("plan") === "new" && store.sources.write;
   const id = fresh ? 0 : Number(query.get("plan")) || undefined;
   const select = (value: number) => {
@@ -1140,7 +1170,10 @@ export function Plans({
     : id
       ? store.plans.find((x) => x.id === id)
       : store.plans[0];
+  const previous = useRef(p?.id);
   useEffect(() => {
+    if (previous.current !== undefined && !p) addButton.current?.focus();
+    previous.current = p?.id;
     if (!p) document.title = t("分流规则", "Proxy routing") + " · Server Hub";
   }, [p]);
   return (
@@ -1150,7 +1183,12 @@ export function Plans({
           <Layers3 size={17} /> {t("业务方案", "Routing plans")}
         </h2>
         {store.sources.write && (
-          <Button variant="outline" disabled={fresh} onClick={() => select(0)}>
+          <Button
+            ref={addButton}
+            variant="outline"
+            disabled={fresh}
+            onClick={() => select(0)}
+          >
             <Plus />
             {t("新建方案", "New plan")}
           </Button>
@@ -1201,7 +1239,9 @@ export function Plans({
         <Workbench
           report={report}
           gate={gate}
-          key={p.id + ":" + store.sources.merged}
+          key={
+            p.id + ":" + store.sources.merged + ":" + hiddenReferences(p.spec)
+          }
           store={store}
           initial={p}
           issue={issue}

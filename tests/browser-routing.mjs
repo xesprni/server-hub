@@ -109,6 +109,44 @@ try {
   console.log(
     "PASS native traversal, retained edits, focus, dismissal and single document",
   );
+  if (process.env.TEST_EMPTY_WRITER) {
+    const empty = await browser.newPage();
+    let documents = 0;
+    empty.on("request", (r) => {
+      if (r.resourceType() === "document") documents++;
+      if (r.method() !== "GET" && /\/routing\/(plans|links)/.test(r.url()))
+        writes++;
+    });
+    await empty.goto(site + "/routing");
+    await empty.locator("[name=key]").fill(process.env.TEST_EMPTY_WRITER);
+    await empty.getByRole("button", { name: "登录" }).click();
+    const add = empty.getByRole("button", { name: "新建方案" });
+    const input = empty.locator(".rt-formline input").first();
+    await add.click();
+    await input.fill("Temporary plan");
+    const url = empty.url();
+    for (const choice of ["Escape", "forward", "继续编辑"]) {
+      await empty.goBack();
+      await empty.locator(".rt-leave").waitFor();
+      if (choice === "Escape") await empty.keyboard.press(choice);
+      else if (choice === "forward") await empty.goForward();
+      else await empty.getByRole("button", { name: choice }).click();
+      await empty.waitForURL(url);
+      assert.equal(await input.inputValue(), "Temporary plan");
+      assert(await input.evaluate((el) => el === document.activeElement));
+    }
+    await empty.goBack();
+    await empty.getByRole("button", { name: "放弃更改并切换" }).click();
+    await empty.waitForFunction(
+      () => document.activeElement?.textContent?.trim() === "新建方案",
+    );
+    assert.equal(empty.url(), site + "/routing");
+    await empty.goForward();
+    assert.equal(await input.inputValue(), "");
+    assert.equal(documents, 1);
+    assert.equal(writes, 0);
+    console.log("PASS empty list distinct from new draft, focus and discard");
+  }
 } finally {
   await browser.close();
 }

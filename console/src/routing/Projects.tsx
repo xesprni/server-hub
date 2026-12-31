@@ -1,4 +1,4 @@
-import { targets, nameOf } from "./groups/schema";
+import { targets, nameOf, initialTarget, chooseTarget } from "./groups/schema";
 import { useState } from "react";
 import { Layers, Plus, Settings2 } from "lucide-react";
 import { Button } from "../ui/button";
@@ -142,11 +142,13 @@ export function Projects({
                 onClick={() =>
                   run(async () =>
                     modify({
-                      projectSource: options[0].id,
+                      projectSource:
+                        options.find((s) => s.id === spec.projectSource)?.id ??
+                        options[0].id,
                       definitions: [
                         {
                           code: "custom",
-                          target: "Default",
+                          target: initialTarget(spec),
                           enabled: false,
                           path: "",
                           members: [],
@@ -202,7 +204,9 @@ export function Projects({
                           )}
                         </div>
                         <div className="rt-actions">
-                          <span>{nameOf(spec, d.target)}</span>
+                          <span>
+                            {d.target ? nameOf(spec, d.target) : chooseTarget()}
+                          </span>
                           <Button variant="outline" onClick={() => select(i)}>
                             <Settings2 />
                             {t("调整", "Edit")}
@@ -290,6 +294,11 @@ function DefinitionEditor({
           value={d.target}
           onChange={(e) => set({ ...d, target: e.target.value })}
         >
+          {!d.target && (
+            <option disabled value="">
+              {chooseTarget()}
+            </option>
+          )}
           {targets(spec).map((k) => (
             <option value={k} key={k}>
               {nameOf(spec, k)}
@@ -322,6 +331,7 @@ function DefinitionEditor({
           ))}
       </details>
       <Button
+        disabled={!targets(spec).includes(d.target)}
         onClick={() =>
           save({ ...d, extra: lines(extra), select: lines(selection) })
         }

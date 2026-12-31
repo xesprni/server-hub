@@ -284,6 +284,12 @@ export function Workbench({
                 }
               >
                 <option value="">{t("请选择", "Choose")}</option>
+                {!!spec.groupSubscription &&
+                  !options.some((s) => s.id === spec.groupSubscription) && (
+                    <option disabled value={spec.groupSubscription}>
+                      {t("已绑定 · 暂不可用", "Bound · currently unavailable")}
+                    </option>
+                  )}
                 {options.map((s) => (
                   <option value={s.id} key={s.id}>
                     {s.name} · {s.nodes} {t("节点", "nodes")}

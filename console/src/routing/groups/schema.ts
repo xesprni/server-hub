@@ -91,6 +91,10 @@ export function targets(s: Spec) {
     ? [...s.proxyGroups.map((x) => x.id), "DIRECT", "REJECT"]
     : [...new Set([...planPolicies(s), ...exits])];
 }
+// "Default" is a stable legacy ID. Display names and array order are not destinations.
+export const initialTarget = (s: Spec) =>
+  targets(s).includes("Default") ? "Default" : "";
+export const chooseTarget = () => t("请选择目标策略", "Choose a destination");
 export function uses(s: Spec, id: string) {
   const refs: string[] = [];
   if (s.terminal === id) refs.push(t("最终兜底", "Final route"));

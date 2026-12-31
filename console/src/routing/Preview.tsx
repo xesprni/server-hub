@@ -12,7 +12,7 @@ import {
 } from "./model";
 import { ReviewExclusions } from "./Policy";
 import { Status } from "./Status";
-import { targets, nameOf } from "./groups/schema";
+import { targets, nameOf, initialTarget, chooseTarget } from "./groups/schema";
 import { routing } from "./transport";
 
 // Keep the visible result coupled to both the draft and the complete version vector.
@@ -32,6 +32,16 @@ export function usePreview(
   const fingerprint = JSON.stringify([plan, vector, q]);
   useEffect(() => {
     if (!revision && !plan.spec.proxyGroups) return;
+    const { rules, additions, definitions, sources } = plan.spec;
+    if (
+      [...rules, ...additions, ...(definitions || [])].some((r) => !r.target) ||
+      sources.some((s) => s.items.some((i) => !i.target))
+    ) {
+      set(undefined);
+      wait(false);
+      fail(chooseTarget());
+      return;
+    }
     const ctrl = new AbortController();
     set(undefined);
     wait(true);
@@ -346,7 +356,14 @@ function LocalChoice({
   spec: Spec;
   modify: (fields: Partial<Spec>) => void;
 }) {
-  const [dest, pick] = useState("Default");
+  const [picked, pick] = useState<string>();
+  const options = targets(spec);
+  const dest =
+    picked === undefined
+      ? initialTarget(spec)
+      : options.includes(picked)
+        ? picked
+        : "";
   const split = condition.indexOf(","),
     type = condition.slice(0, split),
     value = condition.slice(split + 1);
@@ -368,7 +385,12 @@ function LocalChoice({
         value={dest}
         onChange={(e) => pick(e.target.value)}
       >
-        {targets(spec).map((k) => (
+        {!dest && (
+          <option disabled value="">
+            {chooseTarget()}
+          </option>
+        )}
+        {options.map((k) => (
           <option key={k} value={k}>
             {nameOf(spec, k)}
           </option>
@@ -376,6 +398,7 @@ function LocalChoice({
       </select>
       <Button
         variant="outline"
+        disabled={!dest}
         onClick={() => {
           const decisions = { ...spec.decisions };
           delete decisions[condition];
