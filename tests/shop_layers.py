@@ -17,7 +17,6 @@ def verify_shop(root):
                 "PAYMENT_KEYS",
                 "HOOK_KEYS",
                 "FULFILL_KEY",
-                "ALLOW_LIVE_PAYMENTS",
                 "HOOK_KEY",
                 "SETTLEMENT_KEY",
             ],

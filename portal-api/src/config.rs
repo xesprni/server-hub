@@ -1,6 +1,7 @@
 use std::{env, path::PathBuf};
 pub struct Settings {
     pub(crate) sandbox: bool,
+    pub(crate) live: bool,
     pub(crate) origin: String,
     pub(crate) key: [u8; 32],
     pub(crate) mailbox: Option<PathBuf>,
@@ -44,6 +45,7 @@ impl Settings {
         anyhow::ensure!(!sandbox || local, "development origin required");
         Ok(Self {
             sandbox,
+            live: env::var("ALLOW_LIVE_PAYMENTS").as_deref() == Ok("1"),
             proxy: crate::domain::proxy::Proxy::parse(
                 &env::var("TRUSTED_PROXY_CIDRS").unwrap_or_default(),
                 &env::var("CLIENT_IP_HEADER").unwrap_or_else(|_| "X-Portal-Client-IP".into()),

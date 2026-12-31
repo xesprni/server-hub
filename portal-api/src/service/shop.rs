@@ -13,8 +13,20 @@ impl Portal {
         }
         args["local"] = json!(self.config.sandbox);
         let tx = self.tx().await?;
-        let result = tx.shop(&c, op, args, command).await?;
+        let mut result = tx.shop(&c, op, args, command).await?;
         tx.commit().await?;
+        if op == "wallet"
+            && let Some(channels) = result["channels"].as_array_mut()
+        {
+            channels.retain(|c| {
+                c["kind"] == "balance"
+                    || if c["sandbox"] == true {
+                        self.config.sandbox
+                    } else {
+                        self.config.live
+                    }
+            });
+        }
         Ok(result)
     }
 }

@@ -1,6 +1,6 @@
 use super::*;
 use serde::Deserialize;
-pub(super) struct Wise;
+pub(in crate::payments) struct Wise;
 fn url(path: &str) -> Result<url::Url> {
     remote("https://api.wise.com/", &format!("2026Q4/{path}"))
 }
@@ -18,7 +18,7 @@ struct Credit {
     currency: String,
 }
 #[async_trait]
-impl PaymentProvider for Wise {
+impl Gateway for Wise {
     async fn create(&self, c: &Context<'_>) -> Result<V> {
         Ok(c.instructions())
     }

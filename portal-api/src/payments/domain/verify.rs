@@ -44,23 +44,6 @@ fn check_stripe(raw: &[u8], value: &str, key: &str) -> Result<()> {
 fn object(raw: &[u8]) -> Result<V> {
     serde_json::from_slice(raw).map_err(|_| Error::Denied)
 }
-fn crypto(raw: &[u8], key: &str) -> Result<V> {
-    // The gateway appends sign last. Preserve the original object order and numeric spelling.
-    let s = std::str::from_utf8(raw).map_err(|_| Error::Denied)?.trim();
-    let (payload, suffix) = s.rsplit_once(",\"sign\":\"").ok_or(Error::Denied)?;
-    let sign = suffix.strip_suffix("\"}").ok_or(Error::Denied)?;
-    let body = format!("{payload}}}")
-        .replace("\\/", "/")
-        .replace('/', "\\/");
-    if !bool::from(
-        crypto_sign(body.as_bytes(), key)
-            .as_bytes()
-            .ct_eq(sign.as_bytes()),
-    ) {
-        return Err(Error::Denied);
-    }
-    object(body.as_bytes())
-}
 pub(in crate::payments) fn verify(
     raw: &[u8],
     channel: &V,
@@ -99,7 +82,7 @@ pub(in crate::payments) fn verify(
             )
         }
         "crypto" => {
-            let v = crypto(raw, key)?;
+            let v = super::cryptomus::authenticate(raw, key)?;
             (shared::hash(raw), field(&v, "uuid")?.to_owned())
         }
         _ => return Err(Error::Denied),

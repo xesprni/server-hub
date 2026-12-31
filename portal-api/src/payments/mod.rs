@@ -1,4 +1,6 @@
 mod domain;
+mod policy;
+pub(crate) use policy::PaymentProvider;
 mod integration;
 mod presenter;
 mod service;

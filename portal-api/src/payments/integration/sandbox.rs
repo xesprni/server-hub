@@ -5,7 +5,7 @@ use data_encoding::BASE64;
 use ring::{rand::SystemRandom, signature};
 pub(in crate::payments) struct Sandbox;
 #[async_trait]
-impl PaymentProvider for Sandbox {
+impl Gateway for Sandbox {
     async fn create(&self, c: &Context<'_>) -> Result<V> {
         let j = c.job;
         let id = field(j, "intent")?;

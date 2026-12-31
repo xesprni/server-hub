@@ -1,5 +1,5 @@
 use super::*;
-pub(super) struct Crypto;
+pub(in crate::payments) struct Crypto;
 fn network(value: &str) -> Result<&str> {
     match value {
         "TRC20" => Ok("tron"),
@@ -39,7 +39,7 @@ fn validate(c: &Context<'_>, v: &V) -> Result<u32> {
     scale(coin, chain)
 }
 #[async_trait]
-impl PaymentProvider for Crypto {
+impl Gateway for Crypto {
     async fn create(&self, c: &Context<'_>) -> Result<V> {
         let j = c.job;
         let callback = format!("{}/webhooks/{}", c.callback, field(c.ch(), "id")?);

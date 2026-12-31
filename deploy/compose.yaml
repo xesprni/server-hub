@@ -117,6 +117,7 @@ services:
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
       PASSWORD_WORKERS: ${PASSWORD_WORKERS:-4}
       PORTAL_WRITES: ${PORTAL_WRITES:-0}
+      ALLOW_LIVE_PAYMENTS: ${ALLOW_LIVE_PAYMENTS:-0}
   delivery:
     <<: *runtime
     image: ${HUB_IMAGE:-server-hub:local}

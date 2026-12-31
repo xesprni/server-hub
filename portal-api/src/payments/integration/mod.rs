@@ -8,6 +8,7 @@ mod crypto;
 pub(super) mod sandbox;
 mod stripe;
 mod wise;
+pub(super) use {crypto::Crypto, stripe::Stripe, wise::Wise};
 pub(super) struct Context<'a> {
     pub client: &'a Client,
     pub key: &'a str,
@@ -40,25 +41,10 @@ impl Context<'_> {
     }
 }
 #[async_trait]
-pub(super) trait PaymentProvider: Send + Sync {
+pub(super) trait Gateway: Send + Sync {
     async fn create(&self, c: &Context<'_>) -> Result<V>;
     async fn lookup(&self, c: &Context<'_>) -> Result<V>;
     async fn refund(&self, c: &Context<'_>) -> Result<V>;
-}
-pub(super) fn provider(ch: &V) -> Result<Box<dyn PaymentProvider>> {
-    #[cfg(all(feature = "sandbox", debug_assertions))]
-    if ch["environment"] == "sandbox" {
-        return Ok(Box::new(sandbox::Sandbox));
-    }
-    if ch["environment"] != "live" {
-        return Err(Error::Denied);
-    }
-    match field(ch, "kind")? {
-        "stripe" => Ok(Box::new(stripe::Stripe)),
-        "wise" => Ok(Box::new(wise::Wise)),
-        "crypto" => Ok(Box::new(crypto::Crypto)),
-        _ => Err(Error::Denied),
-    }
 }
 pub(super) fn transport(local: bool) -> anyhow::Result<Client> {
     Ok(Client::builder()

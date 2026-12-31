@@ -63,7 +63,7 @@ impl Worker {
             callback: &self.callback,
             origin: &self.origin,
         };
-        let provider = integration::provider(ch)?;
+        let provider = super::PaymentProvider::select(field(ch, "kind")?)?.gateway(self.mode)?;
         match field(j, "job")? {
             "create" => provider.create(&c).await,
             "poll" | "expire" | "cancel" | "event" => provider.lookup(&c).await,

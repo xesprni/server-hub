@@ -1,5 +1,5 @@
 use super::*;
-pub(super) struct Stripe;
+pub(in crate::payments) struct Stripe;
 fn request(c: &Context<'_>, path: &str, write: bool) -> Result<RequestBuilder> {
     let url = remote("https://api.stripe.com/", &format!("v1/{path}"))?;
     let b = if write {
@@ -14,7 +14,7 @@ fn request(c: &Context<'_>, path: &str, write: bool) -> Result<RequestBuilder> {
     Ok(b.bearer_auth(c.key).header("Stripe-Account", c.merchant()?))
 }
 #[async_trait]
-impl PaymentProvider for Stripe {
+impl Gateway for Stripe {
     // A payment-mode Checkout creates a PaymentIntent. Card data stays on Stripe.
     async fn create(&self, c: &Context<'_>) -> Result<V> {
         let j = c.job;
