@@ -110,7 +110,16 @@ export function Issue({
       .map((s) => [s.id, s.revision, s.version, s.enabled].join(":"))
       .join("|") +
     ":" +
-    plan?.revision;
+    JSON.stringify([
+      plan?.id,
+      plan?.revision,
+      store.epoch,
+      name,
+      format,
+      kind,
+      subscription,
+      expires,
+    ]);
   const current = useRef(evidence);
   current.current = evidence;
   useEffect(() => check(undefined), [evidence]);
@@ -119,7 +128,8 @@ export function Issue({
     const c = new AbortController();
     setOptions(undefined);
     fail("");
-    if (merged && plan)
+    if (merged && plan) {
+      if (plan.spec.proxyGroups) pick(plan.spec.groupSubscription || 0);
       routing
         .eligible(plan.group, c.signal)
         .then((items) => {
@@ -128,10 +138,12 @@ export function Issue({
         .catch((e) => {
           if (!c.signal.aborted) fail(errorText(e));
         });
+    }
     return () => c.abort();
-  }, [id, merged, plan?.group]);
+  }, [id, merged, plan?.group, plan?.spec.groupSubscription, store.epoch]);
   const output = merged ? (mi ? "yaml" : "conf") : format;
   const payload = {
+    name: name.trim(),
     plan: id,
     kind,
     subscription: merged ? subscription : null,
@@ -215,6 +227,7 @@ export function Issue({
             <label>
               {t("授权订阅", "Authorized subscription")}
               <select
+                disabled={!!plan?.spec.proxyGroups}
                 value={subscription}
                 onChange={(e) => pick(+e.target.value)}
               >
@@ -331,10 +344,11 @@ export function Issue({
       <footer className="rt-footer">
         <Button
           variant="outline"
-          disabled={!compatible || busy}
+          disabled={!compatible || busy || !name.trim()}
           onClick={() =>
             run(async () => {
               const stamp = current.current;
+              check(undefined);
               const result = await routing.preview(payload);
               if (stamp === current.current) check(result);
             })
@@ -346,10 +360,14 @@ export function Issue({
           disabled={busy || !name.trim() || !compatible || !preview?.valid}
           onClick={() =>
             run(async () => {
+              const stamp = current.current;
               if (
+                !plan ||
                 !preview ||
                 !(await ask(
-                  t("确认签发此专用链接？", "Issue this dedicated link?") +
+                  identity(plan.name, preview.revision, name) +
+                    "\n" +
+                    t("确认签发此专用链接？", "Issue this dedicated link?") +
                     "\n" +
                     isolation +
                     "\n" +
@@ -357,6 +375,7 @@ export function Issue({
                 ))
               )
                 return;
+              if (stamp !== current.current) return;
               reveal(
                 await routing.issue({
                   ...payload,
@@ -364,6 +383,7 @@ export function Issue({
                   planRevision: preview.revision,
                   versions: preview.versions,
                   review: preview.deliveryProof,
+                  groupProof: preview.groupProof,
                 }),
               );
               store.reload();
@@ -379,6 +399,18 @@ export function Issue({
   );
 }
 
+function identity(plan: string, revision: number, name: string) {
+  return (
+    t("方案 ", "Plan ") +
+    plan +
+    " · " +
+    t("修订 ", "Rev. ") +
+    revision +
+    " · " +
+    t("链接 ", "Link ") +
+    name.trim()
+  );
+}
 export function Links({
   store,
   issue,
@@ -414,6 +446,10 @@ export function Links({
       const p =
         rotate || !l.enabled
           ? await routing.preview({
+              name: l.name,
+              expires: l.expires,
+              linkId: l.id,
+              linkRevision: l.revision,
               plan: l.plan,
               kind: l.kind,
               format: l.format,
@@ -421,9 +457,17 @@ export function Links({
             })
           : undefined;
       if (p && !p.valid) throw Error();
+      const target = store.plans.find((x) => x.id === l.plan);
+      if (!target || (p && target.revision !== p.revision)) throw Error();
       if (
         !(await ask(
-          message + "\n" + isolation + "\n" + summary(p?.health ?? l.health),
+          identity(target.name, target.revision, l.name) +
+            "\n" +
+            message +
+            "\n" +
+            isolation +
+            "\n" +
+            summary(p?.health ?? l.health),
         ))
       )
         return;
@@ -505,7 +549,12 @@ export function Links({
               <div className="rt-actions">
                 <Button
                   variant="outline"
-                  disabled={busy || !l.enabled}
+                  disabled={
+                    busy ||
+                    !l.enabled ||
+                    l.health?.state === "blocked" ||
+                    !l.health?.formats.includes(l.format)
+                  }
                   onClick={() => change(l, true)}
                 >
                   <RefreshCw />
@@ -513,7 +562,9 @@ export function Links({
                 </Button>
                 <Button
                   variant="outline"
-                  disabled={busy}
+                  disabled={
+                    busy || (!l.enabled && l.health?.state === "blocked")
+                  }
                   onClick={() => change(l, false)}
                 >
                   <Power />

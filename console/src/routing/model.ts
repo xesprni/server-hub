@@ -82,6 +82,16 @@ export type Policy = {
   excluded: string[];
 };
 export type Health = {
+  enabled?: boolean;
+  pendingReview?: number;
+  groupErrors?: number;
+  groupCount?: number;
+  depth?: number;
+  structureValid?: boolean;
+  authorized?: boolean;
+  unresolved?: number;
+  needsReview?: boolean;
+  warnings?: number;
   state: "blocked" | "limited" | "ready";
   blocking: number;
   excluded: number;
@@ -92,6 +102,9 @@ export type Health = {
   mergedOnly?: boolean;
 };
 export type Spec = {
+  proxyGroups?: import("./groups/schema").Group[];
+  groupDefaults?: import("./groups/schema").Probe;
+  groupSubscription?: number | null;
   accepted?: string;
   importReceipt?: string;
   profile?: {
@@ -99,7 +112,11 @@ export type Spec = {
     earlyCode: string;
     directConditions: string[];
     rejectConditions: string[];
-    exceptions: unknown[];
+    exceptions: { target: string; condition: string }[];
+    guards: { target: string; condition: string }[];
+    bypass: { target: string; condition: string }[];
+    before: { target: string; condition: string }[];
+    after: { target: string; condition: string }[];
     source: string;
     revision: string;
     license: string;
@@ -167,6 +184,9 @@ export type Part = {
 };
 type Restriction = { id: string; path: string; condition: string };
 export type Preview = {
+  groupProof?: string;
+  groupPreview?: string;
+  groupResolution?: import("./groups/schema").Layout;
   health?: Health;
   reviewProof?: string;
   deliveryProof?: string;
@@ -229,6 +249,7 @@ export type EventRow = {
   details: Record<string, number>;
 };
 export type Store = {
+  epoch?: number;
   sources: Sources;
   plans: Plan[];
   links: Share[];
@@ -403,6 +424,13 @@ export function issueText(reason: string) {
 }
 export function errorText(e: unknown) {
   const x = e as { status?: number; message?: string };
+  if (x.status === 429)
+    return txt("校验繁忙，请稍后重试。", "Routing is busy. Retry shortly.");
+  if (x.status === 503)
+    return txt(
+      "服务暂不可用，请稍后重试。",
+      "Service unavailable. Retry later.",
+    );
   if (x.status === 403)
     return txt(
       "无权访问此业务组或来源。",

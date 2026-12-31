@@ -1,15 +1,10 @@
+import { targets, nameOf } from "./groups/schema";
 import { useState } from "react";
 import { Layers, Plus, Settings2 } from "lucide-react";
 import { Button } from "../ui/button";
 import { txt as t } from "../locale";
 
-import {
-  groups,
-  labels,
-  type Definition,
-  type Spec,
-  type Store,
-} from "./model";
+import { labels, type Definition, type Spec, type Store } from "./model";
 import { Badge, Order, Panel, shift, useWork } from "./Common";
 
 const title = (code: string) => code;
@@ -207,7 +202,7 @@ export function Projects({
                           )}
                         </div>
                         <div className="rt-actions">
-                          <span>{labels[d.target] ?? d.target}</span>
+                          <span>{nameOf(spec, d.target)}</span>
                           <Button variant="outline" onClick={() => select(i)}>
                             <Settings2 />
                             {t("调整", "Edit")}
@@ -224,6 +219,7 @@ export function Projects({
       </div>
       {edit !== undefined && library[edit] && (
         <DefinitionEditor
+          spec={spec}
           current={library[edit]}
           close={() => select(undefined)}
           save={(d) => {
@@ -238,11 +234,13 @@ export function Projects({
 }
 
 function DefinitionEditor({
+  spec,
   current,
   close,
   save,
   all,
 }: {
+  spec: Spec;
   current: Definition;
   close: () => void;
   save: (d: Definition) => void;
@@ -292,9 +290,9 @@ function DefinitionEditor({
           value={d.target}
           onChange={(e) => set({ ...d, target: e.target.value })}
         >
-          {[...new Set([...groups, ...all.map((x) => x.target)])].map((k) => (
+          {targets(spec).map((k) => (
             <option value={k} key={k}>
-              {labels[k] ?? k}
+              {nameOf(spec, k)}
             </option>
           ))}
         </select>

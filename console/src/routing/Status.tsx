@@ -3,7 +3,13 @@ import { n, type Health } from "./model";
 
 export function summary(h?: Health) {
   if (!h) return "";
-  const flags = [];
+  const flags = [
+    t("未决冲突 ", "Conflicts ") + n(h.unresolved || 0),
+    t("组内阻断 ", "Group errors ") + n(h.groupErrors || 0),
+    t("未处理限制 ", "Unresolved restrictions ") + n(h.blocking || 0),
+    t("已排除 ", "Excluded ") + n(h.excluded || 0),
+    t("待确认 ", "Pending confirmation ") + n(h.pendingReview || 0),
+  ];
   if (h.state === "blocked") flags.push(t("已阻断", "Blocked"));
   if (h.excluded)
     flags.push(
@@ -44,21 +50,28 @@ export function Status({
   health?: Health;
   detail?: boolean;
 }) {
-  if (!h) return null;
+  if (!h) return <small role="status">{t("待校验", "Not validated")}</small>;
   return (
     <div className="rt-stack-sm rt-health">
       <div className="rt-actions">
-        <span className={"rt-pill " + (h.state === "ready" ? "good" : "warn")}>
-          {h.state === "blocked"
-            ? t("已阻断", "Blocked")
-            : h.state === "limited"
-              ? h.excluded
-                ? t(
-                    "可生成（含 " + n(h.excluded) + " 项排除）",
-                    "Ready with " + n(h.excluded) + " exclusions",
-                  )
-                : t("受限可生成", "Limited output")
-              : t("校验通过 · 零排除", "Validated · no exclusions")}
+        <span
+          className={
+            "rt-pill " +
+            (h.state === "ready" && h.enabled !== false ? "good" : "warn")
+          }
+        >
+          {h.enabled === false
+            ? t("已停用 · 禁止签发", "Disabled · cannot issue")
+            : h.state === "blocked"
+              ? t("已阻断", "Blocked")
+              : h.state === "limited"
+                ? h.excluded
+                  ? t(
+                      "可生成（含 " + n(h.excluded) + " 项排除）",
+                      "Ready with " + n(h.excluded) + " exclusions",
+                    )
+                  : t("受限可生成", "Limited output")
+                : t("校验通过 · 零排除", "Validated · no exclusions")}
         </span>
         {!!h.excluded && (
           <span className="rt-pill warn">
@@ -87,6 +100,34 @@ export function Status({
           </span>
         )}
       </div>
+      {h.groupCount !== undefined ||
+      h.unresolved ||
+      h.needsReview ||
+      h.excluded ||
+      h.converted ? (
+        <small className="pg-metrics">
+          <span>
+            {t("未决冲突 ", "Conflicts ")}
+            {n(h.unresolved || 0)}
+          </span>
+          <span>
+            {t("组内阻断 ", "Group errors ")}
+            {n(h.groupErrors || 0)}
+          </span>
+          <span>
+            {t("未处理限制 ", "Unresolved restrictions ")}
+            {n(h.blocking || 0)}
+          </span>
+          <span>
+            {t("已排除 ", "Excluded ")}
+            {n(h.excluded || 0)}
+          </span>
+          <span>
+            {t("待确认 ", "Pending confirmation ")}
+            {n(h.pendingReview || 0)}
+          </span>
+        </small>
+      ) : null}
       {detail && (
         <>
           <small>

@@ -45,6 +45,7 @@ export function Routing({
     [error, fail] = useState(""),
     [version, update] = useState(0),
     [source, pick] = useState(Number(query.get("source")) || 0);
+  const [canIssue, setCanIssue] = useState<number>(0);
   const [issue, create] = useState<number>(),
     [secret, reveal] = useState("");
   const reload = () => update((x) => x + 1);
@@ -60,7 +61,7 @@ export function Routing({
         ]);
         if (c.signal.aborted) return;
         fail("");
-        set({ sources, plans, links });
+        set({ sources, plans, links, epoch: Date.now() });
         const busy =
           sources.pending?.state === "syncing" ||
           sources.items.some((s) => s.state === "syncing");
@@ -161,8 +162,14 @@ export function Routing({
               </Button>
               {write && (
                 <Button
-                  disabled={!data.plans.some((p) => p.enabled)}
-                  onClick={() => create(0)}
+                  disabled={
+                    tab === "plans"
+                      ? !canIssue
+                      : !data.plans.some(
+                          (p) => p.enabled && p.health?.state !== "blocked",
+                        )
+                  }
+                  onClick={() => create(tab === "plans" ? canIssue : 0)}
                 >
                   <Link />
                   {t("生成下发链接", "Create link")}
@@ -282,7 +289,9 @@ export function Routing({
               )}
             </>
           )}
-          {tab === "plans" && current && <Plans store={store} issue={create} />}
+          {tab === "plans" && current && (
+            <Plans store={store} issue={create} gate={setCanIssue} />
+          )}
           {tab === "catalog" && current && (
             <Catalog key={current.id} s={current} />
           )}

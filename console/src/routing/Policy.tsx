@@ -1,8 +1,9 @@
+import { targets, nameOf } from "./groups/schema";
 import { useState } from "react";
 import { txt as t } from "../locale";
 import { Button } from "../ui/button";
 import { Badge, Order, shift, useWork } from "./Common";
-import { groups, labels, type Spec, type Policy, type Preview } from "./model";
+import { labels, type Spec, type Policy, type Preview } from "./model";
 
 type Modify = (v: Partial<Spec>) => void;
 const short = (s: string) =>
@@ -100,8 +101,7 @@ export function PolicyView({ spec, modify }: { spec: Spec; modify?: Modify }) {
                   })
                 }
               />
-              <code>{s}</code> →{" "}
-              {labels[early?.target ?? ""] ?? early?.target ?? ""}
+              <code>{s}</code> → {nameOf(spec, early?.target ?? "")}
             </label>
           ))}
       </details>
@@ -173,17 +173,9 @@ export function PolicyView({ spec, modify }: { spec: Spec; modify?: Modify }) {
                       })
                     }
                   >
-                    {[
-                      ...new Set([
-                        ...groups,
-                        ...(spec.definitions || []).map((d) => d.target),
-                        ...spec.sources.flatMap((s) =>
-                          s.items.map((i) => i.target),
-                        ),
-                      ]),
-                    ].map((k) => (
+                    {targets(spec).map((k) => (
                       <option key={k} value={k}>
-                        {labels[k] ?? k}
+                        {nameOf(spec, k)}
                       </option>
                     ))}
                   </select>
@@ -198,7 +190,7 @@ export function PolicyView({ spec, modify }: { spec: Spec; modify?: Modify }) {
                   </select>
                 </div>
               ) : (
-                <b>{labels[target] ?? target}</b>
+                <b>{nameOf(spec, target)}</b>
               )}
             </div>
           );

@@ -5,7 +5,6 @@ import { Badge, Review } from "./Common";
 import {
   errorText,
   n,
-  groups,
   labels,
   type Plan,
   type Preview,
@@ -13,10 +12,16 @@ import {
 } from "./model";
 import { ReviewExclusions } from "./Policy";
 import { Status } from "./Status";
+import { targets, nameOf } from "./groups/schema";
 import { routing } from "./transport";
 
 // Keep the visible result coupled to both the draft and the complete version vector.
-export function usePreview(plan: Plan, vector: string, q: string) {
+export function usePreview(
+  plan: Plan,
+  vector: string,
+  q: string,
+  readOnly = false,
+) {
   const [value, set] = useState<Preview>(),
     [waiting, wait] = useState(false),
     [failure, fail] = useState("");
@@ -26,7 +31,7 @@ export function usePreview(plan: Plan, vector: string, q: string) {
   const [checked, remember] = useState("");
   const fingerprint = JSON.stringify([plan, vector, q]);
   useEffect(() => {
-    if (!revision) return;
+    if (!revision && !plan.spec.proxyGroups) return;
     const ctrl = new AbortController();
     set(undefined);
     wait(true);
@@ -35,7 +40,9 @@ export function usePreview(plan: Plan, vector: string, q: string) {
       async () => {
         try {
           const response = await routing.preview(
-            { ...plan, kind: "plan", q },
+            readOnly
+              ? { plan: plan.id, kind: "plan", q }
+              : { ...plan, kind: "plan", q },
             ctrl.signal,
           );
           if (!ctrl.signal.aborted) {
@@ -70,11 +77,17 @@ export function usePreview(plan: Plan, vector: string, q: string) {
     scroll.current = false;
   }, [revision, waiting, checked, fingerprint, value, failure]);
   return {
-    preview: checked === fingerprint ? value : undefined,
+    preview: checked === fingerprint && !waiting ? value : undefined,
     failure,
     waiting,
     ref,
     active: revision > 0,
+    recheck: () => {
+      scroll.current = false;
+      set(undefined);
+      wait(true);
+      touch((x) => x + 1);
+    },
     inspect: () => {
       scroll.current = true;
       set(undefined);
@@ -205,7 +218,7 @@ export function Results({
                           {part.source === -5 ? t(" · 内联", " · Inline") : ""}
                         </b>
                         <code>{part.path}</code>
-                        <strong>→ {labels[part.target] ?? part.target}</strong>
+                        <strong>→ {nameOf(spec, part.target)}</strong>
                         {i === c.origins[0] && (
                           <Badge tone="good">
                             {t("建议 · 当前优先", "Suggested · first")}
@@ -355,9 +368,9 @@ function LocalChoice({
         value={dest}
         onChange={(e) => pick(e.target.value)}
       >
-        {groups.map((k) => (
+        {targets(spec).map((k) => (
           <option key={k} value={k}>
-            {labels[k] ?? k}
+            {nameOf(spec, k)}
           </option>
         ))}
       </select>

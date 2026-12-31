@@ -187,6 +187,22 @@ export function Review({
           />
         )}
       </div>
+      {value.groupPreview && (
+        <details className="rt-box">
+          <summary>
+            {t(
+              "策略组片段 · 仅合并配置",
+              "Policy group fragment · merged only",
+            )}
+          </summary>
+          <pre className="rt-order-code">{value.groupPreview}</pre>
+        </details>
+      )}
+      {value.groupResolution?.errors.map((e, i) => (
+        <p className="rt-alert" key={i}>
+          {e.group} · {e.code} {e.path?.join(" → ")}
+        </p>
+      ))}
       {value.policy && (
         <details className="rt-box">
           <summary>

@@ -15,10 +15,6 @@ const read = <T>(path: string, signal?: AbortSignal) =>
 const write = <T>(path: string, body: Body, patch = false) =>
   request<T>("/routing/" + path, body, patch ? "PATCH" : "POST");
 export const routing = {
-  template: (client: string, v2fly: number, meta: number) =>
-    read<Plan["spec"]>(
-      "definitions?template=" + client + "&v2fly=" + v2fly + "&meta=" + meta,
-    ),
   import: (
     group: string,
     pack: unknown,
@@ -103,10 +99,25 @@ export const routing = {
         new URLSearchParams({ version: event.version, prior: event.prior }),
       signal,
     ),
-  save: (p: Plan, versions: unknown[]) =>
-    write<Plan>(p.id ? "plans/" + p.id : "plans", { ...p, versions }, !!p.id),
+  save: (p: Plan, versions: unknown[], groupProof?: string) =>
+    write<Plan>(
+      p.id ? "plans/" + p.id : "plans",
+      { ...p, versions, groupProof },
+      !!p.id,
+    ),
   preview: (body: Body, signal?: AbortSignal) =>
     request<Preview>("/routing/preview", body, "POST", undefined, signal),
+  capabilities: (client: string, signal: AbortSignal) =>
+    read<import("./groups/schema").Caps>(
+      "definitions?client=" + client,
+      signal,
+    ),
+  choices: (group: string, subscription: number, signal: AbortSignal) =>
+    read<{ options: import("./groups/schema").NodeOption[] }[]>(
+      "eligible?" +
+        new URLSearchParams({ group, subscription: String(subscription) }),
+      signal,
+    ),
   eligible: (group: string, signal: AbortSignal) =>
     read<{ id: number; name: string; nodes: number; expires: number }[]>(
       "eligible?group=" + encodeURIComponent(group),
@@ -123,6 +134,7 @@ export const routing = {
         planRevision: p.revision,
         versions: p.versions,
         review: p.deliveryProof,
+        groupProof: p.groupProof,
         confirmed: true,
       })
     ).link,
@@ -135,6 +147,7 @@ export const routing = {
         enabled: !item.enabled,
         versions: p?.versions,
         review: p?.deliveryProof,
+        groupProof: p?.groupProof,
         planRevision: p?.revision,
       },
       true,
