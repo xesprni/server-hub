@@ -59,12 +59,14 @@ pub(in crate::auth) async fn issue(
     .await?;
     Ok(true)
 }
-pub(in crate::auth) async fn consume(
+// A valid first read reserves nothing while the password worker runs.
+pub(in crate::auth) async fn proof(
     tx: &Tx,
     id: Uuid,
     purpose: &str,
     digest: &[u8],
-) -> Result<bool> {
+    consume_version: Option<chrono::DateTime<Utc>>,
+) -> Result<Option<chrono::DateTime<Utc>>> {
     use subtle::ConstantTimeEq;
     let key = (id, purpose.to_owned());
     let Some(row) = v::Entity::find_by_id(key.clone())
@@ -72,9 +74,15 @@ pub(in crate::auth) async fn consume(
         .one(tx.connection())
         .await?
     else {
-        return Ok(false);
+        return Ok(None);
     };
+    if consume_version.is_some_and(|version| version != row.sent_at) {
+        return Ok(None);
+    }
     let ok = row.expires_at > Utc::now() && bool::from(row.digest.ct_eq(digest));
+    if ok && consume_version.is_none() {
+        return Ok(Some(row.sent_at));
+    }
     if ok || row.attempts >= 4 || row.expires_at <= Utc::now() {
         v::Entity::delete_by_id(key).exec(tx.connection()).await?;
     } else {
@@ -85,7 +93,7 @@ pub(in crate::auth) async fn consume(
             .exec(tx.connection())
             .await?;
     }
-    Ok(ok)
+    Ok(ok.then_some(row.sent_at))
 }
 pub(in crate::auth) async fn clear_challenges(tx: &Tx, id: Uuid) -> Result<()> {
     v::Entity::delete_many()

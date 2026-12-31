@@ -7,30 +7,41 @@ fn active() -> sea_orm::Select<Entity> {
         .filter(S::ExpiresAt.gt(now))
         .filter(S::LastSeen.gt(now - Duration::minutes(30)))
 }
-pub(in crate::auth) async fn authenticate(tx: &Tx, digest: &[u8]) -> Result<Session> {
+pub(in crate::auth) async fn authenticate(tx: &Tx, digest: &[u8], write: bool) -> Result<Session> {
     let row = active()
         .filter(S::Digest.eq(digest.to_vec()))
         .one(tx.connection())
         .await?
         .ok_or(Error::Unauthorized)?;
-    // Take the same customer lock first as password rotation and operator freezes.
-    let user = c::Entity::find_by_id(row.customer_id)
-        .lock_exclusive()
-        .one(tx.connection())
-        .await?
-        .filter(|m| m.verified && !m.frozen)
-        .map(user)
-        .ok_or(Error::Unauthorized)?;
-    if active()
+    // Lock customer before session, including the post-hash recheck. Refreshing
+    // idle time requires an exclusive session lock even on an otherwise read-only call.
+    let customer = c::Entity::find_by_id(row.customer_id);
+    let user = if write {
+        customer.lock_exclusive()
+    } else {
+        customer.lock_shared()
+    }
+    .one(tx.connection())
+    .await?
+    .filter(|m| m.verified && !m.frozen)
+    .map(user)
+    .ok_or(Error::Unauthorized)?;
+    let touch = Utc::now() - row.last_seen > Duration::minutes(1);
+    let session = active()
         .filter(S::Id.eq(row.id))
-        .lock_exclusive()
-        .one(tx.connection())
-        .await?
-        .is_none()
+        .filter(S::Digest.eq(digest.to_vec()));
+    if if write || touch {
+        session.lock_exclusive()
+    } else {
+        session.lock_shared()
+    }
+    .one(tx.connection())
+    .await?
+    .is_none()
     {
         return Err(Error::Unauthorized);
     }
-    if Utc::now() - row.last_seen > Duration::minutes(1) {
+    if touch {
         Entity::update_many()
             .col_expr(S::LastSeen, Expr::value(Utc::now()))
             .filter(S::Id.eq(row.id))
@@ -38,6 +49,15 @@ pub(in crate::auth) async fn authenticate(tx: &Tx, digest: &[u8]) -> Result<Sess
             .await?;
     }
     Ok(Session { user, id: row.id })
+}
+pub(in crate::auth) async fn revoke_presented(tx: &Tx, digest: &[u8]) -> Result<()> {
+    Entity::update_many()
+        .col_expr(S::Revoked, Expr::value(true))
+        .filter(S::Digest.eq(digest.to_vec()))
+        .filter(S::Revoked.eq(false))
+        .exec(tx.connection())
+        .await?;
+    Ok(())
 }
 pub(in crate::auth) async fn start(
     tx: &Tx,

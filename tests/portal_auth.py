@@ -44,7 +44,10 @@ class Browser:
             )
         except HTTPError as err:
             response = err
-        assert response.status == status, (path, response.status, status)
+        if isinstance(status, tuple):
+            assert response.status in status, (path, response.status, status)
+        else:
+            assert response.status == status, (path, response.status, status)
         assert "no-store" in response.headers["Cache-Control"]
         for cookie in response.headers.get_all("Set-Cookie", []):
             key, value = cookie.split(";")[0].split("=", 1)
@@ -135,7 +138,11 @@ if __name__ == "__main__":
     seed = a.call("/me/mfa/enroll", user)["seed"]
     a.call("/me/mfa/confirm", dict(otp="bad"), 422)
     value = otp(seed)
+    old = Browser()
+    old.cookies = a.cookies.copy()
     codes = a.call("/me/mfa/confirm", dict(otp=value))["codes"]
+    assert old.cookies[session_name] != a.cookies[session_name]
+    old.call("/me", status=401)
     b.call("/auth/login", user, 401)
     b.call("/auth/login", dict(user, otp=value), 422)
     b.call("/auth/login", dict(user, otp=codes[0]))
@@ -159,7 +166,10 @@ if __name__ == "__main__":
     a.call("/auth/login", user, 401)
     a.call("/auth/login", dict(user, otp=codes[2]))
     a.context()
+    old.cookies = a.cookies.copy()
     a.call("/me/mfa/disable", dict(user, otp=codes[3]))
+    assert old.cookies[session_name] != a.cookies[session_name]
+    old.call("/me", status=401)
     assert not a.call("/me")["enrolled"]
     assert {
         "login",

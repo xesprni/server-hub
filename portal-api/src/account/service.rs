@@ -2,7 +2,7 @@ use super::domain::Preferences;
 use crate::{auth, domain::*, i18n, service::Portal};
 pub(super) async fn profile(api: Portal, c: Client, edit: Option<Preferences>) -> Result<Profile> {
     let tx = api.tx().await?;
-    let mut p = auth::current(&tx, &c).await?;
+    let mut p = auth::current(&tx, &c, edit.is_some()).await?;
     if let Some(v) = edit {
         if p.revision != v.revision {
             return Err(Error::Conflict);
@@ -25,7 +25,7 @@ pub(super) async fn profile(api: Portal, c: Client, edit: Option<Preferences>) -
 }
 pub(super) async fn history(api: Portal, c: Client) -> Result<V> {
     let tx = api.tx().await?;
-    let p = auth::current(&tx, &c).await?;
+    let p = auth::current(&tx, &c, false).await?;
     let result = auth::events(&tx, p.id).await?;
     tx.commit().await?;
     Ok(result)

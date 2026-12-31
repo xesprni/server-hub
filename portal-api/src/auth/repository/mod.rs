@@ -35,6 +35,13 @@ fn user(m: c::Model) -> User {
         last_step: m.last_step,
     }
 }
+pub(super) async fn lookup(tx: &Tx, email: &str) -> Result<Option<User>> {
+    Ok(c::Entity::find()
+        .filter(C::Email.eq(email))
+        .one(tx.connection())
+        .await?
+        .map(user))
+}
 pub(super) async fn by_email(tx: &Tx, email: &str) -> Result<Option<User>> {
     Ok(c::Entity::find()
         .filter(C::Email.eq(email))

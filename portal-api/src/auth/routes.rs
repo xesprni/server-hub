@@ -92,39 +92,48 @@ async fn others(State(api): Api, Extension(client): Who) -> Result<Response> {
 async fn logout(State(api): Api, Extension(client): Who) -> Result<Response> {
     remove(api, client, Remove::Current).await
 }
+async fn factor(
+    api: Portal,
+    mut client: Client,
+    input: Credentials,
+    op: Change,
+) -> Result<Response> {
+    let outcome = factors::change(&api, &client, input, op).await?;
+    let mut response = Json(outcome.payload).into_response();
+    if let Some(raw) = outcome.renewed {
+        controller::set_session(&api, &mut response, &raw)?;
+        client.digest = super::digest(&api.config.key, &raw);
+        controller::challenge(&api, &client, &mut response)?;
+    }
+    Ok(response)
+}
 async fn enroll(
     State(api): Api,
     Extension(client): Who,
     Json(input): Json<Credentials>,
-) -> Result<Json<V>> {
-    factors::change(&api, client, input, Change::Enroll)
-        .await
-        .map(Json)
+) -> Result<Response> {
+    factor(api, client, input, Change::Enroll).await
 }
 async fn confirm(
     State(api): Api,
     Extension(client): Who,
     Json(input): Json<Credentials>,
-) -> Result<Json<V>> {
-    factors::change(&api, client, input, Change::Confirm)
-        .await
-        .map(Json)
+) -> Result<Response> {
+    factor(api, client, input, Change::Confirm).await
 }
 async fn disable(
     State(api): Api,
     Extension(client): Who,
     Json(input): Json<Credentials>,
-) -> Result<Json<V>> {
-    factors::change(&api, client, input, Change::Disable)
-        .await
-        .map(Json)
+) -> Result<Response> {
+    factor(api, client, input, Change::Disable).await
 }
 async fn password(
     State(api): Api,
     Extension(client): Who,
     Json(input): Json<Credentials>,
 ) -> Result<Response> {
-    factors::change(&api, client, input, Change::Password).await?;
+    factors::change(&api, &client, input, Change::Password).await?;
     let mut r = StatusCode::NO_CONTENT.into_response();
     controller::set_session(&api, &mut r, "")?;
     Ok(r)

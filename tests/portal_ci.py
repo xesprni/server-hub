@@ -192,6 +192,7 @@ def contracts(env):
         ) as api:
             env["TEST_PORTAL"] = api
             check(env, "portal_auth")
+            check(env, "portal_races")
             for enabled in ("0", "1"):
                 with server(
                     "hub-api",

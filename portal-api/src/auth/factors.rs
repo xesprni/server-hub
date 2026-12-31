@@ -26,31 +26,64 @@ pub(super) enum Change {
     Disable,
     Password,
 }
+pub(super) struct Outcome {
+    pub payload: V,
+    pub renewed: Option<String>,
+}
 pub(super) async fn change(
     api: &Portal,
-    client: Client,
+    client: &Client,
     input: Credentials,
     op: Change,
-) -> Result<V> {
+) -> Result<Outcome> {
+    let tx = api.tx().await?;
+    let initial = db::authenticate(&tx, &client.digest, false).await?;
+    tx.commit().await?;
+    let id = initial.user.profile.id;
+    super::service::limit(api, &format!("factor-user:{id}"), 300, 10).await?;
+    if !matches!(op, Change::Confirm) && !crypto::verify(input.password, &initial.user.phc).await? {
+        return super::service::failed(api, id, Error::Login).await;
+    }
+    let replacement = if matches!(op, Change::Password) {
+        validate_password(&input.next)?;
+        Some(crypto::hash(input.next).await?)
+    } else {
+        None
+    };
     let tx = api.tx().await?;
     let Session {
         user: u,
         id: current,
-    } = db::authenticate(&tx, &client.digest).await?;
-    let id = u.profile.id;
-    if !matches!(op, Change::Confirm) && !crypto::verify(input.password, &u.phc).await? {
-        return Err(Error::Login);
+    } = db::authenticate(&tx, &client.digest, true).await?;
+    if current != initial.id || !u.unchanged(&initial.user) {
+        return Err(Error::Unauthorized);
+    }
+    let rotate = matches!(op, Change::Confirm | Change::Disable);
+    let needs_code = match op {
+        Change::Confirm
+            if !u.profile.enrolled && u.pending_until.is_some_and(|t| t > Utc::now()) =>
+        {
+            true
+        }
+        Change::Disable if u.profile.enrolled => true,
+        Change::Password => u.profile.enrolled,
+        Change::Enroll if !u.profile.enrolled => false,
+        _ => return Err(Error::Conflict),
+    };
+    if needs_code && let Err(err) = check(api, &tx, &u, &input.otp).await {
+        if err == Error::Expired {
+            db::record(&tx, id, "failed").await?;
+            tx.commit().await?;
+        }
+        return Err(err);
     }
     let (action, value) = match op {
-        Change::Enroll if !u.profile.enrolled => {
+        Change::Enroll => {
             let seed = crypto::random::<20>()?;
             db::stage(&tx, id, crypto::seal(&api.config.key, id, &seed)?).await?;
             ("enroll", json!({"seed":BASE32_NOPAD.encode(&seed)}))
         }
-        Change::Confirm
-            if !u.profile.enrolled && u.pending_until.is_some_and(|d| d > Utc::now()) =>
-        {
-            check(api, &tx, &u, &input.otp).await?;
+        Change::Confirm => {
             let mut codes = Vec::new();
             for _ in 0..8 {
                 codes.push(BASE32_NOPAD.encode(&crypto::random::<10>()?))
@@ -66,26 +99,29 @@ pub(super) async fn change(
                     .collect(),
             )
             .await?;
-            db::revoke_all(&tx, id, Some(current)).await?;
+
             ("enabled", json!({"codes":codes}))
         }
-        Change::Disable if u.profile.enrolled => {
-            check(api, &tx, &u, &input.otp).await?;
+        Change::Disable => {
             db::configure(&tx, id, vec![]).await?;
-            db::revoke_all(&tx, id, Some(current)).await?;
+
             ("disabled", json!({}))
         }
         Change::Password => {
-            validate_password(&input.next)?;
-            if u.profile.enrolled {
-                check(api, &tx, &u, &input.otp).await?
-            }
-            db::password(&tx, id, crypto::hash(input.next).await?).await?;
+            db::password(&tx, id, replacement.ok_or(Error::Invalid)?).await?;
             ("password", json!({}))
         }
-        _ => return Err(Error::Conflict),
+    };
+    let renewed = if rotate {
+        db::revoke_all(&tx, id, None).await?;
+        Some(super::service::new_session(api, &tx, id, client.device.clone()).await?)
+    } else {
+        None
     };
     db::record(&tx, id, action).await?;
     tx.commit().await?;
-    Ok(value)
+    Ok(Outcome {
+        payload: value,
+        renewed,
+    })
 }

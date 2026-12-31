@@ -50,3 +50,18 @@ pub(super) fn validate_password(p: &str) -> Result<()> {
     }
     Ok(())
 }
+
+impl User {
+    // A random-salt PHC change is a new credential version. Freeze or
+    // operator revocation increments revision, including freeze/unfreeze ABA.
+    pub(super) fn unchanged(&self, initial: &Self) -> bool {
+        self.profile.id == initial.profile.id
+            && self.profile.revision == initial.profile.revision
+            && self.phc == initial.phc
+            && self.verified == initial.verified
+            && self.frozen == initial.frozen
+            && self.profile.enrolled == initial.profile.enrolled
+            && self.seed == initial.seed
+            && self.pending_until == initial.pending_until
+    }
+}

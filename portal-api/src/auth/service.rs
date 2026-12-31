@@ -54,7 +54,12 @@ pub(super) async fn send(
         }
         _ => return Ok(()),
     };
-    let code = format!("{:08}", u32::from_be_bytes(crypto::random()?) % 100_000_000);
+    let code = loop {
+        let value = u32::from_be_bytes(crypto::random()?);
+        if value < 4_200_000_000 {
+            break format!("{:08}", value % 100_000_000);
+        }
+    };
     let digest = crypto::signature(&api.config.key, purpose, &format!("{id}:{code}"));
     if !db::issue(&tx, id, purpose, digest).await? {
         return Ok(());
@@ -73,28 +78,54 @@ pub(super) async fn confirm(api: &Portal, input: Credentials, purpose: &str) -> 
         validate_password(&input.next)?
     }
     let tx = api.tx().await?;
-    let u = db::by_email(&tx, &email)
+    let initial = db::by_email(&tx, &email)
         .await?
         .filter(|u| !u.frozen && u.verified == (purpose == "reset"))
         .ok_or(Error::Expired)?;
-    let id = u.profile.id;
+    let id = initial.profile.id;
     let digest = crypto::signature(&api.config.key, purpose, &format!("{id}:{}", input.code));
-    if !db::consume(&tx, id, purpose, &digest).await? {
-        tx.commit().await?;
-        return Err(Error::Expired);
-    }
-    if purpose == "reset" {
-        db::password(&tx, id, crypto::hash(input.next).await?).await?;
+    let proof = db::proof(&tx, id, purpose, &digest, None).await?;
+    tx.commit().await?;
+    let proof = proof.ok_or(Error::Expired)?;
+    let replacement = if purpose == "reset" {
+        Some(crypto::hash(input.next).await?)
     } else {
-        // Require the original password too, so a pre-registered email cannot be
-        // activated with a password set by someone else.
-        if !crypto::verify(input.password, &u.phc).await? {
-            return Err(Error::Login);
+        if !crypto::verify(input.password, &initial.phc).await? {
+            return failed(api, id, Error::Login).await;
         }
-        db::verified(&tx, id).await?;
+        None
+    };
+    let tx = api.tx().await?;
+    db::by_email(&tx, &email)
+        .await?
+        .filter(|u| u.unchanged(&initial))
+        .ok_or(Error::Expired)?;
+    db::proof(&tx, id, purpose, &digest, Some(proof))
+        .await?
+        .ok_or(Error::Expired)?;
+    if let Some(phc) = replacement {
+        db::password(&tx, id, phc).await?
+    } else {
+        db::verified(&tx, id).await?
     }
     db::record(&tx, id, purpose).await?;
     tx.commit().await
+}
+pub(super) async fn failed<T>(api: &Portal, id: Uuid, error: Error) -> Result<T> {
+    let tx = api.tx().await?;
+    db::record(&tx, id, "failed").await?;
+    tx.commit().await?;
+    Err(error)
+}
+pub(super) async fn new_session(
+    api: &Portal,
+    tx: &crate::repository::Tx,
+    id: Uuid,
+    device: String,
+) -> Result<String> {
+    let raw = HEXLOWER.encode(&crypto::random::<32>()?);
+    db::start(tx, id, crypto::digest(&api.config.key, &raw), device).await?;
+    Ok(raw)
 }
 pub(super) async fn login(
     api: &Portal,
@@ -104,35 +135,38 @@ pub(super) async fn login(
     let email = input.address()?;
     limit(api, &format!("login:{email}"), 300, 10).await?;
     let tx = api.tx().await?;
-    let Some(u) = db::by_email(&tx, &email).await? else {
-        drop(tx);
+    let initial = db::lookup(&tx, &email).await?;
+    tx.commit().await?;
+    let Some(initial) = initial else {
         crypto::hash(input.password).await?;
         return Err(Error::Login);
     };
-    let id = u.profile.id;
-    if !crypto::verify(input.password, &u.phc).await? || !u.verified || u.frozen {
-        db::record(&tx, id, "failed").await?;
-        tx.commit().await?;
-        return Err(Error::Login);
+    let id = initial.profile.id;
+    if !crypto::verify(input.password, &initial.phc).await? || !initial.verified || initial.frozen {
+        return failed(api, id, Error::Login).await;
     }
-    if u.profile.enrolled {
+    if initial.profile.enrolled {
         if input.otp.is_empty() {
             return Err(Error::Factor);
         }
-        if let Err(e) = super::factors::check(api, &tx, &u, &input.otp).await {
+        limit(api, &format!("factor-user:{id}"), 300, 10).await?;
+    }
+    let tx = api.tx().await?;
+    let u = db::by_email(&tx, &email)
+        .await?
+        .filter(|u| u.unchanged(&initial))
+        .ok_or(Error::Login)?;
+    if u.profile.enrolled
+        && let Err(err) = super::factors::check(api, &tx, &u, &input.otp).await
+    {
+        if err == Error::Expired {
             db::record(&tx, id, "failed").await?;
             tx.commit().await?;
-            return Err(e);
         }
+        return Err(err);
     }
-    let raw = HEXLOWER.encode(&crypto::random::<32>()?);
-    db::start(
-        &tx,
-        id,
-        crypto::digest(&api.config.key, &raw),
-        client.device,
-    )
-    .await?;
+    db::revoke_presented(&tx, &client.digest).await?;
+    let raw = new_session(api, &tx, id, client.device).await?;
     db::record(&tx, id, "login").await?;
     tx.commit().await?;
     Ok((u.profile, raw))
