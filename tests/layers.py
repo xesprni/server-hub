@@ -71,8 +71,9 @@ for p in portal.rglob("*.sql"):
     assert "$1" in p.read_text() and "$2" in p.read_text(), p
 entities = list(src.rglob("repository/entity/*.rs"))
 assert len([p for p in entities if p.name != "mod.rs"]) >= 30
-entities += list(portal.rglob("repository/entity/*.rs"))
-assert len([p for p in entities if p.name != "mod.rs"]) >= 30
+portal_entities = list(portal.rglob("repository/entity/*.rs"))
+assert len([p for p in portal_entities if p.name != "mod.rs"]) >= 8
+entities += portal_entities
 for p in entities:
     assert not re.search(r"\bSerialize\b", re.sub(r"//[^\n]*", "", p.read_text())), p
 for p in (root / "agent/src").rglob("*.rs"):

@@ -31,7 +31,10 @@ fn cookie(h: &HeaderMap, k: &str) -> String {
     }
 }
 fn write(method: &Method) -> bool {
-    !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
+    // An extension verb with no Axum MethodFilter can only reach the 405
+    // fallback. Preserve its Allow header without spending a write permit.
+    axum::routing::MethodFilter::try_from(method.clone()).is_ok()
+        && !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
 }
 fn session_name(api: &Portal) -> String {
     if api.config.origin.starts_with("https:") {
@@ -203,5 +206,6 @@ mod tests {
         assert!(cookie(&h, "sid").is_empty());
         assert!(write(&Method::DELETE));
         assert!(!write(&Method::HEAD));
+        assert!(!write(&Method::from_bytes(b"UNREGISTERED").unwrap()));
     }
 }

@@ -30,17 +30,15 @@ pub(in crate::auth) async fn authenticate(tx: &Tx, digest: &[u8], write: bool) -
     let session = active()
         .filter(S::Id.eq(row.id))
         .filter(S::Digest.eq(digest.to_vec()));
-    if if write || touch {
+    let locked = if write || touch {
         session.lock_exclusive()
     } else {
         session.lock_shared()
-    }
-    .one(tx.connection())
-    .await?
-    .is_none()
-    {
-        return Err(Error::Unauthorized);
-    }
+    };
+    locked
+        .one(tx.connection())
+        .await?
+        .ok_or(Error::Unauthorized)?;
     if touch {
         Entity::update_many()
             .col_expr(S::LastSeen, Expr::value(Utc::now()))
