@@ -10,6 +10,7 @@ root = os.environ["TEST_PORTAL"]
 origin = os.environ["PORTAL_ORIGIN"]
 for site in (root, origin):
     assert re.fullmatch(r"http://127\.0\.0\.1:\d+", site)
+session_name = "local_portal_" + origin.split(":")[-1]
 mail = Path(os.environ["PORTAL_MAILBOX"])
 assert mail.is_dir() and mail.stat().st_mode & 0o077 == 0
 
@@ -30,7 +31,7 @@ class Browser:
             "Content-Type": "application/json",
         }
         if csrf:
-            headers["X-Portal-Csrf"] = self.cookies.get("local_portal_xsrf", "")
+            headers["X-Portal-Csrf"] = self.cookies.get(session_name + "-xsrf", "")
         try:
             response = self.http.open(
                 Request(
@@ -47,11 +48,12 @@ class Browser:
         assert "no-store" in response.headers["Cache-Control"]
         for cookie in response.headers.get_all("Set-Cookie", []):
             key, value = cookie.split(";")[0].split("=", 1)
-            if key == "local_portal":
+            if key == session_name:
                 assert "HttpOnly" in cookie and "SameSite=Lax" in cookie
             self.cookies[key] = value
         data = response.read()
         if response.status >= 400:
+            assert json.loads(data)["request_id"] == response.headers["x-request-id"]
             assert set(json.loads(data)) == {"code", "params", "request_id"}
         if data:
             return json.loads(data)

@@ -23,12 +23,19 @@ fn cookie(h: &HeaderMap, k: &str) -> String {
         .map(|(_, v)| v.to_owned())
         .unwrap_or_default()
 }
-fn session_name(api: &Portal) -> &'static str {
+fn session_name(api: &Portal) -> String {
     if api.config.origin.starts_with("https:") {
-        "__Host-portal"
+        "__Host-portal".into()
     } else {
-        "local_portal"
+        // Browsers share cookies across loopback ports. Keep labs independent.
+        format!(
+            "local_portal_{}",
+            api.config.origin.rsplit(':').next().unwrap_or_default()
+        )
     }
+}
+fn challenge_name(api: &Portal) -> String {
+    format!("{}-xsrf", session_name(api))
 }
 pub(crate) fn set_session(api: &Portal, r: &mut Response, token: &str) -> Result<()> {
     let flags = if api.config.origin.starts_with("https:") {
@@ -64,11 +71,7 @@ pub(crate) fn challenge(api: &Portal, client: &Client, r: &mut Response) -> Resu
     } else {
         "Path=/"
     };
-    let name = if api.config.origin.starts_with("https:") {
-        "__Host-portal-xsrf"
-    } else {
-        "local_portal_xsrf"
-    };
+    let name = challenge_name(api);
     r.headers_mut().append(
         "set-cookie",
         format!("{name}={value}; SameSite=Strict; {flags}; Max-Age=900")
@@ -90,7 +93,7 @@ fn device(ua: String) -> String {
 }
 fn validate(api: &Portal, req: &Request, peer: SocketAddr) -> Result<Client> {
     let h = req.headers();
-    let raw = cookie(h, session_name(api));
+    let raw = cookie(h, &session_name(api));
     let client = Client {
         digest: auth::digest(&api.config.key, &raw),
         source: peer.ip().to_string(),
@@ -106,6 +109,10 @@ fn validate(api: &Portal, req: &Request, peer: SocketAddr) -> Result<Client> {
             return Err(Error::Denied);
         }
         let token = value(h, "x-portal-csrf");
+        let challenge = cookie(h, &challenge_name(api));
+        if !bool::from(token.as_bytes().ct_eq(challenge.as_bytes())) {
+            return Err(Error::Denied);
+        }
         let nonce = token.split_once('.').ok_or(Error::Denied)?.0;
         let time = nonce
             .split_once('-')
@@ -156,6 +163,7 @@ pub(crate) async fn guard(
     r.headers_mut()
         .insert("x-content-type-options", "nosniff".parse().unwrap());
     r.headers_mut()
-        .insert("x-request-id", Uuid::new_v4().to_string().parse().unwrap());
+        .entry("x-request-id")
+        .or_insert_with(|| Uuid::new_v4().to_string().parse().unwrap());
     r
 }
