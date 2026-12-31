@@ -1,4 +1,5 @@
-import { regionName, tagName } from "./monitor/fleet/locations";
+import { positions, originRadius } from "./monitor/fleet/mapLayout";
+import { codeFor, groupName, regionName } from "./monitor/fleet/locations";
 import { tone, priority } from "./monitor/fleet/metrics";
 import { Pill } from "./ui/status";
 import { txt, phrase } from "./locale";
@@ -22,44 +23,6 @@ const land = [
   "-9,50 -6,58 1,51",
   "-25,64 -16,67 -13,63",
 ];
-// Keep nearby city buttons usable at tablet and phone widths.
-function positions(groups: Map<string, Snapshot[]>, width: number) {
-  const pins: {
-    x: number;
-    y: number;
-    left: number;
-    top: number;
-    name: string;
-    rows: Snapshot[];
-  }[] = [];
-  for (const [name, rows] of [...groups].sort(([a], [b]) =>
-    a.localeCompare(b),
-  )) {
-    const a = rows[0].asset!,
-      x = Number(a.lon),
-      y = -Number(a.lat),
-      unit = 360 / width;
-    for (let i = 0; i < 420; i++) {
-      const angle = i * 2.4,
-        offset = i ? unit * (24 + 8 * Math.sqrt(i)) : 0;
-      const left = Math.min(
-        180 - 16 * unit,
-        Math.max(-180 + 16 * unit, x + Math.cos(angle) * offset),
-      );
-      const top = Math.min(
-        90 - 16 * unit,
-        Math.max(-90 + 16 * unit, y + Math.sin(angle) * offset),
-      );
-      if (
-        pins.every((p) => Math.hypot(p.left - left, p.top - top) >= 31 * unit)
-      ) {
-        pins.push({ x, y, left, top, name, rows });
-        break;
-      }
-    }
-  }
-  return pins;
-}
 // Optional operator-specified origin for schematic arcs. Never infer real paths or IPs.
 const [lat, lon] = String(import.meta.env.VITE_PROBE_ORIGIN ?? "")
   .split(",")
@@ -92,7 +55,7 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [hasPins]);
-  const pins = positions(groups, width);
+  const pins = positions(groups, width, entry);
   const chosen = groups.has(city) ? city : "";
   if (!groups.size)
     return <p>{phrase("暂无坐标。请在主机详情中设置地区和经纬度。")}</p>;
@@ -168,12 +131,6 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
                       vectorEffect="non-scaling-stroke"
                     />
                   ))}
-                  <circle
-                    cx={entry.x}
-                    cy={entry.y}
-                    r="2"
-                    fill="var(--accent)"
-                  />
                 </g>
               )}
               {pins.map((p) => (
@@ -187,6 +144,17 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
                   vectorEffect="non-scaling-stroke"
                 />
               ))}
+              {entry && (
+                <circle
+                  cx={entry.x}
+                  cy={entry.y}
+                  r={(originRadius * 360) / width}
+                  className="origin"
+                  fill="var(--map-origin)"
+                  stroke="var(--bg-surface)"
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
             </svg>
             {pins.map(({ name, rows, left, top }) => {
               const title =
@@ -194,10 +162,11 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
               const worst = rows.reduce((a, b) =>
                 priority(a) > priority(b) ? a : b,
               );
+              const level = tone(worst);
               return (
                 <button
                   key={name}
-                  className={"pin " + tone(worst)}
+                  className={"pin " + (level === "offline" ? "crit" : level)}
                   title={title}
                   aria-label={title}
                   aria-pressed={chosen === name}
@@ -207,16 +176,26 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
                   }}
                   onClick={() => select(chosen === name ? "" : name)}
                 >
-                  {rows.length}
+                  <span>{rows.length}</span>
+                  <b>{codeFor(name)}</b>
                 </button>
               );
             })}
           </div>
         </div>
         <div className="chart-legend">
-          <Pill tone="crit">{txt("中断或离线", "Outage or offline")}</Pill>
+          <Pill tone="crit">
+            {txt("严重异常或离线", "Critical or offline")}
+          </Pill>
           <Pill tone="warn">{phrase("需关注")}</Pill>
           <Pill tone="ok">{phrase("正常")}</Pill>
+          <Pill tone="missing">{phrase("缺测")}</Pill>
+          {entry && (
+            <span className="status-pill map-origin">
+              <span className="dot" />
+              {txt("探测源", "Probe origin")}
+            </span>
+          )}
         </div>
       </div>
       <div className="panel">
@@ -253,7 +232,7 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
                 {h.asset?.region
                   ? regionName(h.asset.region)
                   : phrase("未定位")}{" "}
-                · {tagName(h.grp)} · {bytes(h.traffic?.bytes)}
+                · {groupName(h.grp)} · {bytes(h.traffic?.bytes)}
               </span>
             </a>
           ))}

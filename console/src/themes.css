@@ -294,19 +294,6 @@ p[role="alert"] {
     width: 100%;
   }
 }
-.pin {
-  background: var(--status-ok);
-}
-.pin.warn,
-.pin.level1,
-.pin.level2 {
-  background: var(--status-warn);
-}
-.pin.crit,
-.pin.offline,
-.pin.level3 {
-  background: var(--status-crit);
-}
 .quick-switch {
   display: flex;
   gap: 10px;

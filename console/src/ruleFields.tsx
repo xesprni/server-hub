@@ -1,22 +1,11 @@
+import { timeInput } from "./presentation/terms";
+import { channels, priorities } from "./presentation/alerts";
 import { NativeSelect } from "./ui/controls";
 import { txt, phrase } from "./locale";
 import { useState } from "react";
 import { lineName, targetName } from "./telemetry";
 import type { Row } from "./models";
 
-export function timeInput(v: unknown) {
-  if (!Number(v)) return "";
-  const t = new Date(Number(v) * 1000);
-  return new Date(t.getTime() - t.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 19);
-}
-const channels = {
-  inbox: phrase("站内"),
-  smtp: phrase("邮件"),
-  webhook: "Webhook",
-  telegram: "Telegram",
-};
 export function RuleFields({ rules: r }: { rules: Row }) {
   const targets = (r.targets || {}) as Record<string, Row>;
   const [probes, set] = useState(((r.probes || []) as string[]).join(", "));
@@ -108,10 +97,7 @@ export function RuleFields({ rules: r }: { rules: Row }) {
             defaultValue={String(r.priority ?? "warning")}
           >
             {Object.entries({
-              info: phrase("提示"),
-              warning: phrase("警告"),
-              high: phrase("高"),
-              critical: phrase("严重"),
+              ...priorities,
               ...(!["info", "warning", "high", "critical"].includes(
                 String(r.priority),
               ) && r.priority
@@ -205,7 +191,7 @@ export function RuleFields({ rules: r }: { rules: Row }) {
           const t = targets[k] || {},
             resource = k.startsWith("resource-"),
             id = k.slice(9),
-            label = resource || k === "host" ? targetName(k) : lineName(k);
+            label = targetName(k);
           const unit = [
             "host",
             "resource-memory",

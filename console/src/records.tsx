@@ -1,83 +1,15 @@
-import { phrase } from "./locale";
-import { type Row, type RecordItem, time } from "./models";
-import { Table, Input, Badge } from "./ui/controls";
+import { TrafficFilter } from "./governance/TrafficFilter";
+import { phrase, txt } from "./locale";
+import { type Row, type RecordItem } from "./models";
+import { Table, Input } from "./ui/controls";
 import { Button } from "./ui/button";
 import { forms, type Form } from "./forms-model";
-import { targetName } from "./telemetry";
+import { Reading } from "./ui/fields";
+import { heading } from "./presentation/headings";
+import { present } from "./presentation/records";
+import { zone } from "./presentation/terms";
+import { EmptyRecords } from "./ui/status";
 import { Search } from "lucide-react";
-const labels: Record<string, string> = {
-  owner: phrase("所有者"),
-  revoked: phrase("已撤销"),
-  generation: phrase("凭据版本"),
-  id: phrase("编号"),
-  source: phrase("目标"),
-  host: phrase("主机"),
-  hosts: phrase("升级顺序"),
-  step: phrase("已处理"),
-  priority: phrase("级别"),
-  status: phrase("状态"),
-  attempts: phrase("邮件尝试"),
-  delivered: phrase("邮件送达"),
-  period_start: phrase("周期开始"),
-  used: phrase("已用 B"),
-  grp: phrase("主机组"),
-  os: phrase("系统"),
-  arch: phrase("架构"),
-  version: phrase("版本"),
-  seen: phrase("最近连接"),
-  policy: phrase("已启用"),
-  scope: phrase("服务与环境"),
-  actor: phrase("操作者"),
-  artifact: phrase("制品"),
-  state: phrase("状态"),
-  cursor: phrase("批次"),
-  event: phrase("事件"),
-  rev: phrase("修订版"),
-  settings: phrase("设置"),
-  name: phrase("名称"),
-  address: phrase("地址"),
-  port: phrase("端口"),
-  enabled: phrase("已启用"),
-  active: phrase("生效中"),
-  expires: phrase("到期时间"),
-  up: phrase("上行 B"),
-  down: phrase("下行 B"),
-  quota: phrase("配额 B"),
-  subscription: phrase("订阅"),
-  node: phrase("节点"),
-  total: phrase("合计 B"),
-  reports: phrase("上报数"),
-  unkeyed: phrase("待核对"),
-  permissions: phrase("权限"),
-  groups: phrase("授权组"),
-  role: phrase("角色"),
-  at: phrase("时间"),
-  action: phrase("操作"),
-  target: phrase("目标"),
-  result: phrase("结果"),
-};
-const display = (k: string, v: unknown) =>
-  v == null
-    ? "—"
-    : k === "source" && typeof v === "string"
-      ? targetName(v)
-      : k === "seen" ||
-          k === "expires" ||
-          k === "delivered" ||
-          k === "period_start" ||
-          (k === "at" && typeof v === "number")
-        ? time(Number(v))
-        : k === "at"
-          ? new Date(String(v)).toLocaleString()
-          : Array.isArray(v)
-            ? v.join(" · ")
-            : typeof v === "boolean"
-              ? v
-                ? phrase("是")
-                : phrase("否")
-              : typeof v === "object"
-                ? JSON.stringify(v)
-                : String(v);
 export function Records({
   page,
   title,
@@ -101,26 +33,7 @@ export function Records({
 }) {
   return (
     <>
-      {page === "traffic" && (
-        <form className="actions">
-          <Input name="subscription" placeholder={phrase("订阅编号")} />
-          <Input name="node" placeholder={phrase("节点编号")} />
-          <Input name="from" placeholder={phrase("开始时间（Unix 秒）")} />
-          <Input name="until" placeholder={phrase("结束时间（Unix 秒）")} />
-          <Button
-            onClick={(e) => {
-              e.preventDefault();
-              const params = new URLSearchParams();
-              new FormData(e.currentTarget.form!).forEach((v, k) => {
-                if (v) params.set(k, String(v));
-              });
-              location.search = params.toString();
-            }}
-          >
-            {phrase("筛选")}
-          </Button>
-        </form>
-      )}
+      {page === "traffic" && <TrafficFilter />}
       <div className="toolbar">
         <Search size={17} />
         <Input
@@ -134,16 +47,30 @@ export function Records({
           {phrase("条记录")}
         </span>
       </div>
-      <section className="scroll">
+      {page === "notifications" && (
+        <p className="record-note">
+          {txt(
+            "按发生时间列出历史告警和恢复，当前状态请查看监控总览。",
+            "Alert and recovery history. Check Monitoring for current status.",
+          )}{" "}
+          · {zone}
+        </p>
+      )}
+      {page === "audit-events" && (
+        <p className="record-note">
+          {txt(
+            "操作时间按本地时区显示。展开详情可核对原始操作与时间。",
+            "Times use your local zone. Open a record to verify its original operation and timestamp.",
+          )}{" "}
+          · {zone}
+        </p>
+      )}
+      <section className={"scroll record-table " + page}>
         <Table className="data-table">
           <thead>
             <tr>
               {columns.split(" ").map((k) => (
-                <th key={k}>
-                  {page === "nodes" && k === "grp"
-                    ? phrase("节点组")
-                    : labels[k]}
-                </th>
+                <th key={k}>{heading(k, page)}</th>
               ))}
               <th />
             </tr>
@@ -151,42 +78,30 @@ export function Records({
           <tbody>
             {visible.map((r, i) => (
               <tr key={i}>
-                {columns.split(" ").map((k) => (
-                  <td key={k} data-label={labels[k]} title={display(k, r[k])}>
-                    {k === "id" && "online" in r && (
-                      <i
-                        className={r.online ? "on" : ""}
-                        role="img"
-                        aria-label={r.online ? phrase("在线") : phrase("离线")}
-                        title={r.online ? phrase("在线") : phrase("离线")}
-                      />
-                    )}
-                    {[
-                      "state",
-                      "status",
-                      "enabled",
-                      "active",
-                      "revoked",
-                    ].includes(k) ? (
-                      <Badge
-                        bad={
-                          [
-                            "failed",
-                            "unknown",
-                            "blocked",
-                            "offline",
-                            "stalled",
-                          ].includes(String(r[k])) ||
-                          (k === "revoked" && r[k] === true)
-                        }
-                      >
-                        {display(k, r[k])}
-                      </Badge>
-                    ) : (
-                      display(k, r[k])
-                    )}
-                  </td>
-                ))}
+                {columns.split(" ").map((k) => {
+                  const value = present(k, r[k], r, page);
+                  return (
+                    <td
+                      key={k}
+                      data-label={heading(k, page)}
+                      title={value.text}
+                      className={
+                        k === "at" || k === "seen" ? "date-cell" : undefined
+                      }
+                    >
+                      {k === "id" && typeof r.online === "boolean" && (
+                        <i
+                          className={r.online ? "on" : ""}
+                          role="img"
+                          aria-label={
+                            r.online ? phrase("在线") : phrase("离线")
+                          }
+                        />
+                      )}
+                      <Reading value={value} />
+                    </td>
+                  );
+                })}
                 <td>
                   {page === "display-grants" && (
                     <Button
@@ -279,9 +194,32 @@ export function Records({
           </tbody>
         </Table>
         {!visible.length && (
-          <p className="p-12 text-center">
-            {q ? phrase("没有匹配的记录") : phrase("尚无记录")}
-          </p>
+          <EmptyRecords
+            title={
+              q
+                ? phrase("没有匹配的记录")
+                : page === "quota-events"
+                  ? txt("暂无配额提醒", "No quota alerts")
+                  : page === "traffic"
+                    ? txt("暂无订阅流量记录", "No subscription traffic")
+                    : phrase("尚无记录")
+            }
+            hint={
+              q
+                ? txt("试试其他关键词。", "Try another search.")
+                : page === "quota-events"
+                  ? txt(
+                      "订阅用量达到配额时，提醒将出现在这里。",
+                      "Alerts appear here when a subscription reaches its quota.",
+                    )
+                  : page === "traffic"
+                    ? txt(
+                        "这里仅统计节点上报的订阅用量。主机月流量请查看费用页。",
+                        "Only subscription reports are counted here. See Billing for host traffic.",
+                      )
+                    : undefined
+            }
+          />
         )}
       </section>
     </>

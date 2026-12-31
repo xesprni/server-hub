@@ -14,9 +14,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: var(--bg-glass);
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+  flex-shrink: 0;
   border-bottom: 1px solid var(--border-subtle);
 }
 .topbar-left {

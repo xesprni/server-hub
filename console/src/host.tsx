@@ -47,7 +47,7 @@ export function Host({
   return (
     <>
       {dialog}
-      <div className="actions">
+      <div className="actions host-actions">
         {can("monitor") && (
           <Button asChild>
             <a href={"/monitor/" + host}>{phrase("查看监控")}</a>

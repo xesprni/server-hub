@@ -1,4 +1,6 @@
-import { phrase } from "./locale";
+import { optionName, systemName } from "./presentation/operations";
+import { domain } from "./presentation/records";
+import { txt, phrase } from "./locale";
 import { AssetFields } from "./governance/AssetFields";
 import { RuleFields } from "./ruleFields";
 import { Button } from "./ui/button";
@@ -127,7 +129,9 @@ export function Editor({
               ) : selects[k] ? (
                 <NativeSelect name={k} defaultValue={String(v)}>
                   {selects[k].map((x: string) => (
-                    <option key={x}>{x}</option>
+                    <option key={x} value={x}>
+                      {k === "os" ? systemName(x) : optionName(x)}
+                    </option>
                   ))}
                 </NativeSelect>
               ) : typeof v === "boolean" ? (
@@ -177,15 +181,29 @@ export function Output({
   edit: (f: Form) => void;
 }) {
   const { secret, notice, copy, send } = useOutput(data);
+  const area = domain(data);
+  const title = secret
+    ? phrase("请保存凭据")
+    : area === "audit-events"
+      ? txt("审计详情", "Audit details")
+      : area === "usage"
+        ? phrase("监控用量")
+        : area === "notifications" ||
+            (Array.isArray(data.data) &&
+              data.data.length &&
+              data.data.every(
+                (event) =>
+                  event &&
+                  typeof event === "object" &&
+                  domain(event) === "notifications",
+              ))
+          ? txt("告警事件详情", "Incident details")
+          : phrase("操作结果");
   return (
-    <Dialog
-      drawer={!secret && !data.settings}
-      title={secret ? phrase("请保存凭据") : phrase("操作结果")}
-      close={close}
-    >
+    <Dialog drawer={!secret && !data.settings} title={title} close={close}>
       <section className="dialog">
         <h2>
-          {secret ? phrase("请保存凭据") : phrase("操作结果")}
+          {title}
           <Button
             variant="ghost"
             onClick={close}

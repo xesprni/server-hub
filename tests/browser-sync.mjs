@@ -107,6 +107,19 @@ try {
       assert.deepEqual(delta(start, active), [0, 0, 0, 0]);
       assert.ok(once);
       assert.ok(opened.stats.includes("ms"));
+      const inspector = p.locator(".inspector");
+      const outages = await inspector.locator("[data-band=outage]").count();
+      assert.equal(
+        await inspector.locator(".legend-swatch-outage").count(),
+        Number(outages > 0),
+      );
+      if (outages || (await inspector.locator("[data-band=gap]").count()))
+        assert.equal(await inspector.locator(".legend-swatch-gap").count(), 1);
+      assert.equal(await inspector.locator(".legend-swatch-zero").count(), 0);
+      assert.match(
+        await inspector.locator(".chart-legend").innerText(),
+        /150 ms/,
+      );
       assert.equal(active[3].h, width === 390 ? 64 : 40);
       await p.keyboard.press("ArrowLeft");
       assert.equal(await p.locator(".inspector .cross-tip").count(), 1);

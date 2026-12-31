@@ -1,4 +1,5 @@
-import { regionName, tagName } from "./locations";
+import { shortTime } from "../../presentation/terms";
+import { groupName, regionName, tagName } from "./locations";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { phrase } from "../../locale";
 import {
@@ -165,20 +166,13 @@ export function Machine({ h, mode }: { h: Snapshot; mode: number }) {
             </span>
           </div>
           <div className="host-meta-row">
-            <span className="meta-chip">{tagName(h.grp)}</span>
+            <span className="meta-chip">{groupName(h.grp)}</span>
             <span className="meta-chip">{osName(h)}</span>
             <span className="host-uptime">
               {h.online
                 ? uptime(h.uptime)
                 : h.at
-                  ? phrase("上次 ") +
-                    new Date(h.at * 1000).toLocaleString([], {
-                      month: "numeric",
-                      day: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      hour12: false,
-                    })
+                  ? phrase("上次 ") + shortTime(h.at)
                   : phrase("尚未采集")}
             </span>
           </div>

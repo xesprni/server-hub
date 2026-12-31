@@ -1,0 +1,194 @@
+.record-fields > div {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 30%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.record-fields dt,
+.record-note {
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+}
+.record-fields dd {
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.record-fields .status-pill,
+.data-table .status-pill {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.record-note {
+  margin: 10px 0;
+}
+.nested-record {
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+}
+.audit-original {
+  margin: 16px 0;
+  font-size: var(--text-sm);
+}
+.audit-original summary {
+  color: var(--accent);
+}
+.audit-original dd {
+  font: 12px var(--font-mono);
+}
+.record-table .data-table td {
+  overflow-wrap: anywhere;
+}
+.record-table td[data-label] .status-pill {
+  white-space: nowrap;
+}
+.record-table .data-table td:first-child {
+  white-space: normal;
+}
+.record-table .data-table .date-cell {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  min-width: 9.5rem;
+  white-space: nowrap;
+}
+.record-table .data-table td:last-child {
+  text-align: end;
+}
+.record-table .data-table .status-pill.missing {
+  white-space: normal;
+}
+.record-table .data-table .status-pill.offline {
+  color: var(--ink-secondary);
+}
+@media (max-width: 1150px) {
+  .record-table .data-table td,
+  .record-table .data-table th {
+    padding: 9px 8px;
+  }
+  .record-table .data-table .date-cell {
+    min-width: 7rem;
+    white-space: normal;
+  }
+}
+@media (max-width: 767px) {
+  .record-table:is(.notifications, .audit-events) {
+    max-height: none;
+    background: none;
+    border: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+  .record-table:is(.notifications, .audit-events) .data-table {
+    display: block;
+    min-width: 0;
+  }
+  .record-table:is(.notifications, .audit-events) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .record-table:is(.notifications, .audit-events) tbody {
+    display: grid;
+    gap: 10px;
+  }
+  .record-table:is(.notifications, .audit-events) tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--r-md);
+    padding: 10px 12px;
+  }
+  .record-table:is(.notifications, .audit-events) td {
+    max-width: none;
+    min-width: 0;
+    border: 0;
+    padding: 5px 2px;
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .record-table:is(.notifications, .audit-events) td[data-label]::before {
+    content: attr(data-label);
+    color: var(--ink-tertiary);
+    font: var(--text-xs) var(--font-sans);
+    flex: 0 0 7.25rem;
+  }
+  .record-table:is(.notifications, .audit-events) td:first-child {
+    grid-column: 1;
+    grid-row: 1;
+    font-weight: 600;
+  }
+  .record-table:is(.notifications, .audit-events) td:first-child::before {
+    display: none;
+  }
+  .record-table:is(.notifications, .audit-events) td:last-child {
+    grid-row: 1;
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+  .record-table:is(.notifications, .audit-events) .date-cell {
+    min-width: 0;
+  }
+  .record-fields > div {
+    grid-template-columns: minmax(5rem, 33%) minmax(0, 1fr);
+  }
+}
+.host-actions {
+  justify-content: flex-end;
+}
+.empty-records {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 40px 20px;
+  color: var(--ink-secondary);
+  text-align: center;
+}
+.empty-records svg {
+  color: var(--ink-tertiary);
+  stroke-width: 1.5;
+}
+.empty-records p {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+.workspace form.traffic-filter {
+  align-items: flex-end;
+}
+.traffic-filter label {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 120px;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+}
+.traffic-filter label:has([type="datetime-local"]) {
+  flex-basis: 224px;
+}
+.traffic-filter input {
+  width: 100%;
+  color: var(--ink-primary);
+}
+
+@media (max-width: 767px) {
+  .workspace form.traffic-filter {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+  .traffic-filter label:has([type="datetime-local"]) {
+    grid-column: 1/-1;
+  }
+  .traffic-filter button:only-of-type:last-child {
+    grid-column: 1/-1;
+  }
+}

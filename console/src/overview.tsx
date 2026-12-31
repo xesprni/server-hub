@@ -1,4 +1,4 @@
-import { regionName, tagName } from "./monitor/fleet/locations";
+import { groupName, regionName, tagName } from "./monitor/fleet/locations";
 import { NativeSelect } from "./ui/controls";
 import { useEffect, useRef } from "react";
 import {
@@ -106,7 +106,11 @@ export function Overview({
       <option value="">{label}</option>
       {[...new Set(options.filter(Boolean))].map((v) => (
         <option key={v} value={v}>
-          {name === phrase("地区") ? regionName(v!) : tagName(v!)}
+          {name === phrase("地区")
+            ? regionName(v!)
+            : name === phrase("标签")
+              ? tagName(v!)
+              : groupName(v!)}
         </option>
       ))}
     </NativeSelect>

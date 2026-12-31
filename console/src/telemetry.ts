@@ -92,36 +92,7 @@ export function uptime(v?: number) {
       : Math.floor((v % 86400) / 3600) + phrase(" 小时"))
   );
 }
-export const resourceNames: Record<string, string> = {
-  renewal: phrase("续费提醒"),
-  host: "CPU",
-  offline: phrase("离线"),
-  memory: phrase("内存"),
-  disk: phrase("磁盘"),
-  rx: phrase("下载"),
-  tx: phrase("上传"),
-  load: phrase("负载"),
-  gpu: "GPU",
-  processes: phrase("进程"),
-  connections: phrase("连接"),
-};
-export const targetName = (s: string) =>
-  resourceNames[s.replace(/^resource-/, "")] ||
-  s.replace(/^resource-/, "").replace(/^svc-/, phrase("服务 "));
-const carriers: Record<string, string> = {
-  ct: phrase("电信"),
-  cu: phrase("联通"),
-  cm: phrase("移动"),
-  bgp: "BGP",
-  telecom: phrase("电信"),
-  unicom: phrase("联通"),
-  mobile: phrase("移动"),
-};
-export const lineName = (s: string, c?: string) =>
-  carriers[(c || s).toLowerCase()] ||
-  carriers[s.toLowerCase()] ||
-  c ||
-  targetName(s);
+export { targetName, lineName } from "./presentation/alerts";
 export const slow = (s: Reading) =>
   s.ok === false || Number(s.loss) > 0 || Number(s.ms) >= 150;
 export function risk(h: Snapshot) {

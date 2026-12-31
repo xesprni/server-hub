@@ -10,7 +10,8 @@ import {
   regionCode,
 } from "../monitor/fleet/metrics";
 import { Usage } from "../monitor/fleet/Machine";
-import { Pill } from "../ui/status";
+import { TableScroll } from "../ui/TableScroll";
+import { EmptyRecords, Pill } from "../ui/status";
 function exportRows(hosts: Snapshot[]) {
   const cell = (v: unknown) => {
     const value = String(v ?? "").replaceAll('"', '""');
@@ -125,70 +126,64 @@ export function Billing({ hosts }: { hosts: Snapshot[] }) {
           </div>
         </div>
       </div>
-      <div className="table-card">
-        <div className="table-scroll">
-          <table className="data-table billing-table">
-            <thead>
-              <tr>
-                {[
-                  txt("主机 / 区域", "Host / Region"),
-                  txt("价格与周期", "Price / Cycle"),
-                  txt("到期状态", "Renewal"),
-                  phrase("本期流量"),
-                  phrase("操作"),
-                ].map((k) => (
-                  <th key={k}>{k}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((h) => {
-                const a = h.asset;
-                return (
-                  <tr key={h.id}>
-                    <td>
-                      <span className="meta-chip region">{regionCode(h)}</span>{" "}
-                      <a className="mono" href={"/monitor/" + h.id}>
-                        {h.id}
-                      </a>
-                    </td>
-                    <td className="mono">{a ? price(a) : "—"}</td>
-                    <td>
-                      {a?.expires ? (
-                        <Pill
-                          tone={
-                            a.expires <= now
-                              ? "crit"
-                              : renewal(a)
-                                ? "warn"
-                                : "ok"
-                          }
-                        >
-                          {expiry(a)}
-                        </Pill>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td>
-                      <Usage h={h} />
-                    </td>
-                    <td>
-                      <a
-                        className="btn btn-sm btn-secondary"
-                        href={"/monitor/" + h.id}
+      <TableScroll>
+        <table className="data-table billing-table">
+          <thead>
+            <tr>
+              {[
+                txt("主机 / 区域", "Host / Region"),
+                txt("价格与周期", "Price / Cycle"),
+                txt("到期状态", "Renewal"),
+                phrase("本期流量"),
+                phrase("操作"),
+              ].map((k) => (
+                <th key={k}>{k}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((h) => {
+              const a = h.asset;
+              return (
+                <tr key={h.id}>
+                  <td>
+                    <span className="meta-chip region">{regionCode(h)}</span>{" "}
+                    <a className="mono" href={"/monitor/" + h.id}>
+                      {h.id}
+                    </a>
+                  </td>
+                  <td className="mono">{a ? price(a) : "—"}</td>
+                  <td>
+                    {a?.expires ? (
+                      <Pill
+                        tone={
+                          a.expires <= now ? "crit" : renewal(a) ? "warn" : "ok"
+                        }
                       >
-                        {txt("管理主机", "Manage host")}
-                      </a>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {!rows.length && <p className="p-6">{phrase("没有匹配的记录")}</p>}
-        </div>
-      </div>
+                        {expiry(a)}
+                      </Pill>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td>
+                    <Usage h={h} />
+                  </td>
+                  <td>
+                    <a
+                      className="btn btn-sm btn-secondary"
+                      href={"/monitor/" + h.id}
+                    >
+                      {txt("管理主机", "Manage host")}
+                    </a>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </TableScroll>
+      {!rows.length && <EmptyRecords title={phrase("没有匹配的记录")} />}
     </>
   );
 }

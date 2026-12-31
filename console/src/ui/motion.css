@@ -26,7 +26,7 @@
   top: 0;
   bottom: 0;
   width: min(520px, 100vw);
-  animation: slide-in var(--dur-sheet) var(--ease-out-expo);
+  animation: drawer-arrive var(--dur-base) var(--ease-out-expo);
 }
 .hub-drawer .dialog {
   height: 100%;
@@ -39,7 +39,7 @@
   margin-top: 0;
 }
 .hub-drawer[data-leaving="true"] {
-  animation-name: slide-out;
+  animation-name: drawer-leave;
 }
 .hub-dialog[data-leaving="true"] {
   animation-name: inspect-out;
@@ -47,24 +47,25 @@
 .shade[data-leaving="true"] {
   animation-name: fade-out;
 }
-@keyframes slide-in {
+/* Keep every control inside its final hit bounds, including the first frame. */
+@keyframes drawer-arrive {
   from {
-    transform: translateX(100%);
+    opacity: 0.88;
+    box-shadow: var(--shadow-xs);
   }
-}
-@keyframes slide-out {
   to {
-    transform: translateX(100%);
+    opacity: 1;
+    box-shadow: var(--shadow-lg);
   }
 }
-@keyframes sheet-in {
+@keyframes drawer-leave {
   from {
-    transform: translateY(100%);
+    opacity: 1;
+    box-shadow: var(--shadow-lg);
   }
-}
-@keyframes sheet-out {
   to {
-    transform: translateY(100%);
+    opacity: 0.88;
+    box-shadow: var(--shadow-xs);
   }
 }
 @keyframes inspect-in {
@@ -95,10 +96,6 @@
     max-height: 90dvh;
     height: min(90dvh, 750px);
     border-radius: 16px 16px 0 0;
-    animation-name: sheet-in;
-  }
-  .hub-drawer[data-leaving="true"] {
-    animation-name: sheet-out;
   }
 }
 @media (prefers-reduced-motion: reduce) {

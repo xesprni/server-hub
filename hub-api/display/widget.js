@@ -22,7 +22,13 @@ function render() {
   const cards = document.querySelector("section").cloneNode(true);
   const summary = document.createElement("h1");
   summary.textContent = "Server Hub";
-  body.replaceChildren(summary, status, cards);
+  summary.prepend(document.querySelector(".logo").cloneNode(true));
+  const note = doc.createElement("footer");
+  note.textContent =
+    doc.documentElement.lang === "en"
+      ? "Read-only widget · Closes on sign-out or revocation"
+      : "只读小窗 · 登出或撤权自动关闭";
+  body.replaceChildren(summary, status, cards, note);
 }
 launch.onclick = async () => {
   if (view && !view.closed) {

@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRef, useLayoutEffect } from "react";
 import { twMerge } from "tailwind-merge";
-import { cva } from "class-variance-authority";
+
 export function Dialog({
   children,
   drawer = false,
@@ -125,32 +125,5 @@ export function Table({ className, ...props }: ComponentProps<"table">) {
       className={twMerge("w-full caption-bottom text-sm", className)}
       {...props}
     />
-  );
-}
-const badge = cva(
-  "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium",
-  {
-    variants: {
-      variant: {
-        default: "border-teal-200 bg-teal-50 text-teal-950",
-        destructive: "border-red-200 bg-red-50 text-red-900",
-      },
-    },
-  },
-);
-export function Badge({
-  children,
-  bad,
-}: {
-  children: ReactNode;
-  bad?: boolean;
-}) {
-  return (
-    <span
-      data-slot="badge"
-      className={badge({ variant: bad ? "destructive" : "default" })}
-    >
-      {children}
-    </span>
   );
 }

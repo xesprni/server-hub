@@ -1,3 +1,4 @@
+import { operationName } from "./presentation/operations";
 import { phrase } from "./locale";
 import type { Host as HostData, RecordItem } from "./models";
 import { useDetail } from "./hooks/useDetail";
@@ -107,8 +108,9 @@ export function Detail({
                   key={action}
                   disabled={busy}
                   onClick={async () =>
-                    (await ask(phrase("确认执行 ") + action + "？")) &&
-                    run(() => decide(action))
+                    (await ask(
+                      phrase("确认执行 ") + operationName(action) + "？",
+                    )) && run(() => decide(action))
                   }
                 >
                   {

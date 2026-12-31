@@ -1,3 +1,4 @@
+import { lineCode } from "../../presentation/alerts";
 import { useState } from "react";
 import { phrase, txt } from "../../locale";
 import type { Snapshot } from "../../telemetry";
@@ -50,7 +51,7 @@ export function Compare({
         <Canvas
           items={lines
             .filter((l) => !hidden.includes(l.id))
-            .map((l) => ({ ...l.latency, label: l.id.toUpperCase() }))}
+            .map((l) => ({ ...l.latency, label: lineCode(l.id) }))}
           controls={controls}
           height={205}
         />
@@ -115,9 +116,11 @@ export function Paths({
                         style={{ background: l.latency.color }}
                       />
                       <span className="carrier-title">{l.name}</span>
-                      <span className="carrier-code truncate">
-                        {l.id.toUpperCase()}
-                      </span>
+                      {l.id.toLowerCase() !== l.name.toLowerCase() && (
+                        <span className="carrier-code truncate">
+                          {lineCode(l.id)}
+                        </span>
+                      )}
                       <Pill
                         tone={
                           missing

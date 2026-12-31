@@ -1,4 +1,5 @@
 import { DisplayAccess } from "./governance/DisplayAccess";
+import { matches } from "./presentation/records";
 import { StreamNotice } from "./ui/StreamNotice";
 import { Billing } from "./governance/Billing";
 import { Alerts, AlertTabs } from "./governance/Alerts";
@@ -48,9 +49,7 @@ function App() {
     login,
   } = state;
   if (!me) return <Login {...{ busy, error, login }} />;
-  const visible = rows.filter((r) =>
-    JSON.stringify(r).toLowerCase().includes(q.toLowerCase()),
-  );
+  const visible = rows.filter((r) => matches(r, q, page));
   const add = forms[page];
   return (
     <>

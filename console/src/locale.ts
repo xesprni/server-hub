@@ -183,7 +183,7 @@ const translations = {
   小时汇总: "Hourly averages",
   近期汇总: "Recent windows",
   "，空白处为缺测，辅助指标取窗口末次读数":
-    ". Gaps indicate missing data. Gauges use the last reading per window.",
+    ". Gaps mean no data. Gauges show the last sample.",
   此时段暂无历史样本: "No history for this range",
   "历史暂不可用，请重试": "History unavailable. Try again.",
   查看监控: "View monitoring",

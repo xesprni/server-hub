@@ -1,5 +1,10 @@
 import { phrase, txt } from "../locale";
-import { Pill } from "../ui/status";
+import { Reading } from "../ui/fields";
+import {
+  blockReason,
+  engineName,
+  serviceState,
+} from "../presentation/operations";
 import type { Instance, Host } from "../models";
 import type { Run } from "../forms-model";
 import type { useHost } from "../hooks/useHost";
@@ -35,7 +40,9 @@ export function Services({
         <h2 className="section-title">{phrase("服务清单")}</h2>
         <span className="header-note">
           {Object.entries(h.engines)
-            .map(([k, v]) => k + " · " + v)
+            .map(
+              ([k, v]) => engineName(k) + " · " + serviceState(String(v)).text,
+            )
             .join("　")}
         </span>
       </div>
@@ -67,25 +74,23 @@ export function Services({
                 {items.map((i) => (
                   <tr key={i.id}>
                     <td className="mono">{i.id}</td>
-                    <td>{i.info.runtime ?? "—"}</td>
+                    <td>{engineName(i.info.runtime ?? "—")}</td>
                     <td>{i.info.version ?? "—"}</td>
                     <td>
-                      <Pill
-                        tone={
-                          i.info.status === "running"
-                            ? "ok"
-                            : i.info.blocked
-                              ? "warn"
-                              : "offline"
-                        }
-                      >
-                        {i.info.status || "—"}
-                      </Pill>{" "}
-                      {i.info.blocked}
+                      <Reading
+                        value={serviceState(i.info.status || "unknown")}
+                      />{" "}
+                      {i.info.blocked && blockReason(i.info.blocked)}
                     </td>
                     <td>{i.adopted ? phrase("已接管") : phrase("只读")}</td>
                     <td>
                       <div className="flex flex-wrap gap-1">
+                        {!can("adopt") &&
+                          (!i.adopted || (!can("logs") && !can("control"))) && (
+                            <span className="header-note">
+                              {txt("仅查看", "View only")}
+                            </span>
+                          )}
                         {can("adopt") && (
                           <button
                             className="btn btn-sm btn-secondary"

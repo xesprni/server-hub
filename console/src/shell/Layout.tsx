@@ -1,3 +1,4 @@
+import { clock } from "../presentation/terms";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Layers3,
@@ -232,13 +233,12 @@ export function Layout({
               {busy
                 ? phrase("操作中…")
                 : last
-                  ? phrase("更新于 ") +
-                    new Date(last).toLocaleTimeString([], { hour12: false })
+                  ? phrase("更新于 ") + clock(last)
                   : phrase("未同步")}
             </span>
             <button
               className="btn btn-ghost btn-sm mono"
-              aria-label="Switch language"
+              aria-label={txt("切换语言", "Switch language")}
               onClick={() => setPreference("language", english ? "zh" : "en")}
             >
               {english ? "中文" : "EN"}

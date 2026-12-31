@@ -1,8 +1,12 @@
+import { groupName } from "../monitor/fleet/locations";
+import { permissionName, systemName } from "../presentation/operations";
+import { localTime } from "../presentation/terms";
 import { txt, phrase } from "../locale";
 import type { Host } from "../models";
 import { Pill } from "../ui/status";
 export function Capabilities({ h }: { h: Host }) {
-  const caps = [...new Set([...h.caps, ...h.policy])];
+  const caps = h.caps;
+  const enabled = h.policy.filter((k) => caps.includes(k));
   return (
     <div className="ops-grid">
       <section className="panel">
@@ -14,21 +18,19 @@ export function Capabilities({ h }: { h: Host }) {
           {caps.length
             ? caps.map((k) => (
                 <span className="meta-chip" key={k}>
-                  {k}
+                  {permissionName(k)}
                 </span>
               ))
             : phrase("尚未注册")}
         </div>
         <div className="cap-row">
           <h3>{phrase("已开启")}</h3>
-          {h.policy.length
-            ? h.policy
-                .filter((k) => h.caps.includes(k))
-                .map((k) => (
-                  <Pill key={k} tone="ok">
-                    {k}
-                  </Pill>
-                ))
+          {enabled.length
+            ? enabled.map((k) => (
+                <Pill key={k} tone="ok">
+                  {permissionName(k)}
+                </Pill>
+              ))
             : phrase("无")}
         </div>
       </section>
@@ -38,14 +40,11 @@ export function Capabilities({ h }: { h: Host }) {
         </h2>
         <dl className="facts">
           {[
-            [phrase("系统"), h.os],
+            [phrase("系统"), systemName(h.os ?? "—")],
             [phrase("架构"), h.arch],
-            [phrase("主机组"), h.grp],
+            [phrase("主机组"), groupName(h.grp)],
             [phrase("版本"), h.version],
-            [
-              phrase("最近连接"),
-              h.seen ? new Date(h.seen * 1000).toLocaleString() : "—",
-            ],
+            [phrase("最近连接"), localTime(h.seen)],
           ].map(([k, v]) => (
             <div className="contents" key={k}>
               <dt>{k}</dt>

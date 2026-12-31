@@ -37,7 +37,13 @@
   width: 14px;
   height: 10px;
   border-radius: 2px;
-  background: var(--outage-band);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      transparent 0 2px,
+      var(--outage-stripe) 2px 4px
+    ),
+    var(--outage-band);
   border: 1px solid var(--status-crit-border);
 }
 .legend-swatch-zero {

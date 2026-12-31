@@ -1,4 +1,4 @@
-import { Lock, RefreshCw, SearchX, WifiOff } from "lucide-react";
+import { Inbox, Lock, RefreshCw, SearchX, WifiOff } from "lucide-react";
 import { txt } from "../locale";
 import type { ReactNode } from "react";
 export type Tone = "ok" | "crit" | "warn" | "missing" | "offline" | "accent";
@@ -82,5 +82,21 @@ export function StatePanel({
         </details>
       )}
     </section>
+  );
+}
+
+export function EmptyRecords({
+  title,
+  hint,
+}: {
+  title: string;
+  hint?: string;
+}) {
+  return (
+    <div className="empty-records" role="status">
+      <Inbox aria-hidden="true" />
+      <strong>{title}</strong>
+      {hint && <p>{hint}</p>}
+    </div>
   );
 }

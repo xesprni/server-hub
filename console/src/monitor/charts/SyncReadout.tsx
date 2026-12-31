@@ -19,10 +19,7 @@ export function SyncReadout({
         {cursor == null ? (
           <span role="status" className="header-note">
             {info} ·{" "}
-            {txt(
-              "悬停、触屏或按 ← → 查看同一时刻",
-              "Hover, touch or use ← → to inspect",
-            )}
+            {txt("悬停、触屏或按 ← → 查看同一时刻", "Hover, tap or use ← →")}
           </span>
         ) : (
           <div className="sync-readout-metrics">

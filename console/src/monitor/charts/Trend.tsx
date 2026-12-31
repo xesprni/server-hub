@@ -5,7 +5,7 @@ import { Dialog } from "../../ui/controls";
 import { phrase, txt } from "../../locale";
 import { readingAt } from "../../chart";
 import { format } from "../../telemetry";
-import { stats, timeLabel } from "./model";
+import { missing, stats, timeLabel } from "./model";
 import { Canvas, type WindowControls } from "./Canvas";
 
 function magnitude(unit: string, peak: number | null) {
@@ -119,11 +119,29 @@ export function Trend({
 export function Legend({
   threshold,
   item,
+  controls,
 }: {
   threshold?: number;
   item?: Plot;
+  controls?: WindowControls;
 }) {
   const level = item?.threshold ?? threshold;
+  const bands = useMemo(
+    () =>
+      item && controls
+        ? missing(
+            item.points,
+            controls.axis[0],
+            controls.axis[1],
+            controls.live,
+          )
+        : undefined,
+    [item, controls?.axis, controls?.live],
+  );
+  const hasOutage = !bands || bands.some((b) => b.outage);
+  const hasGap = hasOutage || bands?.some((b) => !b.outage);
+  const hasZero =
+    !item || (item.loss && item.points.some((p) => p.value === 0));
   return (
     <div className="chart-legend">
       <span className="legend-item">
@@ -135,19 +153,23 @@ export function Legend({
               : (item?.color ?? "var(--series-latency)"),
           }}
         />
-        {txt("有效读数", "Reading")}
+        {item?.loss
+          ? txt("部分丢包", "Partial loss")
+          : txt("有效读数", "Reading")}
       </span>
-      {(!item || item.loss) && (
+      {hasZero && (
         <span className="legend-item">
           <span className="legend-swatch-zero" />
           {txt("0% 正常采样", "0% loss")}
         </span>
       )}
-      <span className="legend-item">
-        <span className="legend-swatch-gap" />
-        {txt("历史断点 / 缺测", "Missing data")}
-      </span>
-      {(!item || item.loss) && (
+      {hasGap && (
+        <span className="legend-item">
+          <span className="legend-swatch-gap" />
+          {txt("历史断点 / 缺测", "Missing data")}
+        </span>
+      )}
+      {hasOutage && (
         <span className="legend-item">
           <span className="legend-swatch-outage" />
           {txt("100% 丢包中断", "100% outage")}
@@ -199,7 +221,7 @@ export function Inspector({
         </div>
         <Stats item={item} large />
         <Canvas items={[item]} controls={controls} height={290} inspector />
-        <Legend item={item} />
+        <Legend item={item} controls={controls} />
         <footer className="actions justify-end">
           <button className="btn btn-secondary" data-dismiss onClick={close}>
             {phrase("关闭")}

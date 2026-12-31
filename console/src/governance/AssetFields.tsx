@@ -2,7 +2,7 @@ import { useState } from "react";
 import { NativeSelect } from "../ui/controls";
 import { cycles, type Asset } from "../telemetry";
 import { phrase } from "../locale";
-import { timeInput } from "../ruleFields";
+import { timeInput } from "../presentation/terms";
 export function AssetFields({ asset: a }: { asset?: Asset }) {
   const [region, set] = useState(a?.region ?? "");
   return (

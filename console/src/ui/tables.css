@@ -105,3 +105,15 @@
 .data-table tbody tr:hover td.sticky-col {
   background: var(--bg-surface-hover);
 }
+.table-card[data-more] {
+  position: relative;
+}
+.table-card[data-more="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 26px;
+  background: linear-gradient(to right, transparent, var(--bg-surface) 98%);
+  pointer-events: none;
+  z-index: 3;
+}

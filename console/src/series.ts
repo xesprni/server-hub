@@ -50,7 +50,7 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
     const points = samples.map((s, i) => ({
       at: s.at,
       value: valid(fn(s, samples[i - 1])),
-      outage: s.detail?.loss === 1 || (s.ok === false && s.value == null),
+      outage: s.detail?.loss === 1,
       gap: Number(s.detail?.window) || interval,
     }));
     return { label, unit, points: withGaps(points), color };

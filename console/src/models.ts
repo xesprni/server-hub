@@ -100,8 +100,6 @@ export interface RecordItem extends Row {
   cursor?: number;
   approvals?: { approve?: { by?: string } };
 }
-export const time = (n: number) =>
-  n ? new Date(n * 1000).toLocaleString() : "—";
 export function output(value: unknown): Row {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Row)

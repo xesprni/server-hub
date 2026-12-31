@@ -1,3 +1,4 @@
+import { lineCode } from "./presentation/alerts";
 import { useMemo, useState, type ReactNode } from "react";
 import { StreamNotice } from "./ui/StreamNotice";
 import { StatePanel } from "./ui/status";
@@ -151,7 +152,7 @@ export function Monitor({
             items={[
               ...lines.map((l) => ({
                 ...l.latency,
-                label: l.id.toUpperCase(),
+                label: lineCode(l.id),
               })),
               ...trends.slice(0, 2),
             ]}

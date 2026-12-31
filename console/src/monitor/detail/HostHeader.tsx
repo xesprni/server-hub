@@ -1,4 +1,5 @@
-import { regionName, tagName } from "../fleet/locations";
+import { groupName, regionName, tagName } from "../fleet/locations";
+import { localTime } from "../../presentation/terms";
 import { Server } from "lucide-react";
 import { txt, phrase } from "../../locale";
 import { type Snapshot, uptime, risk } from "../../telemetry";
@@ -54,7 +55,7 @@ export function HostHeader({
         <div className="detail-meta-strip">
           {[
             a?.region && regionName(a.region),
-            tagName(h.grp),
+            groupName(h.grp),
             ...(a?.tags || []).map(tagName),
             osName(h),
           ]
@@ -68,7 +69,7 @@ export function HostHeader({
             {h.online
               ? uptime(h.uptime)
               : h.at
-                ? phrase("上次 ") + new Date(h.at * 1000).toLocaleString()
+                ? phrase("上次 ") + localTime(h.at)
                 : phrase("等待采集")}
           </span>
           {a && (

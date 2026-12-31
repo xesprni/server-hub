@@ -39,3 +39,15 @@ export const codeFor = (region?: string) =>
 export const regionName = (v: string) =>
   english ? (places.get(v.toUpperCase())?.en ?? v) : v;
 export const tagName = (v: string) => (english ? (labels.get(v) ?? v) : v);
+
+// Groups are also authorization identifiers. Keep their exact keys visible
+// and separate from region names and freely assigned tags.
+const groups = new Map([
+  ["edge", ["边缘组", "Edge group"]],
+  ["storage", ["存储组", "Storage group"]],
+  ["compute", ["计算组", "Compute group"]],
+]);
+export function groupName(id: string) {
+  const label = groups.get(id)?.[english ? 1 : 0];
+  return label ? label + " (" + id + ")" : id;
+}

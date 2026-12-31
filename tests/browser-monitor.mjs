@@ -50,6 +50,40 @@ try {
     await cards.first().waitFor();
     const n = await cards.count();
     assert.ok(n > 1);
+    // Measure in-flight frames, before Playwright could wait for a panel to settle.
+    const drawer = await p
+      .locator(".topbar-right [aria-label='外观与语言']")
+      .evaluate(async (button) => {
+        button.click();
+        const frames = [];
+        const tick = () =>
+          new Promise((resolve) => requestAnimationFrame(resolve));
+        for (let i = 0; i < 4; i++) {
+          await tick();
+          const panel = document.querySelector(".hub-drawer");
+          if (!panel) continue;
+          const targets = panel.querySelectorAll(
+            ".preferences [data-dismiss],.preferences select,.preferences .select-wrap>svg",
+          );
+          frames.push(
+            targets.length === 8 &&
+              [panel, ...targets].every((n) => {
+                const r = n.getBoundingClientRect();
+                return (
+                  r.width > 0 &&
+                  r.left >= 0 &&
+                  r.top >= 0 &&
+                  r.right <= innerWidth &&
+                  r.bottom <= innerHeight
+                );
+              }),
+          );
+        }
+        return frames;
+      });
+    assert.ok(drawer.length && drawer.every(Boolean));
+    await p.keyboard.press("Escape");
+    await p.getByRole("dialog").waitFor({ state: "hidden" });
     await click(label("环形"));
     await p.locator(".gauge circle").first().waitFor();
     await click(label("列表"));

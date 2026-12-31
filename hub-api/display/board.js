@@ -37,6 +37,20 @@ function render() {
   for (const [key, label] of Object.entries(labels))
     byId(key).textContent = label;
   root.lang = language ? "en" : "zh-CN";
+  const accent = byId("accent");
+  accent.setAttribute("aria-label", text("主题", "Theme"));
+  byId("theme").setAttribute(
+    "aria-label",
+    text("切换明暗模式", "Toggle dark mode"),
+  );
+  const accents = {
+    cobalt: text("精密钴蓝", "Cobalt"),
+    alpine: text("松林冷翠", "Alpine"),
+    titanium: text("钛黑极简", "Titanium"),
+    amber: text("示波琥珀", "Amber"),
+  };
+  for (const option of accent.options)
+    option.textContent = accents[option.value];
   if (!snapshot) {
     statusLine.textContent =
       state === "closed"
@@ -82,6 +96,13 @@ function render() {
         node("dt", label),
         node("dd", row[k] == null ? "—" : row[k] + "%"),
       );
+      if (Number.isFinite(row[k])) {
+        const gauge = document.createElement("progress");
+        gauge.setAttribute("aria-label", label);
+        gauge.max = 100;
+        gauge.value = row[k];
+        item.append(gauge);
+      }
       numbers.append(item);
     }
     card.append(heading, numbers);
@@ -154,3 +175,4 @@ byId("accent").onchange = (e) => {
   render();
 };
 window.addEventListener("pagehide", closeBoard);
+render();

@@ -1,3 +1,5 @@
+import { groupName } from "../monitor/fleet/locations";
+import { channelName } from "../presentation/alerts";
 import { NativeSelect } from "../ui/controls";
 import { useState } from "react";
 import { phrase, txt } from "../locale";
@@ -70,14 +72,16 @@ function Builder({ host, revision }: { host: Snapshot; revision: number }) {
           <dt>{phrase("主机")}</dt>
           <dd>{host.id}</dd>
           <dt>{phrase("主机组")}</dt>
-          <dd>{host.grp}</dd>
+          <dd>{groupName(host.grp)}</dd>
           <dt>{txt("线路", "Paths")}</dt>
           <dd>{host.probes?.map((k) => lineName(k)).join(", ") || "—"}</dd>
           <dt>{phrase("修订版")}</dt>
           <dd>{data?.revision ?? "—"}</dd>
           <dt>{phrase("通知渠道")}</dt>
           <dd>
-            {(data?.rules.channels as string[] | undefined)?.join(", ") || "—"}
+            {(data?.rules.channels as string[] | undefined)
+              ?.map(channelName)
+              .join(", ") || "—"}
           </dd>
         </dl>
         <p className="hint">
