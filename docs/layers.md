@@ -1,6 +1,6 @@
 # 业务模块与持久化
 
-Hub 的模块以业务命名。运行单元仍是 Hub、Agent 与监控 Worker。Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18，SQLx 0.8.6 负责连接池和迁移账本。原有 16 个迁移按原顺序执行，0017 独立增加分流来源、历史、快照、文件、方案和链接，实体不派生对外序列化。以下 Hub 路径均相对 hub-api/src。
+Hub 的模块以业务命名。客户门户、商业域和两条迁移链见[门户边界](portal.md)。Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18，SQLx 0.8.6 负责连接池和迁移账本。原有 16 个迁移按原顺序执行，0017 独立增加分流来源、历史、快照、文件、方案和链接，实体不派生对外序列化。以下 Hub 路径均相对 hub-api/src。
 
 ## 入口与接口
 
@@ -12,8 +12,10 @@ service/mod.rs 的 Hub::execute 和 run_command 管理凭据、限速、权限�
 
 | 模块 | 职责 | 直接依赖的业务模块 |
 | --- | --- | --- |
+| commerce | 目录、站点修订、客户限制和事务审计，调用已授权的节点组与分流方案门面 | registry、routing |
 | accounts | 会话、主体、角色、授权和实时失效序号。Credentials 是共享鉴权端口 | 无 |
-| hosts | 主机、注册、实例、授权求交、部署锁、监控代次和游标 | accounts |
+| hosts | 主机、注册、实例、授权求交、部署锁、监控代次和游标 | commerce | 目录、站点修订、客户限制和事务审计，调用已授权的节点组与分流方案门面 | registry、routing |
+| accounts |
 | registry | 节点与机器注册表、身份锁、授权快照和联系时间 | hosts |
 | billing | 订阅、下载格式、用量重置、报告、配额与入账 | registry |
 | routing | [上游验证、组合决策、可撤销下发与客户端转换](routing.md) | accounts、billing |
@@ -43,7 +45,7 @@ service/mod.rs 的 Hub::execute 和 run_command 管理凭据、限速、权限�
 
 执行 `python3 tests/layers.py`。tests/boundaries.py 检查模块依赖方向、私有导入、跨层访问、环和违规样例。Rust 编译器还会检查模块可见性、trait 签名和借用边界。静态工具不能证明宏展开或运行时行为。tests/schema.py 对照 PostgreSQL 实际列和可空性，tests/paths.py 在隔离环境用无副作用的未知方法核对各路径 Allow（含自动 HEAD），检查负例。配置 MONITOR_URL 和 TEST_DISPLAY 可覆盖两个额外监听端。
 
-tests/routes.tsv 每行记录监听端、显式方法和含前缀的完整路径，三个监听端都从根挂载。测试拒绝未识别的嵌套挂载。可在仓库根目录复现本次路由对照，基线只需导出源文件。纯重构截止点 a26634eb 保持原路由。后续对照仅新增分流模块的方法和路径。
+tests/routes.tsv 每行记录监听端、显式方法和含前缀的完整路径，四个监听端都从根挂载。测试拒绝未识别的嵌套挂载。可在仓库根目录复现本次路由对照，基线只需导出源文件。纯重构截止点 a26634eb 保持原路由。后续增加分流、商业运营和门户的方法与路径。
 
 ```sh
 baseline=$(mktemp -d)

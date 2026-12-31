@@ -1,5 +1,8 @@
 # 协议与权限
 
+客户接口见[门户合同](../portal-api/contracts/README.md)，运营接口与权限见[商业运营](portal.md)。两端的监听器和认证身份独立，路由完整清单见 [routes.tsv](../tests/routes.tsv)。
+
+
 对外路径均无版本段。请求和响应使用 JSON，订阅下载除外。Agent 消息带整数 protocol=1。无旧路径别名、跳转或内置版本代理。完整路由清单在 tests/routes.tsv，模块各自装配管理路由，节点路由在 hub-api/src/nodes/routes.rs，分流管理和下发见[分流规则](routing.md)，监控外部清单在 monitor-worker/src/ingress.rs，内部对象协议在 monitor-worker/index.js。接口演示可直接运行 tests/e2e.py。
 
 接口的层次、允许输出的敏感字段和数据库访问边界见[分层与持久化](layers.md)。规则同步、近期历史和事件接口仍接受单主机请求。主控归档任务也可用同一监控凭据按批发送不超过 30 台的 changes 或 hosts 数组。

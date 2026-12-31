@@ -2,11 +2,12 @@
 
 ## 分层版本升级
 
-主控通过 SeaORM 1.1.20 访问 PostgreSQL，底层 SQLx 0.8.6 沿用原连接池与迁移账本。升级前备份，按原步骤执行 migrate，确认前十二个迁移的校验值一致并应用 0013 至 0016。旧数据若缺失主体、任务修订或计量值，迁移会拒绝继续，须在隔离恢复库核实来源后再修正。运行角色仍使用 deploy/runtime.sql。不要导出 ORM 自动生成的建表语句覆盖旧库。Worker 在 monitor-worker 目录执行 npm ci --ignore-scripts 后再构建，Drizzle 0.45.4 映射三张原表与新增的 metric_frames、incident_feed，schema.sql 仍是初始化入口。监控侧先升级以同时接收单机和批量请求，再升级 Hub；整组回退时反向操作。
+主控通过 SeaORM 1.1.20 访问 PostgreSQL，底层 SQLx 0.8.6 沿用原连接池与迁移账本。升级前备份，按原步骤执行 migrate，确认前十二个迁移的校验值一致并应用 0013 至 0016。旧数据若缺失主体、任务修订或计量值，迁移会拒绝继续，须在隔离恢复库核实来源后再修正。参照[门户与分权部署](portal.md)串行准备身份、迁移和授权。不要导出 ORM 自动生成的建表语句覆盖旧库。Worker 在 monitor-worker 目录执行 npm ci --ignore-scripts 后再构建，Drizzle 0.45.4 映射三张原表与新增的 metric_frames、incident_feed，schema.sql 仍是初始化入口。监控侧先升级以同时接收单机和批量请求，再升级 Hub；整组回退时反向操作。
 
 ## 配置边界
 
-- 数据库采用 PostgreSQL 18 的单个 hub 库。Compose 中 postgres、migrate、grant、hub 依次就绪。DB_OWNER_KEY、DB_APP_KEY、BOOTSTRAP_KEY 使用不同的本地随机十六进制值。服务身份没有建库和迁移授权，不得修改或删除审计。开发时可显式设置 DATABASE_URL 和 BIND。
+- 数据库采用 PostgreSQL 18 的单个 hub 库。Compose 串行执行 postgres、identities、migrate、portal-migrate、grant，完成后启动 hub 和显式启用的 portal-api。所有角色使用不同的随机凭据，运行账号不能创建对象、读取迁移历史或修改历史审计。部署步骤与授权回退见[门户与分权部署](portal.md)。
+
 - 控制台只有 VITE_HUB、VITE_MONITOR 两个公开构建变量。给预览与生产分别提供独立地址、数据库、密钥和 D1 绑定，切勿共用注册凭据。CONSOLE_ORIGIN 须精确匹配浏览器来源，包括端口。
 - Worker 与主控共享独立的 CONTROL_KEY。Worker 环境中的 WEBHOOK 使用 HTTPS，生产禁止明文 HTTP 与回环接收地址，回环接收器只在独立测试入口可用。Telegram 使用 TELEGRAM_KEY、TELEGRAM_CHAT。主控使用 SMTP_HOST、SMTP_USER、SMTP_PASS、SMTP_FROM、SMTP_TO 走 TLS。未设置 SMTP_HOST 时生产邮件发送关闭。SMTP_ROUTES 为接收人别名到地址的本地 JSON 映射，Worker RECIPIENTS 对应别名下可配置 webhook 和 chat。管理员只选别名，不提交接收端密钥。上线前须在本地验证所有别名。独立通知每事件、每渠道记录尝试、状态和成功时间，失败指数退避，接收端应按事件编号去重。仅 lab 构建识别 SMTP_TEST_PORT，限定回环且禁止 SMTP 生产凭据。Webhook 和 Telegram 的替身由 tests/worker-entry.js 注入，不随生产入口打包。主控不可用期间需保留至少一种 Worker 直发渠道。
 - 主控默认请求体上限 512 KiB，超时 15 秒。MAX_REQUESTS 默认 96，DB_POOL 默认 16，SESSION_SECONDS 默认 3600，ENROLL_SECONDS 默认 600，TASK_SECONDS 默认 300，RELEASE_SECONDS 默认 900，RESULT_TTL 默认 3600。非发布任务暂存正文和回执以便传输，超时清除。审计只保存元数据。即使在测试环境，也要限制状态目录、数据库和转储的读取权限。
