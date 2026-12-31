@@ -1,3 +1,4 @@
+import { Issues } from "./groups/Issues";
 import { Status } from "./Status";
 import { useState, type ReactNode } from "react";
 import { ChevronUp, ChevronDown, X } from "lucide-react";
@@ -166,7 +167,9 @@ export const shift = <T,>(rows: T[], i: number, d: number) => {
 export function Review({
   value,
   compact,
+  jump,
 }: {
+  jump?: (id: string) => void;
   value: Preview;
   compact?: boolean;
 }) {
@@ -202,11 +205,7 @@ export function Review({
           <pre className="rt-order-code">{value.groupPreview}</pre>
         </details>
       )}
-      {value.groupResolution?.errors.map((e, i) => (
-        <p className="rt-alert" key={i}>
-          {e.group} · {e.code} {e.path?.join(" → ")}
-        </p>
-      ))}
+      <Issues layout={value.groupResolution} jump={jump} />
       {value.policy && (
         <details className="rt-box">
           <summary>

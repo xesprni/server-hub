@@ -55,9 +55,6 @@ pub fn evaluate(p: &Plan, s: &[Source], health: V, snapshot: Option<Snapshot>) -
     h["groupErrors"] = json!(g.errors.len());
     h["groupCount"] = json!(g.groups.len());
     h["depth"] = json!(g.depth);
-    if !g.authorized && (!p.spec.accepted.is_empty() || p.spec.group_subscription.is_some()) {
-        h["needsReview"] = json!(true);
-    }
     if g.authorized {
         h["warnings"] = json!(g.warnings);
     }
@@ -69,7 +66,7 @@ pub fn evaluate(p: &Plan, s: &[Source], health: V, snapshot: Option<Snapshot>) -
     }
     let changed = h["converted"].as_u64().unwrap_or_default() > 0
         || h["excluded"].as_u64().unwrap_or_default() > 0;
-    if changed {
+    if changed && g.authorized {
         let current = seal(p, s, &stamp)?;
         if current != p.spec.accepted {
             if g.valid() && h["state"] != "blocked" {
@@ -130,7 +127,19 @@ pub async fn live(tx: &Tx, a: &Actor, p: &Plan, s: &[Source], health: V) -> Resu
     } else {
         None
     };
-    evaluate(p, s, health, snapshot)
+    let mut status = evaluate(p, s, health, snapshot)?;
+    if let Some(g) = &status.resolved {
+        status.health["access"] = json!(if !a.can("subscriptions") {
+            "denied"
+        } else if p.spec.group_subscription.is_none() {
+            "unbound"
+        } else if !g.authorized {
+            "unavailable"
+        } else {
+            "verified"
+        });
+    }
+    Ok(status)
 }
 pub fn redact(row: &mut V) {
     row["spec"]["groupSubscription"] = V::Null;

@@ -70,7 +70,13 @@ export function ReadPlan({ plan, store }: { plan: Plan; store: Store }) {
           title={t("整案诊断", "Plan diagnostics")}
         >
           {state.preview ? (
-            <Review value={state.preview} />
+            <Review
+              value={state.preview}
+              jump={(id) => {
+                diagnose(false);
+                pick(id);
+              }}
+            />
           ) : (
             <small>{state.failure || t("校验中", "Checking")}</small>
           )}

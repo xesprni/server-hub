@@ -77,6 +77,7 @@ export function ProbeFields({
                   </div>
                   {change && (
                     <input
+                      data-field={id}
                       aria-label={title}
                       type={id === "url" ? "text" : "number"}
                       min={id === "url" ? undefined : min}

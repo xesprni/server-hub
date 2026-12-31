@@ -89,6 +89,7 @@ export type Health = {
   depth?: number;
   structureValid?: boolean;
   authorized?: boolean;
+  access?: "denied" | "unavailable" | "unbound" | "verified";
   unresolved?: number;
   needsReview?: boolean;
   warnings?: number;

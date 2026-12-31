@@ -36,6 +36,7 @@ import {
   type Caps,
   type NodeOption,
 } from "./schema";
+import { Issues } from "./Issues";
 import { Members, Chain } from "./Members";
 import { ProbeFields } from "./Probe";
 import "./groups.css";
@@ -285,7 +286,7 @@ export function Workbench({
                 <option value="">{t("请选择", "Choose")}</option>
                 {options.map((s) => (
                   <option value={s.id} key={s.id}>
-                    {s.name} · {s.nodes}
+                    {s.name} · {s.nodes} {t("节点", "nodes")}
                   </option>
                 ))}
               </select>
@@ -365,9 +366,11 @@ export function Workbench({
               {graph && (
                 <div className="rt-actions">
                   <b>
-                    {graph.structureValid
-                      ? t("组结构有效", "Group structure valid")
-                      : t("组结构异常", "Group structure invalid")}
+                    {!graph.authorized && graph.structureValid
+                      ? t("仅校验组定义", "Definitions only")
+                      : graph.structureValid
+                        ? t("组结构有效", "Group structure valid")
+                        : t("组结构异常", "Group structure invalid")}
                   </b>
                   <small>
                     {t("深度 ", "Depth ")}
@@ -376,17 +379,8 @@ export function Workbench({
                   </small>
                 </div>
               )}
-              {graph?.errors.map((issue, i) => (
-                <p key={i}>
-                  {groups.find((x) => x.id === issue.group)?.name ||
-                    issue.group}{" "}
-                  · {problem(issue.code)}{" "}
-                  {issue.path
-                    ?.map((id) => groups.find((x) => x.id === id)?.name)
-                    .join(" → ")}
-                </p>
-              ))}
-              {!valid && (
+              <Issues layout={graph} jump={go} />
+              {!valid && write && (
                 <p>
                   {t(
                     "当前编辑仅保留在本页。无法保存或签发，已生效版本保持不变。",
@@ -394,17 +388,18 @@ export function Workbench({
                   )}
                 </p>
               )}
-              {!!(
-                preview.unresolved ||
-                preview.unsupported ||
-                preview.reviewProof ||
-                !plan.name.trim() ||
-                !spec.sources.length
-              ) && (
-                <Button variant="outline" onClick={rules}>
-                  {t("返回规则处理", "Review rules")}
-                </Button>
-              )}
+              {write &&
+                !!(
+                  preview.unresolved ||
+                  preview.unsupported ||
+                  preview.reviewProof ||
+                  !plan.name.trim() ||
+                  !spec.sources.length
+                ) && (
+                  <Button variant="outline" onClick={rules}>
+                    {t("返回规则处理", "Review rules")}
+                  </Button>
+                )}
             </>
           )}
         </section>
@@ -655,43 +650,66 @@ export function Workbench({
                   <p>{groups.map((x) => x.name).join(" · ")}</p>
                 </>
               )}
-              <Button
-                disabled={
-                  modal === "remove"
-                    ? removeBlocked
-                    : ["create", "rename"].includes(modal) && nameInvalid
-                }
-                onClick={() => {
-                  if (modal === "create") {
-                    const id = "pg-" + crypto.randomUUID();
-                    update([
-                      ...groups,
-                      {
-                        id,
-                        name: name.trim(),
-                        type: "select",
-                        members: [filter()],
-                        probe: {},
-                      },
-                    ]);
-                    go(id);
-                  } else if (modal === "rename") patch({ name: name.trim() });
-                  else if (modal === "remove") {
-                    update(groups.filter((x) => x.id !== g.id));
-                    pick("");
-                  } else {
-                    modify?.({
-                      proxyGroups: base,
-                      groupDefaults: {},
-                      targets: {},
-                    });
-                    pick("");
-                  }
-                  open("");
-                }}
-              >
-                {t("确认", "Confirm")}
-              </Button>
+              {modal === "remove" && removeBlocked ? (
+                <>
+                  <p className="rt-alert">
+                    {t(
+                      "请先解除或改绑上述引用，再删除此组。",
+                      "Remove or reassign the references above before deleting this group.",
+                    )}
+                  </p>
+                  <Button variant="outline" autoFocus onClick={() => open("")}>
+                    {t("知道了", "Got it")}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {modal === "restore" && (
+                    <Button autoFocus onClick={() => open("")}>
+                      {t("继续编辑", "Keep editing")}
+                    </Button>
+                  )}
+                  <Button
+                    variant={modal === "restore" ? "destructive" : "default"}
+                    disabled={
+                      ["create", "rename"].includes(modal) && nameInvalid
+                    }
+                    onClick={() => {
+                      if (modal === "create") {
+                        const id = "pg-" + crypto.randomUUID();
+                        update([
+                          ...groups,
+                          {
+                            id,
+                            name: name.trim(),
+                            type: "select",
+                            members: [filter()],
+                            probe: {},
+                          },
+                        ]);
+                        go(id);
+                      } else if (modal === "rename")
+                        patch({ name: name.trim() });
+                      else if (modal === "remove") {
+                        update(groups.filter((x) => x.id !== g.id));
+                        pick("");
+                      } else {
+                        modify?.({
+                          proxyGroups: base,
+                          groupDefaults: {},
+                          targets: {},
+                        });
+                        pick("");
+                      }
+                      open("");
+                    }}
+                  >
+                    {modal === "restore"
+                      ? t("放弃更改并还原", "Discard changes and restore")
+                      : t("确认", "Confirm")}
+                  </Button>
+                </>
+              )}
             </>
           )}
         </Panel>

@@ -94,6 +94,18 @@ export function Status({
         {h.mergedOnly && (
           <span className="rt-pill warn">{t("仅合并配置", "Merged only")}</span>
         )}
+        {h.access && h.access !== "verified" && (
+          <span className="rt-pill warn">
+            {h.access === "denied"
+              ? t(
+                  "无订阅权限 · 成员不可见",
+                  "No subscription permission · members hidden",
+                )
+              : h.access === "unbound"
+                ? t("未绑定订阅", "No subscription bound")
+                : t("授权节点不可用", "Authorized nodes unavailable")}
+          </span>
+        )}
         {h.deviceUnverified && (
           <span className="rt-pill warn">
             {t("未真机实测", "Not device-tested")}

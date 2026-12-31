@@ -172,13 +172,10 @@ pub fn resolve(spec: &Spec, authorized: Option<&[V]>) -> Result<Resolution> {
         }
         out.groups.push(item);
     }
-    out.structure_valid = out.errors.is_empty();
     for (code, id) in unavailable {
         out.error(code, id);
     }
-    if !out.authorized {
-        out.error("subscription-unavailable", "");
-    }
+    out.structure_valid = out.errors.is_empty();
     Ok(out)
 }
 pub fn exported<'a>(spec: &'a Spec, id: &'a str) -> Result<&'a str> {

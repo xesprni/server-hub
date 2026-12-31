@@ -367,18 +367,30 @@ function Workbench({
             </p>
           ) : preview ? (
             <>
-              <Review value={preview} />
-              {!preview.valid && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    diagnose(false);
-                    view(false);
-                  }}
-                >
-                  {t("返回规则处理", "Review rules")}
-                </Button>
-              )}
+              <Review
+                value={preview}
+                jump={(id) => {
+                  diagnose(false);
+                  pickGroup(id);
+                }}
+              />
+              {!preview.valid &&
+                !!(
+                  preview.unresolved ||
+                  preview.unsupported ||
+                  preview.reviewProof ||
+                  !preview.health?.groupErrors
+                ) && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      diagnose(false);
+                      view(false);
+                    }}
+                  >
+                    {t("返回规则处理", "Review rules")}
+                  </Button>
+                )}
             </>
           ) : (
             <small>{result.failure || t("校验中", "Checking")}</small>
