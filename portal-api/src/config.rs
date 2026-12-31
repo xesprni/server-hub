@@ -1,0 +1,47 @@
+use std::{env, path::PathBuf};
+pub struct Settings {
+    pub(crate) origin: String,
+    pub(crate) key: [u8; 32],
+    pub(crate) mailbox: Option<PathBuf>,
+    pub(crate) writes: bool,
+}
+impl Settings {
+    pub fn load(bind: std::net::SocketAddr) -> anyhow::Result<Self> {
+        let origin = env::var("PORTAL_ORIGIN")?;
+        let url = url::Url::parse(&origin)?;
+        let local = cfg!(all(feature = "local-mailbox", debug_assertions))
+            && bind.ip().is_loopback()
+            && url.scheme() == "http"
+            && url.host_str() == Some("127.0.0.1");
+        anyhow::ensure!(
+            url.origin().ascii_serialization() == origin && (url.scheme() == "https" || local),
+            "invalid portal origin"
+        );
+        let key = data_encoding::HEXLOWER
+            .decode(env::var("PORTAL_KEY")?.as_bytes())
+            .ok()
+            .and_then(|key| key.try_into().ok())
+            .ok_or_else(|| anyhow::anyhow!("invalid encryption key"))?;
+        let mailbox = env::var_os("PORTAL_MAILBOX").map(PathBuf::from);
+        if let Some(path) = &mailbox {
+            anyhow::ensure!(
+                local && path.is_absolute() && path.is_dir() && !path.is_symlink(),
+                "local delivery forbidden"
+            );
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                anyhow::ensure!(
+                    path.metadata()?.permissions().mode() & 0o077 == 0,
+                    "private mailbox required"
+                );
+            }
+        }
+        Ok(Self {
+            origin,
+            key,
+            mailbox,
+            writes: env::var("PORTAL_WRITES").as_deref() == Ok("1"),
+        })
+    }
+}

@@ -86,4 +86,8 @@ if __name__ == "__main__":
         for q in queries:
             sql(q,role,True)
             n+=1
+    for schema in ("portal","public"):
+        sql(f"DROP TABLE {schema}.acl_future; DROP FUNCTION {schema}.acl_fn()")
+    if sys.argv[1]=="upgrade":
+        sql("DROP TABLE public.unrelated")
     print("PASS",sys.argv[1],n,"denials; separate histories; repeatable grants and defaults")

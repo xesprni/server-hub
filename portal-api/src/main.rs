@@ -1,8 +1,18 @@
+use std::{env, net::SocketAddr};
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    anyhow::ensure!(
-        std::env::args().nth(1).as_deref() == Some("migrate"),
-        "expected migrate"
-    );
-    portal_api::migrate(&std::env::var("DATABASE_URL")?).await
+    let url = env::var("DATABASE_URL")?;
+    if env::args().nth(1).as_deref() == Some("migrate") {
+        return portal_api::migrate(&url).await;
+    }
+    let bind = env::var("BIND")?.parse::<SocketAddr>()?;
+    let settings = portal_api::config::Settings::load(bind)?;
+    let api = portal_api::Portal::connect(&url, settings).await?;
+    let listener = tokio::net::TcpListener::bind(bind).await?;
+    axum::serve(
+        listener,
+        portal_api::routes(api).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
+    Ok(())
 }

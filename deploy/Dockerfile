@@ -4,6 +4,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY shared shared
 COPY hub-api hub-api
 COPY portal-api portal-api
+COPY portal/locales portal/locales
 COPY agent agent
 COPY monitor-worker/Cargo.toml monitor-worker/
 COPY monitor-worker/src monitor-worker/src
