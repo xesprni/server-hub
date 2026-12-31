@@ -22,6 +22,7 @@ hub	GET	/commerce/orders
 hub	GET	/commerce/orders/{resource}
 hub	GET	/commerce/products
 hub	GET	/commerce/wise
+hub	GET	/commerce/wise/unmatched
 hub	GET	/display-grants
 hub	GET	/grants
 hub	GET	/host-groups

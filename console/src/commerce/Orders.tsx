@@ -1,3 +1,4 @@
+import { Unmatched } from "./Unmatched";
 import { useState } from "react";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import { txt } from "../locale";
@@ -202,6 +203,7 @@ export default function Orders({
   refreshAt: number;
   wise: boolean;
 }) {
+  const { can } = useAccess();
   const [state, filter] = useState(""),
     [kind, choose] = useState(""),
     [offset, page] = useState(0),
@@ -224,6 +226,9 @@ export default function Orders({
   };
   return (
     <section className="commerce-subview">
+      {wise && can("commerce.global") && (
+        <Unmatched refresh={refreshAt + rev} />
+      )}
       <div className="line">
         <h2>
           {wise

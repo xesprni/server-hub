@@ -172,3 +172,9 @@ button.commerce-row:hover {
   border: 1px solid var(--border-default);
   border-radius: var(--r-sm);
 }
+.commerce .transfers summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}

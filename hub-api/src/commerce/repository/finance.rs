@@ -56,3 +56,14 @@ pub(in crate::commerce) async fn deliver(db: &Store, job: &V, retry: bool) -> Re
     tx.commit().await?;
     Ok(result)
 }
+
+pub(in crate::commerce) async fn unmatched(tx: &Tx, offset: i32) -> Result<V> {
+    projection(
+        tx.connection(),
+        "SELECT portal.unmatched_transfers($1)",
+        [offset.into()],
+    )
+    .await?
+    .pop()
+    .ok_or(DOWN)
+}

@@ -29,7 +29,10 @@ impl PaymentProvider {
             return Err(Error::Invalid);
         }
         if self == Self::Balance {
-            if wallet != total || order["kind"] == "topup" {
+            if wallet != total {
+                return Err(Error::Conflict);
+            }
+            if order["kind"] == "topup" {
                 return Err(Error::Invalid);
             }
         } else if !external || wallet == total {

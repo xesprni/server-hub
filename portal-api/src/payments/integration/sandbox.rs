@@ -120,7 +120,7 @@ pub(in crate::payments) async fn notify(c: &Context<'_>) -> Result<()> {
             )
         }
         "wise" => {
-            let body=json!({"event_type":"incoming-transfer#credited","data":{"incoming_transfer_id":id}}).to_string();
+            let body=json!({"event_type":"incoming-transfer#credited","event_id":event,"data":{"incoming_transfer_id":id}}).to_string();
             (
                 send.header("x-delivery-id", event)
                     .header("x-signature-sha256", wise_sign(body.as_bytes(), c.key)?),

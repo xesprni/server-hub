@@ -137,6 +137,20 @@ pub(super) async fn execute(tx: &Tx, a: &Actor, cmd: &Command<'_>, op: &str) -> 
     let mut data = cmd.body.clone();
     let global = a.can("commerce.global");
     match op {
+        "wise.unmatched.read" => {
+            ensure(global, DENY)?;
+            let page = data
+                .get("offset")
+                .map(|v| {
+                    v.as_str()
+                        .and_then(|s| s.parse::<i32>().ok())
+                        .filter(|n| *n >= 0)
+                        .ok_or(BAD)
+                })
+                .transpose()?
+                .unwrap_or(0);
+            return repository::unmatched(tx, page).await;
+        }
         "channels.read" | "channels.write" => {
             ensure(global, DENY)?;
             if op == "channels.write" {

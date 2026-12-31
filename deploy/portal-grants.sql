@@ -22,6 +22,7 @@ GRANT USAGE ON SCHEMA portal TO portal_hook,portal_settlement,hub_fulfill;
 GRANT EXECUTE ON FUNCTION portal.shop_read(bytea,text,jsonb),portal.shop_write(bytea,text,jsonb,uuid) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION portal.hook_channel(uuid),portal.record_hook(uuid,text,text,text) TO portal_hook;
 GRANT EXECUTE ON FUNCTION portal.claim_payment(text),portal.finish_payment(text,uuid,uuid,jsonb) TO portal_settlement;
+GRANT EXECUTE ON FUNCTION portal.unmatched_transfers(integer) TO hub_app;
 GRANT EXECUTE ON FUNCTION portal.shop_admin(text,jsonb,text,text[],boolean) TO hub_app;
 GRANT EXECUTE ON FUNCTION portal.claim_delivery(),portal.deliver(uuid,uuid),portal.report_delivery_failure(uuid,uuid) TO hub_fulfill;
 COMMIT;

@@ -19,6 +19,11 @@ pub(crate) fn routes() -> axum::Router<Hub> {
         ),
         ("get", "/commerce/wise", "commerce.wise.read"),
         (
+            "get",
+            "/commerce/wise/unmatched",
+            "commerce.wise.unmatched.read",
+        ),
+        (
             "post",
             "/commerce/wise/{resource}/propose",
             "commerce.wise.propose",

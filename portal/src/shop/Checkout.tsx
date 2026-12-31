@@ -61,7 +61,7 @@ function Tender({ wallet, bill }: { wallet: Wallet; bill: Bill }) {
       : mixed && mix
         ? funds < total
           ? funds
-          : total - 1n
+          : total / 2n
         : 0n;
   const pairs = selected.pairs?.map((s) => s.split(":")) ?? [];
   const assets = Array.from(new Set(pairs.map((p) => p[0])));

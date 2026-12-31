@@ -8,7 +8,6 @@ from portal_auth import Browser, create
 from shop_fixture import configure, finance_roles
 from portal_db import sql
 from commerce import req, write, role
-from lab import admin
 
 assert os.environ.get("TEST_SHOP") == "disposable"
 configure()
@@ -142,6 +141,9 @@ adjust(8, key=restricted, status=403)
 assert wallet() == (0, 0)
 send("/orders", single, 409)
 send("/orders", dict(single, customer_id=user), 400)
+send("/orders", dict(single, quantity=0), 400)
+send("/orders", dict(single, currency="EUR"), 400)
+send("/orders", dict(single, revision=0), 409)
 send("/orders", dict(single, expected_total="0"), 400)
 send("/orders", dict(single, expected_total=str(cost + 1)), 409)
 send("/orders", dict(combo, network="Bitcoin"), 400)
@@ -269,6 +271,10 @@ for automatic in (False, True):
     simulate(oid, "manual")
     done(oid, "review")
     txid = sql(f"SELECT external_id FROM portal.payment_intents WHERE order_id='{oid}'")
+    assert any(
+        e["transaction_id"] == txid for e in req("/commerce/wise/unmatched", key=maker)
+    )
+    req("/commerce/wise/unmatched", key=restricted, status=403)
     review = proposal(oid, txid)
     data = dict(expected=admin_order(oid)["revision"], review_id=review)
     path = "wise/" + oid + "/approve"
@@ -303,6 +309,9 @@ for automatic in (False, True):
     sleep(0.65)
     assert receipt_count(oid) == "1" and wallet() == (before[0] + 147, 0)
     write(path, data, checker, 409)
+    assert not any(
+        e["transaction_id"] == txid for e in req("/commerce/wise/unmatched", key=maker)
+    )
 print(
     "PASS Wise proposal, self-review refusal, economic identity and automatic/manual race",
     flush=True,
@@ -321,6 +330,11 @@ INSERT INTO public.usage SELECT id,{sub},31,71 FROM r""")
 usage_query = f"SELECT concat(since,':',reset_report,':',(SELECT sum(up+down) FROM public.usage WHERE subscription={sub})) FROM public.subscriptions WHERE id={sub}"
 used = sql(usage_query)
 assert used.endswith(":102")
+pending_renewal = order(dict(renew, channel="wise", wallet="0"))
+ready(pending_renewal)
+refund(paid, cost, 409)
+send(orig + pending_renewal + "/cancel", {})
+done(pending_renewal, "canceled")
 renewed = order(renew)
 done(renewed)
 assert sql(usage_query) == used
