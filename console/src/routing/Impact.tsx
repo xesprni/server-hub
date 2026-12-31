@@ -1,3 +1,4 @@
+import { useAccess } from "../shell/Access";
 import { useState } from "react";
 import { txt as t } from "../locale";
 import { Button } from "../ui/button";
@@ -19,6 +20,7 @@ function Confirmation({
   prompt: Impact;
   close: (ok: boolean) => void;
 }) {
+  const { canOpen } = useAccess();
   const [typed, enter] = useState("");
   const { s, op, title, affected, body } = prompt;
   const removing = op === "/delete";
@@ -70,7 +72,11 @@ function Confirmation({
               {p.activeLinks}
             </span>
           </div>
-          <a href={"/routing?plan=" + p.id}>{t("查看方案", "Review plan")} →</a>
+          {canOpen("routing") && (
+            <a href={"/routing?plan=" + p.id}>
+              {t("查看方案", "Review plan")} →
+            </a>
+          )}
         </div>
       ))}
       {affected.restricted && (

@@ -59,8 +59,8 @@
   background: var(--bg-well);
 }
 .map-controls button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
 }
 .map-stage {
   position: relative;

@@ -75,12 +75,18 @@ try {
     assert.equal(await p.locator(".pg-body h2").innerText(), unique);
     assert(await rename.evaluate((b) => b === document.activeElement));
   };
-  await button("切换明暗").click();
+  await button("外观与语言").click();
+  await p.locator("[name=mode]").selectOption("dark");
+  await p.keyboard.press("Escape");
+  await p.locator("dialog[open]").waitFor({ state: "hidden" });
+  assert.equal(await p.locator("html").getAttribute("data-theme"), "dark");
   assert.deepEqual(await snapshot(), before);
   const language = await p.evaluate(() => localStorage.getItem("hub.language"));
-  for (const target of [p.locator(".brand-row a"), button("切换语言")]) {
+  for (const target of [p.locator(".brand-row a"), button("外观与语言")]) {
     await rename.focus();
     await target.click();
+    if (await p.locator(".preferences").count())
+      await p.locator("[name=language]").selectOption("en");
     await dialog.waitFor();
     await p.keyboard.press("Escape");
     await restored();

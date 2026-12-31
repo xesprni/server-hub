@@ -1,5 +1,6 @@
 import { NativeSelect } from "./ui/controls";
-import { useState } from "react";
+import { flushSync } from "react-dom";
+import { useRef, useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import { Dialog } from "./ui/controls";
 import { Button } from "./ui/button";
@@ -13,6 +14,7 @@ const labels = english
   ? ["Cobalt", "Alpine", "Titanium", "Amber"]
   : ["精密钴蓝", "松林冷翠", "钛黑极简", "示波琥珀"];
 export function Appearance() {
+  const from = useRef<Element | null>(null);
   const [open, show] = useState(false);
   const { mode, theme, reduced } = useAppearance();
   const title = english ? "Appearance & language" : "外观与语言";
@@ -23,6 +25,7 @@ export function Appearance() {
         className="btn btn-ghost btn-sm btn-icon"
         aria-label={title}
         title={title}
+        onPointerDown={() => (from.current = document.activeElement)}
         onClick={() => show(true)}
       >
         <SlidersHorizontal />
@@ -80,7 +83,16 @@ export function Appearance() {
               <NativeSelect
                 name="language"
                 value={english ? "en" : "zh"}
-                onChange={(e) => set("language", e.target.value)}
+                onChange={(e) => {
+                  const language = e.target.value;
+                  flushSync(() => show(false));
+                  if (
+                    from.current instanceof HTMLElement &&
+                    from.current.isConnected
+                  )
+                    from.current.focus({ preventScroll: true });
+                  set("language", language);
+                }}
               >
                 <option value="zh">简体中文</option>
                 <option value="en">English</option>

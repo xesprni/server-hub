@@ -167,7 +167,11 @@ function Workspace({
     return (
       <section className="panel" role="alert">
         <h1>{t("无法预选该订阅", "Subscription unavailable")}</h1>
-        <a href="/routing">{t("返回分流规则", "Back to routing")}</a>
+        <a href={sourcesOnly ? "/routing/sources" : "/routing"}>
+          {sourcesOnly
+            ? t("返回上游", "Back to sources")
+            : t("返回分流规则", "Back to routing")}
+        </a>
       </section>
     );
   }

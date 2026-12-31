@@ -20,7 +20,7 @@ function Policy({
   host: Snapshot;
   hosts: Snapshot[];
   select: (id: string) => void;
-  close: () => void;
+  close: (updated?: boolean) => void;
 }) {
   const { data, error, busy, saved, save, reload } = useRules(host.id, 0);
   const draft = useFormDraft(!!data);
@@ -79,7 +79,7 @@ function Policy({
             onClick={draft.track}
             onSubmit={async (e) => {
               e.preventDefault();
-              if (await save(new FormData(e.currentTarget))) close();
+              if (await save(new FormData(e.currentTarget))) close(true);
             }}
           >
             <RuleFields rules={data.rules} host={host.id} />
@@ -104,6 +104,7 @@ function Policy({
 }
 export function Alerts({ hosts }: { hosts: Snapshot[] }) {
   const [id, pick] = useState("");
+  const [saved, notice] = useState("");
   const target = hosts.find((h) => h.id === id);
   const [search, find] = useState("");
   const rows = [...hosts]
@@ -122,6 +123,12 @@ export function Alerts({ hosts }: { hosts: Snapshot[] }) {
           onChange={(e) => find(e.target.value)}
         />
       </div>
+      {saved && (
+        <p role="status">
+          {saved} ·{" "}
+          {txt("已保存，等待探针同步。", "Saved. Awaiting agent sync.")}
+        </p>
+      )}
       <div className="scroll">
         <table className="data-table">
           <thead>
@@ -163,7 +170,10 @@ export function Alerts({ hosts }: { hosts: Snapshot[] }) {
           host={target}
           hosts={hosts}
           select={pick}
-          close={() => pick("")}
+          close={(updated) => {
+            notice(updated ? id : "");
+            pick("");
+          }}
         />
       )}
     </>

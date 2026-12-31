@@ -64,7 +64,7 @@ function Switch({
           e.currentTarget.open = false;
       }}
     >
-      <summary title={id}>
+      <summary className="chip-toggle" title={id}>
         <h1 className="page-title">{id}</h1>
         <ChevronDown size={16} />
       </summary>

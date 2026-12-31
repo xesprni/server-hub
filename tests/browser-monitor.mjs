@@ -61,10 +61,15 @@ try {
     ]);
     assert.equal(await ticket.finished(), null);
     assert(ticket.ok());
+    const list = p.locator(".fleet-list tbody tr");
+    await list.first().waitFor();
+    const count = await list.count();
+    await click(label("条形"));
     const cards = p.locator(".machine");
     await cards.first().waitFor();
     const n = await cards.count();
     assert.ok(n > 1);
+    assert.equal(n, count);
     // Measure in-flight frames, before Playwright could wait for a panel to settle.
     const drawer = await p
       .locator(".topbar-right [aria-label='外观与语言']")
@@ -75,7 +80,7 @@ try {
           new Promise((resolve) => requestAnimationFrame(resolve));
         for (let i = 0; i < 4; i++) {
           await tick();
-          const panel = document.querySelector(".hub-drawer");
+          const panel = document.querySelector(".hub-dialog:has(.preferences)");
           if (!panel) continue;
           const targets = panel.querySelectorAll(
             ".preferences [data-dismiss],.preferences select,.preferences .select-wrap>svg",

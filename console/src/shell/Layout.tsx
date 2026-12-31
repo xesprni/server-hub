@@ -1,3 +1,4 @@
+import { useConfirmation } from "../ui/confirmation";
 import { clock } from "../presentation/terms";
 import type { ReactNode } from "react";
 import { useRail } from "./useRail";
@@ -17,7 +18,7 @@ import type { useConsole } from "../hooks/useConsole";
 import { severity, type Snapshot } from "../telemetry";
 import { visibleDomains } from "./domains";
 import { Commands } from "./Commands";
-import { Access } from "./Access";
+
 export function Logo() {
   return (
     <span className="brand-link">
@@ -54,6 +55,7 @@ export function Layout({
     rows,
   } = state;
   const { compact, mobile, phone, trigger, dismiss, toggle, close } = useRail();
+  const confirm = useConfirmation();
   const expanded = phone ? mobile : !compact;
   const action = expanded
     ? txt("收起侧栏", "Collapse sidebar")
@@ -81,6 +83,7 @@ export function Layout({
         (mobile ? " is-mobile-nav-open" : "")
       }
     >
+      {confirm.dialog}
       <div className="rail-backdrop" onClick={close} />
       <aside
         className="nav-rail"
@@ -139,7 +142,18 @@ export function Layout({
           ))}
         </div>
         <div className="nav-footer">
-          <button className="nav-item" onClick={logout} title={phrase("退出")}>
+          <button
+            className="nav-item"
+            onClick={async () => {
+              if (
+                await confirm.ask(
+                  txt("退出当前会话？", "Sign out of this session?"),
+                )
+              )
+                logout();
+            }}
+            title={phrase("退出")}
+          >
             <span className="nav-icon">
               <LogOut />
             </span>
@@ -228,34 +242,30 @@ export function Layout({
             </button>
           </div>
         </header>
-        <Access.Provider value={state.me}>
-          <main className="workspace is-route-anim">
-            {section &&
-              !state.denied &&
-              !selected &&
-              section.tabs.length > 1 && (
-                <nav className="context-tabs" aria-label={section.label}>
-                  {section.tabs.map((t) => (
-                    <a
-                      key={t.href}
-                      href={t.href}
-                      aria-current={
-                        t.key === page &&
-                        (state.view
-                          ? t.href.endsWith("=" + state.view)
-                          : !t.href.includes("?"))
-                          ? "page"
-                          : undefined
-                      }
-                    >
-                      {t.label}
-                    </a>
-                  ))}
-                </nav>
-              )}
-            {children}
-          </main>
-        </Access.Provider>
+
+        <main className="workspace is-route-anim">
+          {section && !state.denied && !selected && section.tabs.length > 1 && (
+            <nav className="context-tabs" aria-label={section.label}>
+              {section.tabs.map((t) => (
+                <a
+                  key={t.href}
+                  href={t.href}
+                  aria-current={
+                    t.key === page &&
+                    (state.view
+                      ? t.href.endsWith("=" + state.view)
+                      : !t.href.includes("?"))
+                      ? "page"
+                      : undefined
+                  }
+                >
+                  {t.label}
+                </a>
+              ))}
+            </nav>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

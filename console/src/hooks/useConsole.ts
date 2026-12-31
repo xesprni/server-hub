@@ -58,11 +58,14 @@ export function useConsole() {
     page === "monitor" && selected
       ? rows.find((r) => r.id === detail)
       : rows[0];
+  const currentRows = useRef(rows);
+  currentRows.current = rows;
   const generation = useRef(0);
   const scope = lifetime();
   const loading = useRef<AbortController | undefined>(undefined);
   const [fleetKey, setFleetKey] = useState("");
 
+  const verifyList = useRef<() => void>(() => {});
   const retry = useRef(0),
     timer = useRef(0);
   const refresh = async () => {
@@ -110,8 +113,8 @@ export function useConsole() {
       if (
         (e as { status?: number }).status !== 401 &&
         (e as { status?: number }).status !== 403 &&
-        rows.length &&
-        (form || page === "alerts" || page === "hosts")
+        currentRows.current.length &&
+        (page === "monitor" || page === "alerts" || page === "hosts")
       ) {
         setError(String(e));
         return;
@@ -179,8 +182,11 @@ export function useConsole() {
 
   useEffect(() => {
     if (!me) return;
-    const update = () => {
-      if (!document.hidden) refresh();
+    const update = async () => {
+      if (!document.hidden) {
+        await refresh();
+        if (page === "subscriptions" && !scope.aborted) verifyList.current();
+      }
     };
     const timer =
       page === "monitor" ? window.setInterval(update, 60000) : undefined;
@@ -224,11 +230,13 @@ export function useConsole() {
     };
     const interval = window.setInterval(verify, 10000);
     window.addEventListener("focus", verify);
-    document.addEventListener("visibilitychange", verify);
+    if (page === "subscriptions") verifyList.current = verify;
+    else document.addEventListener("visibilitychange", verify);
     return () => {
       clearInterval(interval);
       controller.abort();
       window.removeEventListener("focus", verify);
+      verifyList.current = () => {};
       document.removeEventListener("visibilitychange", verify);
     };
   }, [me, page, scope]);

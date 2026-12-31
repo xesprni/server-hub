@@ -74,29 +74,68 @@ try {
   const editor = p.locator("textarea").last(),
     service = p.getByLabel("服务", { exact: true }),
     path = p.getByPlaceholder("文件名");
+  const action = (name) => p.getByRole("button", { name, exact: true });
+  const confirmDiscard = async (accept, fn) => {
+    const prompt = p.waitForEvent("dialog");
+    const click = fn();
+    const box = await prompt;
+    assert.equal(box.type(), "confirm");
+    if (accept) await box.accept();
+    else await box.dismiss();
+    await click;
+  };
+  await path.fill("note.txt");
+  await action("在线编辑").click();
   await editor.fill("z".repeat(262145));
+  await confirmDiscard(false, () => p.keyboard.press("Escape"));
+  assert.equal((await editor.inputValue()).length, 262145);
+  await confirmDiscard(true, () => action("关闭").click());
+  await p.getByRole("dialog").waitFor({ state: "hidden" });
+  await path.fill("");
   await p.getByRole("button", { name: "目录", exact: true }).click();
   await p.getByRole("button", { name: "note.txt" }).waitFor();
   await service.selectOption("");
   assert.equal(await p.getByRole("button", { name: "note.txt" }).count(), 0);
-  assert.equal(await editor.inputValue(), "");
+  assert.equal(await editor.count(), 0);
   await service.selectOption("web");
   await path.fill("note.txt");
+  await action("在线编辑").click();
+  assert.equal(await editor.inputValue(), "");
+  await action("关闭").click();
+  await p.getByRole("dialog").waitFor({ state: "hidden" });
+  await path.fill("note.txt");
+  await action("在线编辑").click();
   await editor.fill("z".repeat(262145));
-  await p.getByRole("button", { name: "读取", exact: true }).click();
+  await confirmDiscard(true, () => action("重新读取").click());
   await p.waitForFunction(() =>
     [...document.querySelectorAll("textarea")].some(
       (t) => t.value === "private example",
     ),
   );
+  await editor.fill("local edit");
+  const dismissed = p.waitForEvent("dialog");
+  const leaving = p.goto(root + "/hosts").catch(() => {});
+  const prompt = await dismissed;
+  assert.equal(prompt.type(), "beforeunload");
+  await prompt.dismiss();
+  await leaving;
+  assert.equal(await editor.inputValue(), "local edit");
+  await confirmDiscard(true, () => action("关闭").click());
+  await p.getByRole("dialog").waitFor({ state: "hidden" });
   await service.selectOption("");
   assert.equal(await path.inputValue(), "");
-  assert.equal(await editor.inputValue(), "");
+  assert.equal(await editor.count(), 0);
   await service.selectOption("web");
+  await path.fill("note.txt");
+  await action("在线编辑").click();
+  assert.equal(await editor.inputValue(), "");
+  await action("关闭").click();
+  await p.getByRole("dialog").waitFor({ state: "hidden" });
   console.log(
     "PASS service change clears path, listing and editor. Large local draft does not prevent list or read",
   );
   await path.fill("demo.bin");
+  await action("分片上传").click();
   const buffer = randomBytes(420123);
   await p.locator("input[type=file]").setInputFiles({
     name: "demo.bin",
@@ -129,7 +168,7 @@ try {
   );
   await upload.click();
   const { transfer } = await (await made).json();
-  await p.getByRole("button", { name: "关闭", exact: true }).click();
+  await p.getByText("上传已核验", { exact: true }).waitFor();
   assert.deepEqual(readFileSync(files + "/demo.bin"), buffer);
   const hash = createHash("sha256").update(buffer).digest("hex");
   const memo =
@@ -156,7 +195,10 @@ try {
   assert.equal(created, 1);
   console.log("PASS cancelled completed resume does not report success");
   const received = p.waitForEvent("download");
-  await p.getByRole("button", { name: "下载", exact: true }).click();
+  await p
+    .getByRole("dialog")
+    .getByRole("button", { name: "下载", exact: true })
+    .click();
   const file = await received;
   assert.deepEqual(readFileSync(await file.path()), buffer);
   // Re-select a larger file, wait until its first chunk is queued and cancel in flight.
@@ -213,7 +255,14 @@ try {
   await other.locator("input").fill(user.key);
   await other.getByRole("button", { name: "登录", exact: true }).click();
   await other.locator("nav a").first().waitFor();
-  assert.deepEqual(await other.locator("nav a").allTextContents(), ["流量"]);
+  assert.deepEqual(await other.locator(".nav-rail nav a").allTextContents(), [
+    "费用与流量",
+  ]);
+  assert.deepEqual(await other.locator(".context-tabs a").allTextContents(), [
+    "订阅流量汇总",
+    "原始报告明细",
+  ]);
+  assert.equal(await other.locator('a[href^="/hosts"]').count(), 0);
   console.log("PASS browser 420123-byte round trip and restricted menu");
 } finally {
   agent.kill();

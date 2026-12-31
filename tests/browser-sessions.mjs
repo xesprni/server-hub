@@ -65,6 +65,8 @@ try {
   }
   const p = await start("/monitor/" + id);
   await p.locator(".chart-stage").first().waitFor();
+  await p.locator('.context-tabs a[href*="tab=alerts"]').click();
+  await p.getByRole("button", { name: "告警事件", exact: true }).waitFor();
   await p.route(hub + "/incidents?*", (r) => deny(r, 401));
   await p.getByRole("button", { name: "告警事件", exact: true }).click();
   await cleared(p, "action expired");
@@ -119,15 +121,16 @@ try {
     await q.close();
   }
   const q = await start("/monitor");
-  await q.locator(".machine").first().waitFor();
+  await q.locator(".fleet-list tbody tr").first().waitFor();
   await q
     .locator("aside button")
     .filter({ hasText: "退出" })
     .first()
     .evaluate((e) => e.click());
+  await q.getByRole("button", { name: "确认执行", exact: true }).click();
   await cleared(q, "logout");
   await login(q);
-  await q.locator(".machine").first().waitFor();
+  await q.locator(".fleet-list tbody tr").first().waitFor();
   await q.close();
   console.log("PASS end-to-end invalidation and out-of-order identity results");
 } finally {

@@ -214,6 +214,9 @@ try {
       await p.mouse.down();
       assert.deepEqual(await size(theme), [bar, bar]);
       await p.mouse.up();
+      await p.locator(".preferences").waitFor();
+      await p.keyboard.press("Escape");
+      await p.locator(".preferences").waitFor({ state: "hidden" });
       assert.equal(
         await p.evaluate(
           () =>

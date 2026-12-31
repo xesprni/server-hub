@@ -1,3 +1,4 @@
+import { useAccess } from "../shell/Access";
 import { routingReturn } from "./useHistoryNavigation";
 import { useEffect, useState } from "react";
 import {
@@ -364,6 +365,7 @@ export function SourceStrip({
   );
 }
 export function SourcesPage({ store }: { store: Store }) {
+  const { canOpen } = useAccess();
   const [editor, setEditor] = useState<Source | null | undefined>();
   const { apply, dialog } = useImpact(),
     { busy, run, notice } = useWork();
@@ -381,9 +383,11 @@ export function SourcesPage({ store }: { store: Store }) {
           </p>
         </div>
         <div className="rt-actions">
-          <a href={routingReturn(location.search)}>
-            {t("返回分流规则", "Back to routing")}
-          </a>
+          {canOpen("routing") && (
+            <a href={routingReturn(location.search)}>
+              {t("返回分流规则", "Back to routing")}
+            </a>
+          )}
           {sources.manage && (
             <Button onClick={() => setEditor(null)}>
               <Plus />
@@ -546,9 +550,11 @@ export function SourcesPage({ store }: { store: Store }) {
               <code>{s.summary.commit}</code>
             </details>
             <div className="rt-bar">
-              <a href={"/routing?tab=catalog&source=" + s.id}>
-                {t("查看规则库", "Browse rules")} <ArrowRight size={14} />
-              </a>
+              {canOpen("routing") && (
+                <a href={"/routing?tab=catalog&source=" + s.id}>
+                  {t("查看规则库", "Browse rules")} <ArrowRight size={14} />
+                </a>
+              )}
               {s.canEdit && (
                 <div className="rt-actions">
                   <Button variant="outline" onClick={() => setEditor(s)}>

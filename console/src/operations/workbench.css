@@ -189,3 +189,24 @@
 .recovery p {
   margin-block: 12px;
 }
+
+.workbench-identity .quick-switch summary.chip-toggle {
+  height: auto;
+  font-size: inherit;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  justify-content: space-between;
+}
+@media (max-width: 767px) {
+  .workbench-identity .quick-switch summary.chip-toggle {
+    padding: 1px 10px;
+    min-height: 32px;
+    --face-cut: 4px;
+    line-height: 1.2;
+  }
+  .workbench-identity .quick-switch summary.chip-toggle h1 {
+    font-size: 16px;
+    line-height: 1.45;
+  }
+}

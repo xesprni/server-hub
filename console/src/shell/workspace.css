@@ -24,7 +24,7 @@
 }
 .nav-rail .brand-row,
 .topbar {
-  height: 52px;
+  height: var(--topbar-height);
   box-shadow: none;
 }
 .crumb-domain {
@@ -166,7 +166,7 @@
     gap: 2px 10px;
   }
   .topbar-right {
-    gap: 1px;
+    gap: 4px;
   }
   .command-trigger {
     min-height: 34px;

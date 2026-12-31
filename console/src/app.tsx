@@ -1,3 +1,4 @@
+import { Access } from "./shell/Access";
 const Workbench = lazy(() => import("./operations/HostWorkbench"));
 const Channels = lazy(() => import("./governance/Channels"));
 const Reports = lazy(() => import("./governance/Reports"));
@@ -36,7 +37,12 @@ import { Plus } from "lucide-react";
 import { Layout } from "./shell/Layout";
 import { StatePanel } from "./ui/status";
 import { useConsole, useSessionVersion } from "./hooks/useConsole";
-import { Editor, Output } from "./forms";
+const Editor = lazy(() =>
+  import("./forms").then((m) => ({ default: m.Editor })),
+);
+const Output = lazy(() =>
+  import("./forms").then((m) => ({ default: m.Output })),
+);
 import { forms } from "./forms-model";
 
 import { Button } from "./ui/button";
@@ -111,7 +117,7 @@ function App() {
   const visible = rows.filter((r) => matches(r, q, page));
   const add = forms[page];
   return (
-    <>
+    <Access.Provider value={me}>
       <Layout state={state}>
         <Suspense fallback={<Loading />}>
           <StreamNotice feed={state.feed} />
@@ -157,12 +163,10 @@ function App() {
                   )}
               </div>
             )}
-          {error && (!state.overview || !!rows.length) && (
-            <p role="alert">{error}</p>
-          )}
+          {error && !!rows.length && <p role="alert">{error}</p>}
           {state.feed.phase === "retry" ? (
             <Loading />
-          ) : state.overview && error && !rows.length ? (
+          ) : error && !rows.length ? (
             <StatePanel
               kind={state.statusCode === 403 ? "revoked" : "error"}
               code={state.statusCode}
@@ -246,28 +250,30 @@ function App() {
           )}
         </Suspense>
       </Layout>
-      {form && (
-        <Editor
-          form={form}
-          close={() => edit(undefined)}
-          done={(data) => {
-            edit(undefined);
-            show(data);
-            refresh();
-          }}
-        />
-      )}
-      {output && (
-        <Output
-          data={output}
-          close={() => show(undefined)}
-          edit={(f) => {
-            show(undefined);
-            edit(f);
-          }}
-        />
-      )}
-    </>
+      <Suspense fallback={<Loading />}>
+        {form && (
+          <Editor
+            form={form}
+            close={() => edit(undefined)}
+            done={(data) => {
+              edit(undefined);
+              show(data);
+              refresh();
+            }}
+          />
+        )}
+        {output && (
+          <Output
+            data={output}
+            close={() => show(undefined)}
+            edit={(f) => {
+              show(undefined);
+              edit(f);
+            }}
+          />
+        )}
+      </Suspense>
+    </Access.Provider>
   );
 }
 function SessionRoot() {

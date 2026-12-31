@@ -123,11 +123,18 @@ try {
           inventory.includes(en ? "Stopped" : "已停止"),
       );
       await open("/alerts");
+      await p.locator(".interactive").filter({ hasText: host }).first().click();
       await p.locator(".rule-builder").waitFor();
       assert.match(
-        await p.locator(".govern-grid .facts").innerText(),
+        await p
+          .locator(".rule-builder .checks")
+          .filter({
+            has: p.locator('[name="channels"][value="inbox"]:checked'),
+          })
+          .innerText(),
         en ? /Inbox/ : /站内通知/,
       );
+      await close();
       await open("/monitor/" + host);
       const bgp = p
         .locator(".carrier-card-head")

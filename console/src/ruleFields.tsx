@@ -1,4 +1,4 @@
-import { useChannels, ChannelState } from "./governance/Channels";
+import { useChannels, ChannelState } from "./governance/ChannelState";
 import { QueryState } from "./ui/QueryState";
 import { timeInput } from "./presentation/terms";
 import { channels, priorities } from "./presentation/alerts";
