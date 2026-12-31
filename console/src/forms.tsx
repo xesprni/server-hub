@@ -1,3 +1,5 @@
+import { GroupField } from "./governance/Groups";
+import { Choices } from "./governance/Choices";
 import { optionName, systemName } from "./presentation/operations";
 import { domain } from "./presentation/records";
 import { txt, phrase } from "./locale";
@@ -95,7 +97,9 @@ export function Editor({
   const { save, error, busy } = useEditor(form, done);
   return (
     <Dialog
-      drawer={!!form.editor || "limitGB" in form.values}
+      drawer={
+        form.path !== "/monitor-settings" && Object.keys(form.values).length > 0
+      }
       title={form.title}
       close={close}
     >
@@ -119,6 +123,22 @@ export function Editor({
             <X />
           </Button>
         </h2>
+        {form.path === "/grants" && (
+          <p className="attention">
+            {txt(
+              "每次保存都会换发密钥并撤销旧会话，停用账号也一样。",
+              "Every save rotates the key and revokes existing sessions, including when disabling this account.",
+            )}
+          </p>
+        )}
+        {form.path === "/release-policies" && (
+          <p className="hint">
+            {txt(
+              "手动触发需要操作员发起。失败策略选手动时会原地暂停，等待处理。",
+              "Manual trigger requires an operator. Manual failure handling pauses in place.",
+            )}
+          </p>
+        )}
         {form.editor === "asset" ? (
           <AssetFields
             asset={form.values.asset as import("./telemetry").Asset}
@@ -126,50 +146,98 @@ export function Editor({
         ) : form.editor === "rules" ? (
           <RuleFields rules={form.values} />
         ) : (
-          Object.entries(form.values).map(([k, v]) => (
-            <label key={k}>
-              {fields[k] || k}
-              {k === "targets" || k === "routes" ? (
-                <textarea name={k} defaultValue={JSON.stringify(v, null, 2)} />
-              ) : selects[k] ? (
-                <NativeSelect name={k} defaultValue={String(v)}>
-                  {selects[k].map((x: string) => (
-                    <option key={x} value={x}>
-                      {k === "os" ? systemName(x) : optionName(x)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              ) : typeof v === "boolean" ? (
-                <Input name={k} type="checkbox" defaultChecked={v} />
-              ) : (
-                <Input
-                  name={k}
-                  required={
-                    !Array.isArray(v) &&
-                    k !== "scope" &&
-                    !(
-                      form.path.startsWith("/nodes") &&
-                      ["host", "service", "machine"].includes(k)
-                    )
-                  }
-                  defaultValue={
-                    Array.isArray(v) ? v.join(",") : String(v ?? "")
-                  }
-                  placeholder={Array.isArray(v) ? phrase("多项用逗号隔开") : ""}
-                  step={k.endsWith("GB") ? "any" : undefined}
-                  min={
-                    k === "reset" || k === "warning"
-                      ? 1
-                      : k === "limitGB"
-                        ? 0
-                        : undefined
-                  }
-                  max={k === "reset" ? 31 : k === "warning" ? 100 : undefined}
-                  type={typeof v === "number" ? "number" : "text"}
-                />
-              )}
-            </label>
-          ))
+          Object.entries(form.values).map(([k, v]) =>
+            ["group", "groups", "grp"].includes(k) ? (
+              <GroupField
+                key={k}
+                kind={
+                  k === "grp" || form.path.startsWith("/subscriptions")
+                    ? "node"
+                    : "host"
+                }
+                name={k}
+                value={v}
+                label={fields[k]}
+              />
+            ) : ["permissions", "menus", "policy"].includes(k) ? (
+              <Choices
+                key={k}
+                name={k}
+                label={fields[k]}
+                values={v as string[]}
+                caps={form.caps}
+              />
+            ) : (
+              <label key={k}>
+                {fields[k] || k}
+                {k === "targets" || k === "routes" ? (
+                  <textarea
+                    name={k}
+                    defaultValue={JSON.stringify(v, null, 2)}
+                  />
+                ) : selects[k] ? (
+                  <NativeSelect name={k} defaultValue={String(v)}>
+                    {selects[k].map((x: string) => (
+                      <option key={x} value={x}>
+                        {k === "os" ? systemName(x) : optionName(x)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                ) : typeof v === "boolean" ? (
+                  <Input name={k} type="checkbox" defaultChecked={v} />
+                ) : (
+                  <Input
+                    name={k}
+                    readOnly={
+                      !!form.existing &&
+                      (form.path === "/roles"
+                        ? k === "name"
+                        : ["service", "environment"].includes(k))
+                    }
+                    required={
+                      !Array.isArray(v) &&
+                      k !== "scope" &&
+                      !(
+                        form.path.startsWith("/nodes") &&
+                        ["host", "service", "machine"].includes(k)
+                      )
+                    }
+                    defaultValue={
+                      Array.isArray(v) ? v.join(",") : String(v ?? "")
+                    }
+                    placeholder={
+                      Array.isArray(v) ? phrase("多项用逗号隔开") : ""
+                    }
+                    step={k.endsWith("GB") ? "any" : undefined}
+                    min={
+                      k === "window"
+                        ? 60
+                        : k === "days" ||
+                            k === "retention" ||
+                            k === "reset" ||
+                            k === "warning"
+                          ? 1
+                          : k === "limitGB"
+                            ? 0
+                            : undefined
+                    }
+                    max={
+                      k === "days" || k === "retention"
+                        ? 365
+                        : k === "window"
+                          ? 3600
+                          : k === "reset"
+                            ? 31
+                            : k === "warning"
+                              ? 100
+                              : undefined
+                    }
+                    type={typeof v === "number" ? "number" : "text"}
+                  />
+                )}
+              </label>
+            ),
+          )
         )}
         {error && <p role="alert">{error}</p>}
         <Button
@@ -234,7 +302,7 @@ export function Output({
                 <strong>{String(data.id)}</strong>
               </p>
             )}
-            <p className="select-all break-all rounded-lg bg-slate-100 p-3 font-mono">
+            <p className="select-all break-all rounded-lg p-3 font-mono">
               {secret}
             </p>
             <p role="status">{notice}</p>

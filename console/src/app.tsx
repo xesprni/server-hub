@@ -1,3 +1,4 @@
+const Reports = lazy(() => import("./governance/Reports"));
 import { lazy, Suspense } from "react";
 const DisplayAccess = lazy(() =>
   import("./governance/DisplayAccess").then((m) => ({
@@ -119,7 +120,11 @@ function App() {
                   ? (page === "hosts"
                       ? txt("主机运维", "Host operations") + " · "
                       : "") + (current?.name || current?.id || detail)
-                  : title}
+                  : state.view === "reports"
+                    ? txt("原始报告明细", "Raw reports")
+                    : state.view === "channels"
+                      ? txt("通知渠道", "Channels")
+                      : title}
               </h1>
               {page === "nodes" && state.canOpen("machines") && (
                 <Button variant="outline" onClick={() => edit(forms.machines)}>
@@ -158,10 +163,12 @@ function App() {
             />
           ) : !pages.length ? (
             <p>{phrase("此账号尚未分配菜单权限。")}</p>
-          ) : state.overview && !rows.length && !error && !last ? (
+          ) : !rows.length && !error && !last && !page.startsWith("routing") ? (
             <Loading />
           ) : state.overview && !rows.length ? (
             <StatePanel kind="empty" retry={refresh} />
+          ) : state.view === "reports" ? (
+            <Reports key={last} />
           ) : page.startsWith("routing") ? (
             <Routing
               sourcesOnly={page === "routing/sources"}

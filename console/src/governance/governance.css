@@ -144,3 +144,39 @@ button.fleet-kpi {
   align-items: flex-start;
   text-align: left;
 }
+
+.directory {
+  margin: 18px 0;
+  min-width: 0;
+}
+.directory .checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  max-height: 190px;
+  overflow: auto;
+  gap: 8px;
+  padding-block: 8px;
+}
+.directory .checks label {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.attention {
+  color: var(--status-warn);
+}
+.interactive {
+  cursor: pointer;
+}
+.interactive:hover td {
+  background: var(--bg-surface-hover);
+}
+.more-actions.dialog {
+  width: min(340px, 94vw);
+}
+.more-actions > div {
+  display: grid;
+  gap: 6px;
+}
+.more-actions .btn {
+  justify-content: start;
+}

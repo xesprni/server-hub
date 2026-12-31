@@ -6,6 +6,9 @@ export type Form = {
   path: string;
   values: Row;
   method?: string;
+  host?: string;
+  caps?: string[];
+  existing?: boolean;
   editor?: "rules" | "asset";
   send?: (v: Row) => Promise<unknown>;
 };

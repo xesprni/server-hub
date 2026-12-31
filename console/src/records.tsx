@@ -1,3 +1,7 @@
+import { More } from "./ui/More";
+import { GroupFilter } from "./governance/Groups";
+import { useAccess } from "./shell/Access";
+import { useState } from "react";
 import { TrafficFilter } from "./governance/TrafficFilter";
 import { phrase, txt } from "./locale";
 import { type Row, type RecordItem } from "./models";
@@ -31,10 +35,50 @@ export function Records({
   edit: (f: Form) => void;
   show: (r: Row) => void;
 }) {
+  const { canOpen } = useAccess();
+  const [group, setGroup] = useState(""),
+    [state, choose] = useState("");
+  const rows = visible.filter(
+    (r) => (!group || r.grp === group) && (!state || r.state === state),
+  );
+  const change = (r: RecordItem) => {
+    const form = forms[page];
+    const source = page === "roles" ? r : (r.settings as Row);
+    edit({
+      ...form,
+      existing: true,
+      values: Object.fromEntries(
+        Object.entries(form.values).map(([k, v]) => [k, source[k] ?? v]),
+      ),
+    });
+  };
   return (
     <>
       {page === "traffic" && <TrafficFilter />}
       <div className="toolbar">
+        {["hosts", "nodes"].includes(page) && (
+          <GroupFilter
+            kind={page === "hosts" ? "host" : "node"}
+            value={group}
+            onChange={setGroup}
+          />
+        )}
+        {page === "releases" && (
+          <select
+            aria-label={phrase("状态")}
+            value={state}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option value="">{txt("全部状态", "All states")}</option>
+            {Array.from(new Set([...visible.map((r) => r.state), state]))
+              .filter(Boolean)
+              .map((k) => (
+                <option key={k} value={k}>
+                  {present("state", k, {}, page).text}
+                </option>
+              ))}
+          </select>
+        )}
         <Search size={17} />
         <Input
           aria-label={phrase("搜索")}
@@ -43,7 +87,7 @@ export function Records({
           placeholder={phrase("搜索") + title}
         />
         <span>
-          {visible.length}
+          {rows.length}
           {phrase("条记录")}
         </span>
       </div>
@@ -76,8 +120,26 @@ export function Records({
             </tr>
           </thead>
           <tbody>
-            {visible.map((r, i) => (
-              <tr key={i}>
+            {rows.map((r, i) => (
+              <tr
+                key={i}
+                className="interactive"
+                onClick={(e) => {
+                  if (
+                    (e.target as Element).closest("button,a,dialog") ||
+                    window.getSelection()?.toString()
+                  )
+                    return;
+                  const link = e.currentTarget.querySelector("a");
+                  if (link) link.click();
+                  else if (
+                    page === "release-policies" ||
+                    (page === "roles" && r.name !== "root")
+                  )
+                    change(r);
+                  else show(r);
+                }}
+              >
                 {columns.split(" ").map((k) => {
                   const value = present(k, r[k], r, page);
                   return (
@@ -103,6 +165,12 @@ export function Records({
                   );
                 })}
                 <td>
+                  {(page === "release-policies" ||
+                    (page === "roles" && r.name !== "root")) && (
+                    <Button variant="outline" onClick={() => change(r)}>
+                      {phrase("编辑")}
+                    </Button>
+                  )}
                   {page === "display-grants" && (
                     <Button
                       variant="ghost"
@@ -118,7 +186,7 @@ export function Records({
                     </Button>
                   )}
                   {["nodes", "machines"].includes(page) && (
-                    <div className="flex gap-2">
+                    <More title={String(r.name ?? r.id)}>
                       {["rotate-key", "revoke"].map((action) => (
                         <Button
                           key={action}
@@ -139,14 +207,17 @@ export function Records({
                             : phrase("轮换")}
                         </Button>
                       ))}
-                    </div>
+                    </More>
                   )}
                   {["hosts", "monitor", "subscriptions", "releases"].includes(
                     page,
                   ) ? (
                     <a href={"/" + page + "/" + r.id}>{phrase("详情")}</a>
                   ) : page === "nodes" ? (
-                    <div className="flex gap-2">
+                    <div className="inline-flex gap-1">
+                      <Button variant="ghost" onClick={() => show(r)}>
+                        {txt("就绪详情", "Readiness")}
+                      </Button>
                       <Button
                         variant="outline"
                         onClick={() =>
@@ -170,18 +241,22 @@ export function Records({
                       >
                         {phrase("编辑")}
                       </Button>
-                      {can("deploy") && !!r.host && (
-                        <Button
-                          onClick={() =>
-                            edit({
-                              ...forms.releases,
-                              path: "/nodes/" + r.id + "/deploy-preview",
-                            })
-                          }
-                        >
-                          {phrase("发布")}
-                        </Button>
-                      )}
+                      {canOpen("releases") &&
+                        can("deploy") &&
+                        r.enabled === true &&
+                        !r.revoked &&
+                        !!r.host && (
+                          <Button
+                            onClick={() =>
+                              edit({
+                                ...forms.releases,
+                                path: "/nodes/" + r.id + "/deploy-preview",
+                              })
+                            }
+                          >
+                            {phrase("发布")}
+                          </Button>
+                        )}
                     </div>
                   ) : (
                     <Button variant="ghost" onClick={() => show(r)}>
@@ -193,7 +268,7 @@ export function Records({
             ))}
           </tbody>
         </Table>
-        {!visible.length && (
+        {!rows.length && (
           <EmptyRecords
             title={
               q
