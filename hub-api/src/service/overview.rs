@@ -90,6 +90,8 @@ impl Hub {
             if let Some(ids) = &switches {
                 row["switches"] = json!(ids);
             }
+            row["thresholds"] = crate::domain::metrics::thresholds(&h.rules);
+            row["trafficWarning"] = h.rules["traffic"]["warning"].clone();
             row["grp"] = json!(h.grp);
             row["timeout"] = json!(
                 h.rules["offline"]

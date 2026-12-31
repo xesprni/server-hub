@@ -1,3 +1,4 @@
+import { ioRates } from "./gauges.js";
 import { core, bucket, time } from "./metrics.js";
 const snapshot = (c) => ({
   host: c.host,
@@ -41,7 +42,7 @@ export function decide(host, cfg, peers, points, at) {
     quality,
   };
 }
-export function collect(cfg, samples, quality, at, step) {
+export function collect(cfg, samples, quality, at, step, observedAt) {
   const frame = (cfg.frames[at] ??= {
     host: cfg.host,
     generation: cfg.generation,
@@ -59,6 +60,8 @@ export function collect(cfg, samples, quality, at, step) {
       step,
       quality[i] === 1,
     );
+    if (s.source === "host" && Number.isSafeInteger(observedAt))
+      ioRates(cfg, b, s.detail?.disk, observedAt);
     // Keep the checkpoint small even for maliciously verbose diagnostic objects.
     if (JSON.stringify(b.detail).length > 1024) b.detail = { truncated: true };
     frame.values[s.source] = b;

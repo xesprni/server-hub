@@ -58,6 +58,9 @@ export interface Receipt {
 }
 export interface Point {
   outage?: boolean;
+  partial?: boolean;
+  intervals?: [number, number][];
+  outages?: [number, number][];
   at: number;
   value: number | null;
   gap?: number;

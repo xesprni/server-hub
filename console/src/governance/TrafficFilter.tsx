@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { phrase, txt } from "../locale";
 import { timeInput, zone } from "../presentation/terms";
 import { Button } from "../ui/button";
 import { Input } from "../ui/controls";
 
 export function TrafficFilter() {
+  const [invalid, flag] = useState(false);
   const query = new URLSearchParams(location.search);
   return (
     <form
@@ -11,16 +13,22 @@ export function TrafficFilter() {
       onSubmit={(e) => {
         e.preventDefault();
         const params = new URLSearchParams();
-        new FormData(e.currentTarget).forEach((v, k) => {
-          if (!v) return;
+        for (const [k, v] of new FormData(e.currentTarget)) {
+          if (!v) continue;
           const value = String(v);
-          params.set(
-            k,
-            k === "from" || k === "until"
-              ? String(Math.floor(Date.parse(value) / 1000))
-              : value,
-          );
-        });
+          if (k === "from" || k === "until") {
+            const seconds = Math.floor(Date.parse(value) / 1000);
+            if (!Number.isSafeInteger(seconds) || seconds < 0)
+              return flag(true);
+            params.set(k, String(seconds));
+          } else params.set(k, value);
+        }
+        if (
+          params.has("from") &&
+          params.has("until") &&
+          Number(params.get("from")) >= Number(params.get("until"))
+        )
+          return flag(true);
         location.search = params.toString();
       }}
     >
@@ -47,6 +55,14 @@ export function TrafficFilter() {
           />
         </label>
       ))}
+      {invalid && (
+        <p role="alert">
+          {txt(
+            "请使用有效日期，起始时间须早于结束时间。",
+            "Use valid dates with start before end.",
+          )}
+        </p>
+      )}
       <Button type="submit">{phrase("筛选")}</Button>
       {location.search && (
         <Button variant="outline" asChild>

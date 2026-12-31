@@ -1,3 +1,4 @@
+import { CursorTip } from "./CursorTip";
 import { useId, useMemo, useLayoutEffect, useRef, useState } from "react";
 import type { Plot } from "../../series";
 import { Trace, scale } from "./Trace";
@@ -57,7 +58,13 @@ export function Canvas({
         live,
       )
     : [];
-  const threshold = shared ? items[0].threshold : null;
+  const thresholds = shared
+    ? [
+        ...new Set(
+          items.map((i) => i.threshold).filter((t): t is number => t != null),
+        ),
+      ]
+    : [];
   const max = useMemo(
     () =>
       unit === "%"
@@ -66,7 +73,7 @@ export function Canvas({
             items.reduce(
               (v, it) =>
                 it.points.reduce(
-                  (m, p) => Math.max(m, p.value ?? 0),
+                  (m, p) => Math.max(m, p.peak ?? 0, p.value ?? 0),
                   Math.max(v, it.threshold ?? 0),
                 ),
               0,
@@ -249,12 +256,14 @@ export function Canvas({
                     fill={"url(#" + pattern + ")"}
                   />
                 ))}
-                {!!threshold && (
+                {thresholds.map((threshold) => (
                   <path
+                    key={threshold}
+                    data-threshold={threshold}
                     className="chart-threshold-line"
                     d={"M" + box.left + " " + y(threshold) + "H" + box.right}
                   />
-                )}
+                ))}
               </>
             )}
             {items.map((it, i) => (
@@ -299,26 +308,7 @@ export function Canvas({
             )}
           </svg>
           {cursor != null && (
-            <div className="cross-tip">
-              {timeLabel(cursor, span, true)} ·{" "}
-              {items.map((it, i) => {
-                const p = readingAt(it.points, cursor);
-                return (
-                  <span key={i}>
-                    <i
-                      className="carrier-swatch"
-                      style={{ background: it.color }}
-                    />
-                    {items.length > 1 && it.label + " "}
-                    {p?.value == null
-                      ? p?.outage
-                        ? phrase("中断")
-                        : phrase("缺测")
-                      : show(p.value, it.unit)}
-                  </span>
-                );
-              })}
-            </div>
+            <CursorTip items={items} cursor={cursor} span={span} />
           )}
           {!items.some((t) =>
             t.points.some((p) => p.value != null || p.outage),

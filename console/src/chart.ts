@@ -22,14 +22,18 @@ export function geometry(
     segment = "";
   }
   const joins = (a?: Point, b?: Point) =>
-    a?.value != null && b?.value != null && b.at - a.at <= 1.6 * (a.gap ?? 60);
+    a?.value != null &&
+    b?.value != null &&
+    !a.partial &&
+    !b.partial &&
+    b.at - a.at <= 1.6 * (a.gap ?? 60);
   for (const [i, p] of points.entries()) {
     if (p.value == null) {
       finish();
       continue;
     }
     if (!joins(points[i - 1], p)) finish();
-    const position = { x: x(p.at), y: y(p.value) };
+    const position = { x: x(p.intervals?.[0]?.[0] ?? p.at), y: y(p.value) };
     if (!segment && !joins(p, points[i + 1])) dots.push(position);
     segment +=
       (segment ? "L" : "M") +
@@ -41,7 +45,7 @@ export function geometry(
   return { peak, dots, path: segments.join(" "), x, y };
 }
 
-export function readingAt(data: Point[], at?: number) {
+export function readingAt<T extends Point>(data: T[], at?: number) {
   if (at == null) return data.at(-1);
   let lo = 0,
     hi = data.length;

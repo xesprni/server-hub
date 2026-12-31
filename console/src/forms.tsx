@@ -11,6 +11,10 @@ import type { Form } from "./forms-model";
 import type { Row } from "./models";
 import { Copy, X } from "lucide-react";
 const fields: Record<string, string> = {
+  warning: txt(
+    "流量提醒线（占月限额的百分比）",
+    "Usage warning (% of monthly quota)",
+  ),
   limitGB: phrase("服务器月限额（GB，0 不限，与节点订阅分开）"),
   reset: phrase("重置日（UTC 1 至 31，短月取月末）"),
   adjustGB: phrase("当期校正总量（GB，可负，替换原值）"),
@@ -152,8 +156,14 @@ export function Editor({
                   }
                   placeholder={Array.isArray(v) ? phrase("多项用逗号隔开") : ""}
                   step={k.endsWith("GB") ? "any" : undefined}
-                  min={k === "reset" ? 1 : k === "limitGB" ? 0 : undefined}
-                  max={k === "reset" ? 31 : undefined}
+                  min={
+                    k === "reset" || k === "warning"
+                      ? 1
+                      : k === "limitGB"
+                        ? 0
+                        : undefined
+                  }
+                  max={k === "reset" ? 31 : k === "warning" ? 100 : undefined}
                   type={typeof v === "number" ? "number" : "text"}
                 />
               )}

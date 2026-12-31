@@ -47,44 +47,14 @@ pub fn aggregate(values: &[V]) -> Result<BTreeMap<(String, i64), V>> {
 }
 pub fn accumulate(hours: &mut BTreeMap<(String, i64), V>, values: &[V]) -> Result<()> {
     for row in values {
+        if num(row, "n")? == 0 {
+            continue;
+        }
         let hour = num(row, "at")? / 3600 * 3600;
         let e = hours
             .entry((key(row, "source")?.to_string(), hour))
-            .or_insert(
-                json!({"n":0,"valid":0,"total":0.0,"peak":null,"bytes":0,"failed":0,"windows":0}),
-            );
-        for k in ["n", "failed", "bytes"] {
-            e[k] = json!(num(e, k)?.checked_add(num(row, k)?).ok_or(BAD)?)
-        }
-        e["windows"] = json!(num(e, "windows")? + 1);
-        let details = row["detail"]
-            .as_str()
-            .and_then(|s| serde_json::from_str::<V>(s).ok())
-            .unwrap_or(V::Null);
-        // Auxiliary gauges are the last observed sample in the hour, not averages.
-        if details.is_object() {
-            e["detail"] = details.clone();
-            e["detail"]["window"] = json!(3600);
-        }
-        let valid = num(e, "valid")?
-            .checked_add(details["valid"].as_i64().unwrap_or(num(row, "n")?))
-            .ok_or(BAD)?;
-        e["valid"] = json!(valid);
-        let seconds = details["window"].as_u64().unwrap_or(300).min(3600);
-        e["coverage"] =
-            json!((e["coverage"].as_f64().unwrap_or(0.) + seconds as f64 / 3600.).min(1.));
-        e["total"] = json!(e["total"].as_f64().unwrap_or(0.) + row["total"].as_f64().ok_or(BAD)?);
-        if row["peak"].is_number() {
-            e["peak"] = json!(
-                e["peak"]
-                    .as_f64()
-                    .unwrap_or(0.)
-                    .max(row["peak"].as_f64().ok_or(BAD)?)
-            );
-        }
-        if valid > 0 {
-            e["avg"] = json!(e["total"].as_f64().unwrap_or(0.) / valid as f64)
-        }
+            .or_insert_with(|| rollup::empty(3600));
+        rollup::frame(e, row)?;
     }
     Ok(())
 }
@@ -194,4 +164,77 @@ mod tests {
         map.extend(aggregate(&data).unwrap());
         assert_eq!(map[&("host".into(), 0)]["bytes"], 130);
     }
+}
+#[cfg(test)]
+mod resolution_tests {
+    use super::*;
+    fn sample(i: i64, n: i64, loss: f64, used: i64) -> V {
+        let detail = json!({"window":300,"valid":if loss==1.0{0}else{1},"loss":loss,"attempts":n,"ram":used,"memory":100,"rx":used,"system":{"gpu":used}});
+        json!({"at":i*300,"source":"probe","n":1,"failed":i64::from(loss==1.0),"bytes":0,"total":if loss==1.0{0}else{20},"peak":if loss==1.0{None}else{Some(20)},"detail":detail.to_string()})
+    }
+    #[test]
+    fn recovery_does_not_erase_prior_outages_or_peaks() {
+        let mut rows: Vec<_> = (0..11).map(|i| sample(i, 2, 1., 95)).collect();
+        rows.push(sample(11, 1, 0., 20));
+        let by = aggregate(&rows).unwrap();
+        let r = &by[&("probe".into(), 0)];
+        assert_eq!(r["detail"]["attempts"], 23);
+        assert_eq!(r["detail"]["outageWindows"], 11);
+        assert_eq!(r["detail"]["loss"], json!(22. / 23.));
+        assert_eq!(r["detail"]["maxLoss"], 1.0);
+        assert_eq!(r["coverage"], 1.);
+        for row in &mut rows {
+            row["source"] = json!("host")
+        }
+        let by = aggregate(&rows).unwrap();
+        let gauges = &by[&("host".into(), 0)]["detail"]["gauges"];
+        for key in ["memory", "rx", "gpu"] {
+            assert_eq!(gauges[key][3], 95.);
+            assert_eq!(gauges[key][0], 1065.)
+        }
+    }
+    #[test]
+    fn legacy_loss_cannot_be_weighted_without_counts() {
+        let rows = vec![sample(11, 0, 0., 5), sample(12, 2, 1., 2)];
+        let by = aggregate(&rows).unwrap();
+        assert_eq!(by.len(), 2);
+        assert!(by[&("probe".into(), 0)]["detail"]["loss"].is_null());
+        assert_eq!(by[&("probe".into(), 3600)]["detail"]["loss"], 1.);
+    }
+}
+
+// Only targets actually evaluated by the worker are projected. Recipients,
+// credentials and the rest of the policy never enter a monitoring snapshot.
+pub fn thresholds(rules: &V) -> V {
+    let mut result = json!({});
+    let mut set = |key: &str| {
+        if let Some(max) = rules["targets"][key]["max"]
+            .as_f64()
+            .or_else(|| rules["max"].as_f64())
+        {
+            result[key] = json!(max);
+        }
+    };
+    set("host");
+    for name in ["resources", "probes"] {
+        if let Some(list) = rules[name].as_array() {
+            for k in list.iter().filter_map(V::as_str) {
+                if name == "resources" {
+                    set(&format!("resource-{k}"))
+                } else {
+                    set(k)
+                }
+            }
+        }
+    }
+    result
+}
+#[test]
+fn only_active_maxima_are_visible() {
+    let rules = json!({"resources":["memory"],"probes":["a","b"],"max":40,"targets":{"a":{"max":0},"resource-memory":{"max":79},"resource-disk":{"max":81}}});
+    assert_eq!(
+        thresholds(&rules),
+        json!({"host":40.0,"a":0.0,"b":40.0,"resource-memory":79.0})
+    );
+    assert_eq!(thresholds(&json!({})), json!({}));
 }

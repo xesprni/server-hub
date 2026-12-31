@@ -43,7 +43,14 @@ export const Trace = memo(function Trace({
         : "var(--status-ok)";
   const bars = new Map<string, string>();
   const overflow: string[] = [];
+  const peaks: string[] = [],
+    lossPeaks: string[] = [];
   for (const p of points) {
+    const at = p.intervals?.[0]?.[0] ?? p.at;
+    if (p.peak != null && p.peak !== (p.value ?? null))
+      (loss && p.peak === 100 ? lossPeaks : peaks).push(
+        "M" + x(at).toFixed(2) + " " + y(p.peak).toFixed(2) + "h.1",
+      );
     if (p.value == null) continue;
     if (loss) {
       const key = stroke(p.value);
@@ -55,7 +62,7 @@ export const Trace = memo(function Trace({
         key,
         (bars.get(key) ?? "") +
           "M" +
-          (x(p.at) - half).toFixed(1) +
+          (x(at) - half).toFixed(1) +
           " " +
           b.base +
           "v-" +
@@ -66,9 +73,9 @@ export const Trace = memo(function Trace({
           b.base +
           "Z",
       );
-    } else if (threshold && p.value > threshold)
+    } else if (threshold != null && (p.peak ?? p.value) > threshold)
       overflow.push(
-        "M" + x(p.at).toFixed(2) + " " + y(p.value).toFixed(2) + "h.05",
+        "M" + x(at).toFixed(2) + " " + y(p.peak ?? p.value).toFixed(2) + "h.05",
       );
   }
   const area = path
@@ -138,10 +145,28 @@ export const Trace = memo(function Trace({
             </g>
           );
         })}
-      {threshold && single && (
+      {threshold != null && single && (
         <path
           className="chart-threshold-line"
           d={"M" + b.left + " " + y(threshold) + "H" + b.right}
+        />
+      )}
+      {lossPeaks.length > 0 && (
+        <path
+          className="loss-peaks"
+          d={lossPeaks.join(" ")}
+          stroke="var(--status-crit)"
+          strokeLinecap="round"
+          strokeWidth={3.5}
+        />
+      )}
+      {peaks.length > 0 && (
+        <path
+          className="bucket-peaks"
+          d={peaks.join(" ")}
+          stroke={loss ? "var(--series-loss)" : color}
+          strokeLinecap="round"
+          strokeWidth={3}
         />
       )}
       {loss ? (
@@ -191,7 +216,7 @@ export const Trace = memo(function Trace({
           ))}
           {last?.value != null && (
             <circle
-              cx={x(last.at)}
+              cx={x(last.intervals?.[0]?.[0] ?? last.at)}
               cy={y(last.value)}
               r="2.9"
               fill={color}

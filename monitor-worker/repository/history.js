@@ -66,6 +66,13 @@ export class History {
         source: r.source,
         detail: JSON.stringify({
           ...b.detail,
+          gauges: b.gauges,
+          minimum: b.minimum,
+          maxLoss: b.maxLoss,
+          outageWindows: b.outages ? 1 : 0,
+          ...(b.attempts
+            ? { attempts: b.attempts, loss: b.lost / b.attempts }
+            : {}),
           valid: b.valid ?? b.n,
           window: b.step,
         }),

@@ -7,6 +7,8 @@ import {
   renewal,
   finite,
   slow,
+  resourceHigh,
+  quotaHigh,
   cycles,
 } from "../../telemetry";
 import type { Tone } from "../../ui/status";
@@ -64,7 +66,7 @@ export function quota(h: Snapshot) {
       bytes(t?.bytes) +
       (t?.limit ? " / " + bytes(t.limit) : "") +
       (percent != null ? " (" + percent + "%)" : ""),
-    high: percent != null && percent >= 85,
+    high: quotaHigh(h),
   };
 }
 export const flags = {
@@ -72,9 +74,8 @@ export const flags = {
   risk: (h: Snapshot) => tone(h) !== "ok",
   offline: (h: Snapshot) => h.online === false,
   carrier: (h: Snapshot) =>
-    !!h.online && !!h.lines?.some((s) => !s.at || slow(s)),
-  resource: (h: Snapshot) =>
-    !!h.online && [h.cpu, h.memory, h.disk].some((n) => finite(n) && n >= 85),
+    !!h.online && !!h.lines?.some((s) => !s.at || slow(h, s)),
+  resource: (h: Snapshot) => !!h.online && resourceHigh(h),
   quota: (h: Snapshot) => quota(h).high,
   expiry: (h: Snapshot) => !!renewal(h.asset),
 };
@@ -91,7 +92,7 @@ export function tone(h: Snapshot): Tone {
     flags.quota(h) ||
     flags.expiry(h) ||
     h.alerts?.length ||
-    h.lines?.some(slow)
+    h.lines?.some((s) => slow(h, s))
   )
     return "warn";
   return h.lines?.some((s) => !s.at) ? "missing" : "ok";

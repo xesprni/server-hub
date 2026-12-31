@@ -104,6 +104,7 @@ export class State {
           seen: init.seen || {},
           stats: init.stats || {},
           latest: init.latest,
+          counters: init.counters,
           days: init.days,
           reminded: init.reminded,
         };

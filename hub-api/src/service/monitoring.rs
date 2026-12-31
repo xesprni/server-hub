@@ -56,6 +56,9 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
                             .is_some_and(|n| n.unsigned_abs() <= 9_007_199_254_740_991),
                     BAD,
                 )?;
+                if let Some(w) = t.get("warning") {
+                    ensure(w.as_i64().is_some_and(|n| (1..=100).contains(&n)), BAD)?;
+                }
                 let old = &h.rules["traffic"];
                 if old["adjust"] != t["adjust"] || old["reset"] != t["reset"] || t["renew"] == true
                 {
@@ -218,14 +221,19 @@ impl Hub {
                     recent(host, generation, num(v, "from")?, num(v, "until")?, None).await?;
                 let mut result = vec![];
                 for r in rows {
-                    let detail = r["detail"]
+                    let mut detail = r["detail"]
                         .as_str()
                         .and_then(|s| serde_json::from_str::<V>(s).ok())
-                        .unwrap_or(V::Null);
+                        .filter(V::is_object)
+                        .unwrap_or_else(|| json!({}));
                     let n = detail["valid"]
                         .as_f64()
                         .unwrap_or_else(|| r["n"].as_f64().unwrap_or(0.));
                     let value = r["total"].as_f64().filter(|_| n > 0.).map(|v| v / n);
+                    detail["valid"] = json!(n);
+                    for k in ["n", "peak", "failed"] {
+                        detail[k] = r[k].clone()
+                    }
                     result.push(
                         json!({"at":r["at"],"source":r["source"],"value":value,"detail":detail}),
                     );

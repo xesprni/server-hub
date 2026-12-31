@@ -9,6 +9,8 @@ import {
   lineName,
   risk,
   slow,
+  threshold,
+  exceeded,
   uptime,
   renewal,
 } from "../../telemetry";
@@ -18,11 +20,11 @@ import { Arc } from "../charts/Arc";
 export function Meter({
   value,
   color,
-  tick = false,
+  tick,
 }: {
   value: number | null | undefined;
   color: string;
-  tick?: boolean;
+  tick?: number;
 }) {
   return (
     <div className="bar-track">
@@ -33,7 +35,9 @@ export function Meter({
           background: color,
         }}
       />
-      {tick && <span className="bar-threshold-tick" />}
+      {tick != null && tick >= 0 && tick <= 100 && (
+        <span className="bar-threshold-tick" style={{ left: tick + "%" }} />
+      )}
     </div>
   );
 }
@@ -47,6 +51,7 @@ export function Usage({ h }: { h: Snapshot }) {
       </div>
       <Meter
         value={percent}
+        tick={h.trafficWarning ?? undefined}
         color={high ? "var(--status-crit)" : "var(--accent)"}
       />
     </>
@@ -82,7 +87,7 @@ export function LineMini({ h }: { h: Snapshot }) {
                   ? "is-missing"
                   : down
                     ? "is-outage"
-                    : slow(s)
+                    : slow(h, s)
                       ? "is-slow"
                       : "")
               }
@@ -124,8 +129,8 @@ export function Gauges({ h, ring = false }: { h: Snapshot; ring?: boolean }) {
         ] as const
       ).map(([key, name, id]) => {
         const value = h[key],
-          tone =
-            Number(value) >= 85 ? "crit" : Number(value) >= 75 ? "warn" : "",
+          max = threshold(h, key === "cpu" ? "host" : "resource-" + key),
+          tone = exceeded(value, max) ? "crit" : "",
           color = tone
             ? "var(--status-" + tone + ")"
             : "var(--metric-" + id + ")";
@@ -142,7 +147,7 @@ export function Gauges({ h, ring = false }: { h: Snapshot; ring?: boolean }) {
                 {format(value, "%")}
               </strong>
             </div>
-            <Meter value={value} color={color} tick />
+            <Meter value={value} color={color} tick={max} />
           </div>
         );
       })}

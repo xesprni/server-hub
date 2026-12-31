@@ -236,7 +236,14 @@ export class Monitor {
       [...samples, { source: "offline", ok: true }],
       at,
     );
-    collect(cfg, samples, quality, window?.at ?? core.bucket(v.at, step), step);
+    collect(
+      cfg,
+      samples,
+      quality,
+      window?.at ?? core.bucket(v.at, step),
+      step,
+      v.at,
+    );
     const viewers = this.live.audience(host, at);
     const dashboards = this.live.dashboards(host, cfg.generation ?? 0, at);
     remember(cfg, samples, at);

@@ -45,12 +45,14 @@ export function useDetail(
       try {
         const { rules, revision } = await monitoring.rules(id);
         const t = rules.traffic as
-          { limit: number; adjust: number; reset: number } | undefined;
+          | { limit: number; adjust: number; reset: number; warning?: number }
+          | undefined;
         edit({
           title: phrase("保存服务器月流量"),
           path: "/alert-rules",
           values: {
             limitGB: (t?.limit ?? 0) / 1e9,
+            warning: t?.warning ?? 100,
             reset: t?.reset ?? 1,
             adjustGB: (t?.adjust ?? 0) / 1e9,
             renew: false,
@@ -63,6 +65,7 @@ export function useDetail(
                 traffic: {
                   limit: Math.round(Number(v.limitGB) * 1e9),
                   reset: v.reset,
+                  warning: v.warning,
                   adjust: Math.round(Number(v.adjustGB) * 1e9),
                   renew: v.renew,
                 },

@@ -34,7 +34,7 @@ export function SyncReadout({
                   />
                   <span className="k">{item.label}</span>
                   <span className="v">
-                    {p?.outage
+                    {p?.outage && p.value == null
                       ? phrase("中断")
                       : p?.value == null
                         ? phrase("缺测")

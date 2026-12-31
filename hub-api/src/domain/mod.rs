@@ -3,6 +3,7 @@ pub mod metrics;
 mod models;
 pub mod rate;
 pub mod rollout;
+pub mod rollup;
 mod subscription;
 pub use identity::*;
 pub use models::*;

@@ -51,8 +51,16 @@ export function estimate(active, step, env) {
   );
   const checkpointWrites = expectedSamples + frames + 5760 + 288;
   const doLimit = Number(env.DO_WRITE_BUDGET || 100000);
+  // A rich host frame can be substantially larger than the series model.
+  // Sample the most recent in-memory checkpoint without querying D1.
+  const encoder = new TextEncoder();
+  const observed = active.reduce((total, h) => {
+    const recent = Object.values(h.frames || {}).at(-1)?.values;
+    return total + (recent ? encoder.encode(JSON.stringify(recent)).length : 0);
+  }, 0);
   const estimatedBytes =
-    (frames * 100 + records * 300) * Number(env.RETENTION_DAYS || 30);
+    Math.max(frames * 100 + records * 300, (observed * 86400) / step) *
+    Number(env.RETENTION_DAYS || 30);
   const peak = Math.max(
     writes / Number(env.WRITE_BUDGET || 100000),
     checkpointWrites / doLimit,

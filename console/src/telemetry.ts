@@ -5,6 +5,15 @@ export type PlotPoint = {
   value: number | null;
   gap?: number;
   outage?: boolean;
+  outageCount?: number;
+  peak?: number;
+  min?: number;
+  weight?: number;
+  coverage?: number;
+  legacy?: boolean;
+  partial?: boolean;
+  intervals?: [number, number][];
+  outages?: [number, number][];
 };
 export type Reading = {
   source: string;
@@ -46,6 +55,8 @@ export interface Snapshot extends RecordItem {
   id: string;
   grp: string;
   switches?: string[];
+  thresholds?: Record<string, number>;
+  trafficWarning?: number;
   os?: string;
   online?: boolean | null;
   timeout?: number;
@@ -94,17 +105,39 @@ export function uptime(v?: number) {
   );
 }
 export { targetName, lineName } from "./presentation/alerts";
-export const slow = (s: Reading) =>
-  s.ok === false || Number(s.loss) > 0 || Number(s.ms) >= 150;
-export function risk(h: Snapshot) {
+export const threshold = (h: Snapshot, k: string) =>
+  h.thresholds && Object.hasOwn(h.thresholds, k) && finite(h.thresholds[k])
+    ? h.thresholds[k]
+    : undefined;
+export const exceeded = (v: unknown, limit?: number) =>
+  finite(v) && limit != null && v > limit;
+export const resourceHigh = (h: Snapshot) =>
+  [
+    ["cpu", "host"],
+    ["memory", "resource-memory"],
+    ["disk", "resource-disk"],
+    ["rx", "resource-rx"],
+    ["tx", "resource-tx"],
+  ].some(([k, source]) => exceeded(h[k], threshold(h, source)));
+export const quotaHigh = (h: Snapshot) => {
   const t = h.traffic;
+  return (
+    !!t?.limit &&
+    finite(t.bytes) &&
+    t.bytes * 100 >= t.limit * (h.trafficWarning ?? 100)
+  );
+};
+export const slow = (h: Snapshot, s: Reading) =>
+  s.ok === false ||
+  Number(s.loss) > 0 ||
+  exceeded(s.ms, threshold(h, s.source));
+export function risk(h: Snapshot) {
   if (h.online === false) return phrase("离线");
   if (!h.online) return phrase("等待采集");
   if (h.lines?.some((s) => s.ok === false)) return phrase("线路中断");
-  if ([h.cpu, h.memory, h.disk].some((n) => finite(n) && n >= 85))
-    return phrase("资源紧张");
-  if (t?.limit && Number(t.bytes) >= t.limit * 0.85) return phrase("流量预警");
-  if (h.lines?.some(slow)) return phrase("线路波动");
+  if (resourceHigh(h)) return phrase("资源紧张");
+  if (quotaHigh(h)) return phrase("流量预警");
+  if (h.lines?.some((s) => slow(h, s))) return phrase("线路波动");
   if (renewal(h.asset)) return renewal(h.asset);
   if (h.alerts?.length) return phrase("告警中");
   if (h.lines?.some((s) => !s.at)) return phrase("线路缺测");

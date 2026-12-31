@@ -17,11 +17,23 @@ export function stats(points: PlotPoint[]) {
     .flatMap((p) => (p.value == null ? [] : [p.value]))
     .sort((a, b) => a - b);
   const n = vals.length;
+  let total = 0,
+    count = 0,
+    peak = -Infinity,
+    low = Infinity;
+  for (const p of points) {
+    if (p.value != null) {
+      total += p.value * (p.weight ?? 1);
+      count += p.weight ?? 1;
+    }
+    peak = Math.max(peak, p.peak ?? p.value ?? -Infinity);
+    low = Math.min(low, p.min ?? p.value ?? Infinity);
+  }
   return {
-    min: vals[0] ?? null,
-    peak: vals.at(-1) ?? null,
+    min: Number.isFinite(low) ? low : null,
+    peak: Number.isFinite(peak) ? peak : null,
     p95: vals[Math.ceil(0.95 * n) - 1] ?? null,
-    mean: n ? vals.reduce((s, v) => s + v, 0) / n : null,
+    mean: count ? total / count : null,
   };
 }
 export function ceiling(value: number) {
@@ -67,12 +79,27 @@ export function missing(
     if (prev && prev.outage === outage && prev.to === start) prev.to = end;
     else bands.push({ from: start, to: end, outage });
   };
-  if (!live && points.length && points[0].at - from > (points[0].gap ?? 300))
+  if (!live && points.length && points[0].at - from >= (points[0].gap ?? 300))
     add(from, points[0].at);
   for (const [i, p] of points.entries()) {
-    const end = Math.min(to, points[i + 1]?.at ?? p.at + (p.gap ?? 300));
-    if (p.value == null || p.outage) add(p.at, end, !!p.outage);
-    if (!live && i === points.length - 1 && to - end > (p.gap ?? 300))
+    const end = Math.min(to, points[i + 1]?.at ?? to, p.at + (p.gap ?? 300));
+    if (p.intervals?.length && (p.value != null || p.outages?.length)) {
+      let cursor = p.at;
+      for (const [a, b] of p.intervals) {
+        add(cursor, Math.min(end, a));
+        let start = Math.max(p.at, a);
+        for (const [x, y] of p.outages ?? []) {
+          if (y <= start || x >= b) continue;
+          if (p.value == null) add(start, Math.min(x, b, end));
+          add(Math.max(start, x), Math.min(y, b, end), true);
+          start = Math.max(start, y);
+        }
+        if (p.value == null) add(start, Math.min(end, b));
+        cursor = Math.max(cursor, b);
+      }
+      add(cursor, end);
+    } else if (p.value == null || p.outage) add(p.at, end, !!p.outage);
+    if (!live && i === points.length - 1 && to - end >= (p.gap ?? 300))
       add(end, to);
   }
   return bands;

@@ -52,11 +52,14 @@ export function useMonitor(host: string, timeout: number, hasReading: boolean) {
         notify(
           rows.length
             ? (hours > 744
-                ? phrase("长周期抽样")
+                ? txt("长周期汇总", "Long-range averages")
                 : hours > 24
                   ? phrase("小时汇总")
                   : phrase("近期汇总")) +
-                phrase("，空白处为缺测，辅助指标取窗口末次读数")
+                txt(
+                  "，空白为缺测，圆点标出更高峰值",
+                  ". Gaps mean no data. Dots mark peaks.",
+                )
             : phrase("此时段暂无历史样本"),
         );
       })

@@ -40,7 +40,7 @@ export function Monitor({
     [wide, setWide] = useState(false),
     [compare, overlay] = useState(false),
     [window, setWindow] = useState<number[]>(),
-    [inspection, open] = useState<{ title: string; index: number }>();
+    [inspection, open] = useState<{ title: string; id: string }>();
   const live = range === "live";
   const { lines, trends, times } = useMemo(() => {
     const { lines, trends } = series(points, host, live);
@@ -64,9 +64,10 @@ export function Monitor({
     zoom: (a: number, b: number) => setWindow([a, b]),
   };
   const plots = [...trends, ...lines.flatMap((l) => [l.latency, l.loss])];
+  const inspected = plots.find((plot) => plot.id === inspection?.id);
   const inspect = (t: Plot, name: string) => {
     move(undefined);
-    open({ title: host.id + " · " + name, index: plots.indexOf(t) });
+    open({ title: host.id + " · " + name, id: t.id });
   };
   const t = host.traffic;
   const resource = (item: Plot) => (
@@ -146,7 +147,7 @@ export function Monitor({
           <SyncReadout
             cursor={cursor}
             info={info}
-            span={axis[1] - axis[0]}
+            span={controls.axis[1] - controls.axis[0]}
             items={[
               ...lines.map((l) => ({
                 ...l.latency,
@@ -240,9 +241,9 @@ export function Monitor({
             </h2>
           </div>
           <div className="resources-grid">{trends.slice(6).map(resource)}</div>
-          {inspection && plots[inspection.index] && (
+          {inspection && inspected && (
             <Inspector
-              item={plots[inspection.index]}
+              item={inspected}
               title={inspection.title}
               range={ranges.find((r) => r.key === range)!.node}
               controls={controls}

@@ -1,7 +1,7 @@
 import { lineCode } from "../../presentation/alerts";
 import { useState } from "react";
 import { phrase, txt } from "../../locale";
-import type { Snapshot } from "../../telemetry";
+import { exceeded, type Snapshot } from "../../telemetry";
 import type { Plot, series } from "../../series";
 import { Pill } from "../../ui/status";
 import { Trend, Legend } from "../charts/Trend";
@@ -92,7 +92,7 @@ export function Paths({
               const s = host.lines?.find((s) => s.source === l.id);
               const missing = !host.online || !s?.at,
                 down = s?.ok === false,
-                slow = Number(s?.ms) >= 150,
+                slow = exceeded(s?.ms, l.latency.threshold),
                 loss = Number(s?.loss) > 0;
               const view = (t: Plot) => inspect(t, l.name + " · " + t.label);
               return (
@@ -116,6 +116,11 @@ export function Paths({
                         style={{ background: l.latency.color }}
                       />
                       <span className="carrier-title">{l.name}</span>
+                      {l.latency.threshold != null && (
+                        <span className="header-note">
+                          {txt("阈值", "Limit")} {l.latency.threshold} ms
+                        </span>
+                      )}
                       {l.id.toLowerCase() !== l.name.toLowerCase() && (
                         <span className="carrier-code truncate">
                           {lineCode(l.id)}
@@ -157,7 +162,7 @@ export function Paths({
               );
             })}
           </div>
-          <Legend threshold={150} />
+          <Legend />
         </>
       )}
     </>

@@ -1,3 +1,4 @@
+import { intervalPoint } from "./monitor/charts/interval";
 import { withGaps } from "./monitor/charts/model";
 import { phrase } from "./locale";
 import {
@@ -6,11 +7,13 @@ import {
   finite,
   lineName,
   targetName,
+  threshold,
   type PlotPoint,
   type Snapshot,
 } from "./telemetry";
 import type { Observation } from "./monitor/api";
 export type Plot = {
+  id: string;
   label: string;
   points: PlotPoint[];
   unit: string;
@@ -33,6 +36,7 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
     blue = "var(--blue)",
     amber = "var(--amber)";
   function chart(
+    metric: string,
     label: string,
     unit: string,
     source: string,
@@ -47,21 +51,35 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
     const interval = live
       ? times[Math.floor((times.length - 1) / 2)] || 60
       : 300;
-    const points = samples.map((s, i) => ({
-      at: s.at,
-      value: valid(fn(s, samples[i - 1])),
-      outage: s.detail?.loss === 1,
-      gap: Number(s.detail?.window) || interval,
-    }));
-    return { label, unit, points: withGaps(points), color };
+    const points = samples.map((s, i) =>
+      intervalPoint(s, metric, valid(fn(s, samples[i - 1])), interval, live),
+    );
+    const key =
+      source === "host"
+        ? metric === "cpu"
+          ? "host"
+          : "resource-" + metric
+        : source;
+    return {
+      id: source + ":" + metric,
+      label,
+      unit,
+      points: withGaps(points),
+      color,
+      threshold:
+        metric === "loss" || metric === "service"
+          ? undefined
+          : threshold(host, key),
+    };
   }
   const hostMetric = (
+    metric: string,
     name: string,
     unit: string,
     fn: (s: Observation, prev?: Observation) => unknown,
     color?: string,
   ) => {
-    trends.push(chart(name, unit, "host", fn, color));
+    trends.push(chart(metric, name, unit, "host", fn, color));
   };
   const disks = (s: Observation): Disk[] =>
     Array.isArray(s.detail?.disk)
@@ -69,20 +87,21 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
       : [];
   const ratio = (v: unknown, all: unknown) =>
     finite(v) && finite(all) && all > 0 ? (100 * v) / all : null;
-  hostMetric(phrase("CPU 使用率"), "%", (s) => s.value);
-  hostMetric(phrase("内存使用率"), "%", (s) =>
+  hostMetric("cpu", phrase("CPU 使用率"), "%", (s) => s.value);
+  hostMetric("memory", phrase("内存使用率"), "%", (s) =>
     ratio(s.detail?.ram, s.detail?.memory),
   );
-  hostMetric(phrase("磁盘使用率"), "%", (s) =>
+  hostMetric("disk", phrase("磁盘使用率"), "%", (s) =>
     Math.max(...disks(s).map((d) => 100 * (1 - d.free / d.size))),
   );
-  hostMetric(phrase("交换分区"), "%", (s) =>
+  hostMetric("swap", phrase("交换分区"), "%", (s) =>
     ratio(s.detail?.swap, s.detail?.swapTotal),
   );
-  hostMetric(phrase("网络下载"), "B/s", (s) => s.detail?.rx, blue);
-  hostMetric(phrase("网络上传"), "B/s", (s) => s.detail?.tx);
+  hostMetric("rx", phrase("网络下载"), "B/s", (s) => s.detail?.rx, blue);
+  hostMetric("tx", phrase("网络上传"), "B/s", (s) => s.detail?.tx);
   for (const k of ["read", "written"] as const)
     hostMetric(
+      k,
       k === "read" ? phrase("磁盘读取") : phrase("磁盘写入"),
       "B/s",
       (s, p) => {
@@ -112,7 +131,7 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
       },
       blue,
     );
-  hostMetric(phrase("系统负载 · 1 分钟"), "", (s) => s.detail?.load);
+  hostMetric("load", phrase("系统负载 · 1 分钟"), "", (s) => s.detail?.load);
   for (const [k, n, u] of [
     ["processes", phrase("进程数"), phrase(" 个")],
     ["connections", phrase("TCP 连接"), phrase(" 个")],
@@ -121,6 +140,7 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
     ["vram_bytes", phrase("显存占用"), "B"],
   ]) {
     const plot = chart(
+      k,
       n,
       u,
       "host",
@@ -136,7 +156,7 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
   for (const k of by.keys())
     if (k.startsWith("svc-"))
       trends.push(
-        chart(targetName(k), " %", k, (s) =>
+        chart("service", targetName(k), " %", k, (s) =>
           finite(s.value) ? s.value * 100 : null,
         ),
       );
@@ -150,7 +170,6 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
   trends.slice(0, 6).forEach((t, i) => {
     t.color =
       "var(--metric-" + ["cpu", "mem", "disk", "swap", "rx", "tx"][i] + ")";
-    if (i < 3) t.threshold = 85;
   });
   const lines = [...sources].map((k, i) => {
     const last = by.get(k)?.at(-1);
@@ -161,6 +180,7 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
       name: lineName(k, typeof carrier === "string" ? carrier : alias),
       latency: {
         ...chart(
+          "latency",
           phrase("延迟"),
           " ms",
           k,
@@ -171,11 +191,11 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
               : ["ct", "cu", "cm", "bgp"][i % 4]) +
             ")",
         ),
-        threshold: 150,
       },
       loss: {
         loss: true,
         ...chart(
+          "loss",
           phrase("丢包"),
           "%",
           k,

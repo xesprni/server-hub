@@ -72,7 +72,7 @@ export function Trend({
     () =>
       magnitude(
         item.unit,
-        item.points.reduce((n, p) => Math.max(n, p.value ?? 0), 0),
+        item.points.reduce((n, p) => Math.max(n, p.peak ?? 0, p.value ?? 0), 0),
       ).unit,
     [item],
   );
@@ -175,7 +175,7 @@ export function Legend({
           {txt("100% 丢包中断", "100% outage")}
         </span>
       )}
-      {!!level && (
+      {level != null && (
         <span className="legend-item">
           <span className="legend-swatch-threshold" />
           {txt("警戒阈值", "Threshold")} {level}
@@ -183,6 +183,54 @@ export function Legend({
         </span>
       )}
     </div>
+  );
+}
+function HistoryNote({
+  item,
+  from,
+  to,
+}: {
+  item: Plot;
+  from: number;
+  to: number;
+}) {
+  const samples = item.points.filter((p) => p.coverage != null);
+  const seconds = samples.reduce(
+    (n, p) =>
+      n +
+      Math.max(0, Math.min(to, p.at + (p.gap ?? 0)) - Math.max(from, p.at)) *
+        p.coverage!,
+    0,
+  );
+  const legacy = item.points.some((p) => p.legacy);
+  const outages = item.points.reduce(
+    (acc, p) => acc + (p.outageCount ?? Number(p.outage === true)),
+    0,
+  );
+  return (
+    <p className="header-note">
+      {outages > 0 && (
+        <span>
+          {txt("含中断的采集窗口", "Windows with outages")} {outages} ·{" "}
+        </span>
+      )}
+      {samples.length > 0 && (
+        <span>
+          {txt("来源窗口覆盖率", "Source window coverage")}{" "}
+          {Number(((100 * seconds) / Math.max(1, to - from)).toFixed(2))}%
+          ·{" "}
+        </span>
+      )}
+      {txt(
+        "曲线为窗口均值，圆点标出更高峰值。P95 按窗口均值计算。",
+        "Window means with higher peaks marked. P95 uses window means.",
+      )}
+      {legacy &&
+        txt(
+          " 部分旧记录只保留了主指标或末次读数，缺失统计不推算。",
+          " Some old records lack interval statistics. No values inferred.",
+        )}
+    </p>
   );
 }
 export function Inspector({
@@ -220,6 +268,7 @@ export function Inspector({
           </button>
         </div>
         <Stats item={item} large />
+        {!controls.live && <HistoryNote item={item} from={from} to={to} />}
         <Canvas items={[item]} controls={controls} height={290} inspector />
         <Legend item={item} controls={controls} />
         <footer className="actions justify-end">
