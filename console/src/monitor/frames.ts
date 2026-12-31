@@ -9,7 +9,12 @@ const sample = (s: unknown) =>
   s.source.length > 0 &&
   (s.ok == null || typeof s.ok === "boolean") &&
   optional(s.value) &&
-  (s.detail == null || record(s.detail));
+  (s.detail == null ||
+    (record(s.detail) &&
+      (s.detail.carrier == null || typeof s.detail.carrier === "string") &&
+      optional(s.detail.loss) &&
+      (s.detail.disk == null ||
+        (Array.isArray(s.detail.disk) && s.detail.disk.every(record)))));
 export const isFrame = (v: unknown): v is Frame =>
   record(v) &&
   Number.isSafeInteger(v.at) &&
@@ -18,8 +23,8 @@ export const isFrame = (v: unknown): v is Frame =>
 export const isSnapshot = (v: unknown): v is Snapshot =>
   record(v) &&
   typeof v.id === "string" &&
-  typeof v.online === "boolean" &&
-  Number.isSafeInteger(v.at) &&
+  ((v.online === null && v.at == null) ||
+    (typeof v.online === "boolean" && Number.isSafeInteger(v.at))) &&
   ["cpu", "memory", "disk", "rx", "tx", "uptime"].every((k) =>
     optional(v[k]),
   ) &&

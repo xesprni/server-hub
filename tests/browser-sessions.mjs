@@ -40,6 +40,7 @@ try {
     );
     console.log(label, "cleared", clean);
     assert(clean);
+    assert.equal(new URL(p.url()).pathname, "/");
   };
   for (const path of [
     "/audit-events",

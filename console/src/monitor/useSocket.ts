@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { backoff, retryLimit } from "./retry";
-import { lifetime } from "../client/session";
+import { lifetime, revalidate } from "../client/session";
 export type Stage =
   "idle" | "connecting" | "waiting" | "live" | "retry" | "revoked" | "paused";
 type Options<T> = {
@@ -133,7 +133,14 @@ export function useSocket<T>(options: Options<T>) {
           resetClock();
           set("live");
         };
-        ws.onclose = (e) => fail(e.code === 1008);
+        ws.onclose = (e) => {
+          if (stopped || mine !== epoch) return;
+          if (e.code === 1008) {
+            revalidate(scope);
+            return;
+          }
+          fail();
+        };
       } catch (e) {
         if (!stopped && mine === epoch)
           fail([401, 403].includes((e as { status: number }).status));
