@@ -1,5 +1,6 @@
 const route =
   /^\/(?:hosts|upgrades|notifications|quota-events|monitor|alerts|billing|releases|artifacts|release-policies|nodes|machines|subscriptions|traffic|roles|grants|display-grants|audit-events)(?:\/[a-zA-Z0-9_.-]+)?\/?$/;
+const routingPage = /^\/routing(?:\/sources)?\/?$/;
 function policy(env) {
   const origins = ["'self'"];
   if (env)
@@ -51,7 +52,11 @@ export default {
       );
     try {
       csp = policy(env);
-      const page = path === "/" || path === "/index.html" || route.test(path);
+      const page =
+        path === "/" ||
+        path === "/index.html" ||
+        route.test(path) ||
+        routingPage.test(path);
       const asset = /^\/assets\/[\w.-]+\.(?:css|js|svg|woff2|png)$/.test(path);
       if ((!page && !asset) || /\/v\d+(?:\/|$)/i.test(path))
         return error(404, "Not found");
