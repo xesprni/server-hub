@@ -108,6 +108,7 @@ services:
       PORTAL_ORIGIN: ${PORTAL_ORIGIN:-https://portal.example.invalid}
       CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-X-Portal-Client-IP}
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
+      PASSWORD_WORKERS: ${PASSWORD_WORKERS:-4}
       PORTAL_WRITES: ${PORTAL_WRITES:-0}
 volumes:
   data: {}

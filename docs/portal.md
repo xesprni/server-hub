@@ -34,6 +34,12 @@
 
 边缘先清除外部转发链，只从宿主提供的 clientAddress() 套接字适配器或 Workers 平台提供的 CF-Connecting-IP 取单一来源值。自建代理必须覆盖访客提供的头，内部每一跳只能追加它实际观察到的上游地址。后端仅在 TCP 对端受信时读取该头，合并多个字段并自右向左剥除受信代理，按最右非代理 IPv4 或 IPv6 地址限流。无效、空缺、超过 32 跳或全部受信时保守地使用对端地址。IPv4 映射地址归一化为 IPv4，转发格式只接受纯地址。每来源每分钟上限仍为 120 次写入。链路无可信来源时不要对公网开放共享代理。
 
+## 密码与会话并发
+
+PASSWORD_WORKERS 指定单进程并发密码任务数，支持 1 至 16，默认 4。等待队列额外容纳 32 个请求，最长 8 秒。估算内存时每个执行中的任务至少预留 19 MiB。密码哈希、校验与排队在事务之外执行。提交前按客户、会话、一次性凭证的顺序重新核对当前状态。启用和关闭验证器都会撤销既有会话，为当前设备重新签发凭证与 CSRF 挑战。因子操作按会话和客户分别限制，客户额度跨设备共享。
+
+对已过期或已撤销会话以及到期挑战，安排数据库所有者在低峰期按留存策略分批清理，独立保留安全事件。不要为清理任务扩大运行身份权限。新迁移保留既有视图权限，在 live_site 与 live_catalog 上启用 security_barrier，商品变更额外写入不含自由文本说明的结构化价格与规格快照。
+
 ## 运营权限
 
 所有商业动作需启用 COMMERCE_ENABLED=1、非流水线 scope、匹配菜单和对应权限。空菜单沿用既有按能力可见语义。后台写入提交 expected、reason 和 Idempotency-Key，冲突重新加载。Hub audit 同时记录已识别的拒绝操作，成功写入另追加 portal.operations，用 request_id 串联。
@@ -49,3 +55,6 @@
 先执行 README 的静态与编译检查，再构建带 local-mailbox 的门户调试程序。运行 python3 tests/portal_ci.py，LAB_CONTEXT 使用实际本机的 default 或 desktop-linux。它只创建随机命名的网络、数据卷、数据库和进程，在新建与模拟升级两个环境重复迁移、验证负权限、回退、核对实体、实测认证、运营开关和真实写入，并只清理自己创建的临时资源。Node 边缘测试对照每个已登记方法。
 
 Playwright 使用独立的回环服务与已构建边缘资源，需提供 PLAYWRIGHT、LAB_DB、PORTAL_MAILBOX、TEST_PORTAL、PORTAL_ORIGIN、TEST_HUB、CONSOLE_ORIGIN、BOOTSTRAP_KEY、REVIEWER 和 READER。只用隔离身份。REVIEWER 有品牌读取及发布权限，READER 有目录和客户只读权限且没有 PII 权限。先通过运营页配置真实节点组与至少一个包含 1 个月和 12 个月的上架方案。依次执行 node tests/portal-flows.mjs、node tests/portal-commerce.mjs、node tests/portal-matrix.mjs、node tests/portal-recovery.mjs 和 node tests/portal-ops-layout.mjs。前两者验证账户、交互和运营变更。矩阵覆盖 3 种语言、2 种主题和 3 种宽度下的 9 个页面，恢复脚本验证断网分包重试、键盘与 RTL。既有控制台脚本使用商业开关关闭的独立实例。
+
+
+补充复验时在独立实验库运行 python3 tests/portal_demo.py 验证默认样本与修改保护。只有显式调用 seed_empty_catalog 才会在空目录创建样本。部署样例使用专用业务组与独立分流方案。运行 tests/portal-operations.mjs 时使用 tests/commerce_groups.py 的 hosted() 在同一实验库创建纯商业身份与主机托管组，将返回值分别传入 SELLER 和 HOSTED_GROUP。tests/portal-design.mjs 检查窄屏轨道、静态与隐藏帧和访客文案。tests/portal-resilience.mjs 验证断网、局部恢复、隐私模式与语言回退。测试环境不得使用业务凭据。
