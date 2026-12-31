@@ -7,6 +7,8 @@ on:
       - "console/**"
       - "hub-api/**"
       - "monitor-worker/**"
+      - "portal/**"
+      - "portal-api/**"
       - "shared/**"
       - "tests/**"
       - "deploy/**"
@@ -36,6 +38,13 @@ jobs:
           npm install --prefix .local/tools --ignore-scripts --no-audit --no-fund wrangler@4.177.0
       - run: npm ci && npm run build
         working-directory: console
+      - run: npm ci --ignore-scripts && npm run build
+        working-directory: portal
+      - name: Verify public edge and disposable portal database roles
+        run: |
+          node --test tests/edge-routing.mjs tests/portal-edge.mjs
+          cargo build --locked -p portal-api --features local-mailbox
+          LAB_CONTEXT=default python3 tests/portal_ci.py
       - run: npm ci --ignore-scripts && node --check index.js && worker-build --release --no-opt
         working-directory: monitor-worker
       - run: python3 tests/layers.py
