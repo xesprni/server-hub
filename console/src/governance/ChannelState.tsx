@@ -5,9 +5,10 @@ type Status = {
   smtp_configured: boolean;
   independent: string[];
 };
-export function useChannels(host?: string) {
+export function useChannels(host?: string, refreshAt?: number) {
   return useQuery<Status>(
     host ? "/channels?host=" + encodeURIComponent(host) : undefined,
+    refreshAt,
   );
 }
 export function ChannelState({ id, data }: { id: string; data?: Status }) {

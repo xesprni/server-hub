@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "../hooks/useQuery";
 import { QueryState } from "../ui/QueryState";
 import { Button } from "../ui/button";
@@ -14,14 +15,36 @@ type Report = {
   unkeyed: boolean;
   clock_skew: boolean;
 };
-export default function Reports() {
+// The Hub parses both fields as signed i64. Preserve exact decimal strings
+// rather than rounding large identifiers through JavaScript Number.
+function positive(value: string) {
+  return (
+    /^[1-9]\d*$/.test(value) &&
+    value.length <= 19 &&
+    BigInt(value) <= 9223372036854775807n
+  );
+}
+
+export default function Reports({ refreshAt }: { refreshAt: number }) {
   const params = new URLSearchParams(location.search);
   const query = new URLSearchParams();
-  for (const k of ["node", "before"])
-    if (params.has(k)) query.set(k, params.get(k)!);
-  const page = useQuery<Report[]>("/traffic/reports?" + query);
+  const [node, change] = useState(params.get("node")?.trim() ?? "");
+  const [invalid, flag] = useState(false);
+  let invalidLink = false;
+  for (const k of ["node", "before"]) {
+    const values = params
+      .getAll(k)
+      .map((v) => v.trim())
+      .filter(Boolean);
+    if (!values.length) continue;
+    if (values.length > 1 || !positive(values[0])) invalidLink = true;
+    else query.set(k, values[0]);
+  }
+  const url = "/traffic/reports" + (query.size ? "?" + query : "");
+  const page = useQuery<Report[]>(invalidLink ? undefined : url, refreshAt);
   const last = page.data?.at(-1);
-  const next = new URLSearchParams(params);
+  const next = new URLSearchParams(query);
+  next.set("view", "reports");
   if (last) next.set("before", String(last.id));
   return (
     <section>
@@ -32,19 +55,44 @@ export default function Reports() {
         )}{" "}
         · {zone}
       </p>
-      <form className="actions" method="get" action="/traffic">
-        <input type="hidden" name="view" value="reports" />
+      <form
+        className="actions"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const id = node.trim();
+          if (id && !positive(id)) {
+            flag(true);
+            return;
+          }
+          const params = new URLSearchParams({ view: "reports" });
+          if (id) params.set("node", id);
+          location.assign("/traffic?" + params);
+        }}
+      >
         <input
           name="node"
-          type="number"
-          min={1}
+          type="text"
+          inputMode="numeric"
+          aria-invalid={invalid || undefined}
           placeholder={phrase("节点编号")}
           aria-label={phrase("节点编号")}
-          defaultValue={query.get("node") ?? ""}
+          value={node}
+          onChange={(e) => {
+            change(e.target.value);
+            flag(false);
+          }}
         />
         <Button>{txt("查询", "Search")}</Button>
         <a href="/traffic?view=reports">{txt("清除筛选", "Clear filters")}</a>
       </form>
+      {(invalidLink || invalid) && (
+        <p role="alert">
+          {txt(
+            "节点编号和翻页游标必须为正整数。请修改节点编号后重新查询，或清除筛选。",
+            "Node ID and page cursor must be positive integers. Correct the ID and search again, or clear filters.",
+          )}
+        </p>
+      )}
       <QueryState state={page} />
       {page.data &&
         (!page.data.length ? (

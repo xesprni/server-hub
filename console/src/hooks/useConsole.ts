@@ -114,7 +114,10 @@ export function useConsole() {
         (e as { status?: number }).status !== 401 &&
         (e as { status?: number }).status !== 403 &&
         currentRows.current.length &&
-        (page === "monitor" || page === "alerts" || page === "hosts")
+        (page === "monitor" ||
+          page === "alerts" ||
+          page === "hosts" ||
+          view === "channels")
       ) {
         setError(String(e));
         return;

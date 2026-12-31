@@ -203,9 +203,9 @@ function App() {
         ) : state.overview && !rows.length ? (
           <StatePanel kind="empty" retry={refresh} />
         ) : state.view === "channels" ? (
-          <Channels key={last} hosts={rows as Snapshot[]} />
+          <Channels refreshAt={last} hosts={rows as Snapshot[]} />
         ) : state.view === "reports" ? (
-          <Reports key={last} />
+          <Reports refreshAt={last} />
         ) : page.startsWith("routing") ? (
           <Routing
             sourcesOnly={page === "routing/sources"}

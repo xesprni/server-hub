@@ -6,10 +6,16 @@ import { channels } from "../presentation/alerts";
 import { QueryState } from "../ui/QueryState";
 import type { Snapshot } from "../telemetry";
 
-export default function Channels({ hosts }: { hosts: Snapshot[] }) {
+export default function Channels({
+  hosts,
+  refreshAt,
+}: {
+  hosts: Snapshot[];
+  refreshAt: number;
+}) {
   const [selected, select] = useState("");
   const host = hosts.find((h) => h.id === selected) ?? hosts[0];
-  const query = useChannels(host?.id);
+  const query = useChannels(host?.id, refreshAt);
   return (
     <>
       {host ? (
