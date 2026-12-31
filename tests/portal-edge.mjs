@@ -25,7 +25,7 @@ for (const [name, method, path] of manifest) {
       requests++;
       assert.equal(target, upstream + url);
       assert.equal(init.method, method);
-      assert.equal(init.redirect, "error");
+      assert.equal(init.redirect, "manual");
       assert.equal(init.headers.has("authorization"), false);
       assert.equal(init.headers.has("x-forwarded-for"), false);
       assert.equal(init.headers.get("cookie"), "__Host-portal=fixture");
@@ -56,6 +56,50 @@ for (const [name, method, path] of manifest) {
       );
       assert.equal(denied.status, 403);
     }
+  });
+}
+for (let status = 300; status < 400; status++) {
+  test(`upstream ${status} is rejected without following or forwarding`, async (t) => {
+    const calls = [];
+    t.mock.method(globalThis, "fetch", async (url, init) => {
+      calls.push([url, init.redirect]);
+      return new Response(status === 304 ? null : "upstream content", {
+        status,
+        headers: {
+          Location: "https://redirect.example.invalid/target",
+          "Set-Cookie": "unexpected=1",
+          "X-Upstream": "private",
+        },
+      });
+    });
+    const result = await edge.fetch(new Request(origin + "/api/products"), env);
+    assert.deepEqual(calls, [[upstream + "/products", "manual"]]);
+    assert.equal(result.status, 502);
+    for (const name of ["location", "set-cookie", "x-upstream"])
+      assert.equal(result.headers.has(name), false);
+    assert.equal(await result.text(), "");
+    assert.equal(result.headers.get("cache-control"), "private,no-store");
+    assert.equal(result.headers.get("x-content-type-options"), "nosniff");
+    assert.match(
+      result.headers.get("content-security-policy"),
+      /frame-ancestors 'none'/,
+    );
+  });
+}
+for (const status of [200, 299, 400]) {
+  test(`upstream ${status} preserves the API response`, async (t) => {
+    const get = t.mock.method(globalThis, "fetch", async () =>
+      Response.json({ status }, { status, headers: { ETag: '"sample"' } }),
+    );
+    const result = await edge.fetch(
+      new Request(origin + "/api/site-config"),
+      env,
+    );
+    assert.equal(get.mock.callCount(), 1);
+    assert.equal(get.mock.calls[0].arguments[1].redirect, "manual");
+    assert.equal(result.status, status);
+    assert.equal(result.headers.get("etag"), '"sample"');
+    assert.deepEqual(await result.json(), { status });
   });
 }
 test("default deny, version guards, origin and document routes", async () => {

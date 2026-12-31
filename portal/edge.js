@@ -93,15 +93,19 @@ export default {
       }
       if (Number(request.headers.get("content-length")) > 16384)
         return fail(413);
-      const init = { method, headers, redirect: "error" };
+      const init = { method, headers, redirect: "manual" };
       if (request.body) {
         init.body = request.body;
         init.duplex = "half";
       }
       try {
-        return secure(
-          await fetch(backend.origin + endpoint + url.search, init),
+        const upstream = await fetch(
+          backend.origin + endpoint + url.search,
+          init,
         );
+        // Reject the entire 3xx range before copying any upstream headers or body.
+        if (upstream.status >= 300 && upstream.status < 400) return fail(502);
+        return secure(upstream);
       } catch {
         return fail(503);
       }
