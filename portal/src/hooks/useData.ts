@@ -1,0 +1,29 @@
+import { useEffect, useState } from "react";
+import { read, ApiError } from "../client/http";
+import type { Context, Profile, Site, Offer } from "../client/types";
+export { change, bindProfile } from "../client/http";
+export const message = (e: unknown) =>
+  e instanceof ApiError ? e.message : "unknown";
+export const context = () => read<Context>("/auth/context");
+export const config = (lang: string) =>
+  read<Site>("/site-config?lang=" + encodeURIComponent(lang));
+export function useData<T>(path: string, revision = 0) {
+  const [state, set] = useState<{ path: string; data?: T; error?: string }>({
+    path,
+  });
+  useEffect(() => {
+    const ctl = new AbortController();
+    read<T>(path, ctl.signal)
+      .then((data) => {
+        if (!ctl.signal.aborted) set({ path, data });
+      })
+      .catch((e) => {
+        if (!ctl.signal.aborted) set({ path, error: message(e) });
+      });
+    return () => ctl.abort();
+  }, [path, revision]);
+  return state.path === path
+    ? state
+    : { path, data: undefined, error: undefined };
+}
+export type { Context, Profile, Site, Offer };

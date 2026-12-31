@@ -6,6 +6,7 @@ import { Drawer, Save } from "./Shared";
 import {
   dollars,
   languages,
+  mandatory,
   productForm,
   useWrite,
   type Item,
@@ -170,7 +171,7 @@ export function ProductDrawer({
                     <input
                       name={tag + "-title"}
                       maxLength={64}
-                      required={tag !== "zh-TW"}
+                      required={mandatory(tag)}
                       defaultValue={p?.translations[tag]?.title}
                     />
                   </label>
@@ -179,7 +180,7 @@ export function ProductDrawer({
                     <textarea
                       name={tag + "-description"}
                       maxLength={350}
-                      required={tag !== "zh-TW"}
+                      required={mandatory(tag)}
                       defaultValue={p?.translations[tag]?.description}
                     />
                   </label>

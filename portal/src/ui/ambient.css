@@ -1,0 +1,51 @@
+.ambient {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: clamp(720px, 88vh, 1000px);
+  overflow: clip;
+  pointer-events: none;
+  mask-image: linear-gradient(black 42%, transparent);
+  transform: translate3d(0, var(--drift, 0), 0);
+}
+.ambient i,
+.ambient canvas {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.ambient i {
+  inset: -16%;
+  inline-size: 132%;
+  block-size: 134%;
+  background:
+    radial-gradient(ellipse 32% 49% at 30% 32%, var(--bloom), transparent),
+    radial-gradient(ellipse 34% 46% at 72% 30%, var(--aqua), transparent);
+  animation: silk 17s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.ambient i:nth-child(2) {
+  background: radial-gradient(
+    ellipse 42% 26% at 53% 55%,
+    var(--indigo),
+    transparent
+  );
+  animation: silk 22s ease-in-out -7s infinite alternate-reverse;
+}
+.ambient.subtle {
+  opacity: 0.42;
+  block-size: min(680px, 78vh);
+}
+@keyframes silk {
+  0% {
+    transform: translate3d(-2%, 0, 0) rotate(-8deg) scale(1);
+  }
+  45% {
+    transform: translate3d(4%, 4%, 0) rotate(7deg) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-1%, -5%, 0) rotate(-3deg) scale(1.18);
+  }
+}

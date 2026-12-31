@@ -1,0 +1,48 @@
+.password {
+  position: relative;
+}
+.password .icon {
+  position: absolute;
+  inset-inline-end: 6px;
+  inset-block-start: 2.15rem;
+  color: var(--muted);
+}
+.password input {
+  padding-inline-end: 46px;
+}
+.strength {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-block: 10px 4px;
+}
+.strength i {
+  block-size: 4px;
+  background: var(--line);
+  border-radius: 5px;
+}
+.strength i[data-on="true"] {
+  background: var(--accent);
+}
+.strength[aria-valuenow="4"] i {
+  background: var(--ok);
+}
+.form {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+.form [role="alert"] {
+  font-size: 0.86rem;
+}
+.form label input,
+.form label select {
+  font-weight: 450;
+}
+.form [role="status"] {
+  color: var(--ok);
+}
+.form input[autocomplete="one-time-code"] {
+  letter-spacing: 0.13em;
+  font-family: var(--mono);
+}

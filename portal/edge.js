@@ -1,0 +1,98 @@
+const pages =
+  /^\/(?:index\.html|products(?:\/[a-z][a-z0-9-]{1,63})?|auth(?:\/(?:register|verify|recover|reset))?|account(?:\/(?:security|messages))?|finance|services|cart)?$/;
+const assets = /^\/assets\/[\w.-]+\.(?:js|css|woff2|svg)$/;
+const allowed = {
+  GET: /^\/(?:site-config|products(?:\/[a-z][a-z0-9-]{1,63})?|auth\/context|me(?:\/(?:sessions|security))?)$/,
+  POST: /^\/(?:auth\/(?:register|login|logout|verifications(?:\/confirm)?|recovery(?:\/confirm)?)|me\/(?:password|mfa\/(?:enroll|confirm|disable)|sessions\/(?:revoke-others|[a-f0-9-]{36}\/revoke)))$/,
+  PATCH: /^\/me$/,
+};
+function secure(response, immutable = false) {
+  const r = new Response(response.body, response);
+  r.headers.set(
+    "content-security-policy",
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+  );
+  r.headers.set("referrer-policy", "no-referrer");
+  r.headers.set("x-content-type-options", "nosniff");
+  r.headers.set(
+    "cache-control",
+    immutable && r.ok
+      ? "public,max-age=31536000,immutable"
+      : "private,no-store",
+  );
+  return r;
+}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url),
+      { pathname: path } = url;
+    const fail = (status) => secure(new Response(null, { status }));
+    if (
+      url.origin !== env.PORTAL_ORIGIN ||
+      /\/v\d+(\/|$)/i.test(path) ||
+      path.includes("%")
+    )
+      return fail(404);
+    const method = request.method;
+    if (path.startsWith("/api/")) {
+      const endpoint = path.slice(4);
+      if (!Object.hasOwn(allowed, method) || !allowed[method].test(endpoint))
+        return fail(404);
+      const backend = new URL(env.PORTAL_API);
+      if (
+        backend.origin !== env.PORTAL_API ||
+        !(
+          backend.protocol === "https:" ||
+          (backend.protocol === "http:" && backend.hostname === "127.0.0.1")
+        )
+      )
+        return fail(503);
+      if (method !== "GET" && request.headers.get("origin") !== url.origin)
+        return fail(403);
+      const headers = new Headers();
+      const session =
+        url.protocol === "https:"
+          ? "__Host-portal"
+          : "local_portal_" + url.port;
+      const cookies = (request.headers.get("cookie") || "")
+        .split(";")
+        .map((v) => v.trim())
+        .filter(
+          (v) =>
+            v.startsWith(session + "=") || v.startsWith(session + "-xsrf="),
+        );
+      if (cookies.length) headers.set("cookie", cookies.join("; "));
+      for (const k of [
+        "origin",
+        "x-portal-csrf",
+        "content-type",
+        "user-agent",
+        "if-none-match",
+      ]) {
+        const v = request.headers.get(k);
+        if (v) headers.set(k, v);
+      }
+      if (Number(request.headers.get("content-length")) > 16384)
+        return fail(413);
+      const init = { method, headers, redirect: "error" };
+      if (request.body) {
+        init.body = request.body;
+        init.duplex = "half";
+      }
+      try {
+        return secure(
+          await fetch(backend.origin + endpoint + url.search, init),
+        );
+      } catch {
+        return fail(503);
+      }
+    }
+    if (!["GET", "HEAD"].includes(method)) return fail(405);
+    if (pages.test(path))
+      return secure(
+        await env.ASSETS.fetch(new Request(url.origin + "/", { method })),
+      );
+    if (assets.test(path)) return secure(await env.ASSETS.fetch(request), true);
+    return fail(404);
+  },
+};

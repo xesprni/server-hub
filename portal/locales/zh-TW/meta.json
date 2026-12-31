@@ -1,1 +1,10 @@
-{"tag":"zh-TW","name":"繁體中文","english":"Chinese (Traditional)","short":"繁中","dir":"ltr","region":"asia","fallback":["zh-CN","en"],"aliases":["zh-Hant","zh-HK","zh-MO"]}
+{
+  "tag": "zh-TW",
+  "name": "繁體中文",
+  "english": "Chinese (Traditional)",
+  "short": "繁中",
+  "dir": "ltr",
+  "region": "asia",
+  "fallback": ["zh-CN", "en"],
+  "aliases": ["zh-Hant", "zh-HK", "zh-MO"]
+}

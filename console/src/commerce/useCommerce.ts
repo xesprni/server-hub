@@ -113,7 +113,16 @@ export function useWrite(done: () => void) {
   };
   return { busy, error, submit };
 }
-export const languages = ["zh-CN", "zh-TW", "en"];
+// Only locale metadata is shared with the separately built storefront.
+export const languages = Object.values(
+  import.meta.glob<{ tag: string }>("../../../portal/locales/*/meta.json", {
+    eager: true,
+    import: "default",
+  }),
+)
+  .map((pack) => pack.tag)
+  .sort((a, b) => Number(a === "en") - Number(b === "en"));
+export const mandatory = (tag: string) => tag === "zh-CN" || tag === "en";
 export function cents(value: string) {
   if (!/^\d{1,9}(\.\d{1,2})?$/.test(value))
     throw Error(txt("请输入有效的美元金额", "Enter a USD amount"));
@@ -136,7 +145,7 @@ export function productForm(v: FormData, initial?: Product) {
     const title = get(tag + "-title"),
       description = get(tag + "-description");
     if (title && description) translations[tag] = { title, description };
-    else if (!title && !description && tag === "zh-TW")
+    else if (!title && !description && !mandatory(tag))
       delete translations[tag];
     else
       throw Error(

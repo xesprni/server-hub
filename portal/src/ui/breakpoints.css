@@ -1,0 +1,103 @@
+@media (max-width: 1119px) {
+  .bar {
+    gap: 20px;
+  }
+  .bar nav {
+    font-size: 0.8rem;
+    gap: 16px;
+  }
+  .identity {
+    gap: 12px;
+  }
+  .bar .wordmark span {
+    max-inline-size: 9ch;
+  }
+  .tools {
+    gap: 1px;
+  }
+  .lang-switch {
+    padding-inline: 9px;
+  }
+  .bar.frame {
+    inline-size: calc(100% - 36px);
+  }
+}
+@media (min-width: 768px) and (max-width: 949px) {
+  .identity .primary,
+  .lang-switch svg:last-child,
+  .bar .wordmark span {
+    display: none;
+  }
+  .bar {
+    gap: 14px;
+  }
+  .bar nav {
+    gap: 12px;
+  }
+  .identity {
+    margin-inline-start: 4px;
+  }
+}
+@media (max-width: 767px) {
+  .bar nav,
+  .identity,
+  .topbar:not(.standalone)
+    .tools
+    > .icon:not(:has(.lucide-shopping-bag, .lucide-bell, .lucide-menu)),
+  .lang-switch span,
+  .lang-switch svg:last-child {
+    display: none;
+  }
+  .tools .lang-switch,
+  .mobile {
+    display: inline-flex;
+    justify-content: center;
+    padding: 0;
+    inline-size: 36px;
+    block-size: 36px;
+    background: none;
+    border: none;
+  }
+  .tools .lang-switch svg {
+    inline-size: 18px;
+  }
+  .bar {
+    gap: 8px;
+  }
+  .tools {
+    gap: 2px;
+  }
+  dialog,
+  .sheet {
+    inset-inline: 0;
+    inset-block: auto 0;
+    inline-size: 100%;
+    max-inline-size: none;
+    block-size: auto;
+    max-block-size: 90dvh;
+    border-start-start-radius: 22px;
+    border-start-end-radius: 22px;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    animation: rise 0.36s var(--ease);
+  }
+  .dialog-inner {
+    padding-block-end: calc(24px + env(safe-area-inset-bottom));
+  }
+  .dialog-inner::before {
+    content: "";
+    background: var(--strong);
+    inline-size: 36px;
+    block-size: 4px;
+    border-radius: 5px;
+    justify-self: center;
+  }
+  .sheet .notice {
+    min-block-size: 0;
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(100%);
+    }
+  }
+}

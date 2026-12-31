@@ -4,6 +4,7 @@ import { Button } from "../ui/button";
 import { useAccess } from "../shell/Access";
 import {
   languages,
+  mandatory,
   useList,
   useWrite,
   type Brands,
@@ -183,7 +184,7 @@ export function Branding({ refreshAt }: { refreshAt: number }) {
                     {txt("标语", "Slogan")} · {tag}
                     <input
                       name={tag}
-                      required={tag !== "zh-TW"}
+                      required={mandatory(tag)}
                       defaultValue={active.slogans[tag]}
                     />
                   </label>

@@ -1,0 +1,149 @@
+.account {
+  max-inline-size: 1000px;
+  padding-block: clamp(40px, 6vw, 80px);
+  display: grid;
+  gap: 28px;
+}
+.account > header,
+.account .panel header,
+.account nav,
+.verified,
+.verified small,
+.device,
+.event,
+.confirmation {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.account > header {
+  gap: 22px;
+  flex-wrap: nowrap;
+}
+.account > header > span {
+  flex: none;
+  background: var(--cta);
+  color: var(--on);
+  inline-size: 64px;
+  block-size: 64px;
+  display: grid;
+  place-items: center;
+  font-size: 1.6rem;
+  font-weight: 700;
+  border-radius: 50%;
+}
+.account > header bdi {
+  color: var(--text);
+  font-size: 0.89rem;
+}
+.account nav {
+  gap: clamp(15px, 3vw, 38px);
+  border-block-end: 1px solid var(--strong);
+  font-size: 0.9rem;
+  color: var(--text);
+  font-weight: 600;
+}
+.account nav a {
+  padding-block: 13px;
+  border-block-end: 2px solid transparent;
+}
+.account nav .active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.account h2 {
+  font-size: 1.3rem;
+}
+.account .panel p {
+  font-size: 0.9rem;
+}
+.account .panel header,
+.event {
+  justify-content: space-between;
+}
+.verified {
+  font-size: 0.88rem;
+}
+.verified small {
+  gap: 5px;
+  color: var(--ok);
+}
+.preferences {
+  max-inline-size: 660px;
+  inline-size: 100%;
+  justify-self: center;
+  gap: 24px;
+}
+.preferences .primary {
+  justify-self: start;
+}
+.security,
+.codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+.security {
+  align-items: start;
+}
+.codes {
+  padding: 18px;
+  border-radius: 12px;
+  background: var(--subtle);
+  gap: 12px;
+  font: 500 0.87rem var(--mono);
+}
+.qr {
+  inline-size: 180px;
+  block-size: 180px;
+  justify-self: center;
+  border-radius: 10px;
+}
+.seed {
+  justify-self: center;
+  font-family: var(--mono);
+}
+.device,
+.event,
+.confirmation {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: 17px;
+  padding-block-start: 17px;
+}
+.device > div {
+  flex: 1;
+}
+.device small {
+  display: block;
+}
+.device button {
+  min-block-size: 36px;
+  padding: 6px 13px;
+}
+.event time {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.confirmation p {
+  flex-basis: 100%;
+}
+@media (max-width: 767px) {
+  .security {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .account nav {
+    gap: 12px;
+    font-size: 0.8rem;
+  }
+  .device {
+    gap: 9px;
+  }
+  .device button {
+    font-size: 0.78rem;
+  }
+  .codes {
+    font-size: 0.8rem;
+    grid-template-columns: 1fr;
+  }
+}
