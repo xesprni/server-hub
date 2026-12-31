@@ -1,12 +1,13 @@
 \set ON_ERROR_STOP on
 \getenv password APP_KEY
+BEGIN;
 SELECT 'CREATE ROLE hub_app LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='hub_app') \gexec
 ALTER ROLE hub_app LOGIN NOINHERIT PASSWORD :'password';
 ALTER ROLE hub_app SET search_path = pg_catalog,public,pg_temp;
 SELECT format('GRANT CONNECT ON DATABASE %I TO hub_app',current_database()) \gexec
-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC,hub_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC,hub_app;
-ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE hub_owner IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC,hub_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE hub_owner IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC,hub_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE hub_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 REVOKE ALL ON SCHEMA public FROM PUBLIC,hub_app;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC,hub_app;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC,hub_app;
@@ -28,3 +29,4 @@ GRANT USAGE ON SEQUENCE public.audit_id_seq,public.artifacts_id_seq,public.relea
  public.routing_sources_id_seq,public.routing_history_id_seq,public.routing_plans_id_seq,
  public.routing_links_id_seq TO hub_app;
 GRANT UPDATE(status,sha,details) ON public.routing_history TO hub_app;
+COMMIT;

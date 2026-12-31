@@ -65,7 +65,7 @@ def migrate(exe):
             "-v",
             "ON_ERROR_STOP=1",
         ],
-        input=("GRANT USAGE ON SCHEMA" + grants).encode(),
+        input=("BEGIN; GRANT USAGE ON SCHEMA" + grants).encode(),
         check=True,
     )
 

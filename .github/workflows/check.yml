@@ -59,8 +59,13 @@ jobs:
           export BIND=127.0.0.1:19818 CONSOLE_ORIGIN=http://127.0.0.1:5173
           for i in $(seq 1 30); do docker exec "$LAB_DB" pg_isready -h 127.0.0.1 -U postgres && break || sleep 1; done
           docker exec "$LAB_DB" psql -U postgres -d hub -c 'CREATE EXTENSION pg_stat_statements'
-          target/debug/hub-api migrate
           export LAB_OWNER_URL="$DATABASE_URL"
+          export HUB_MIGRATION_KEY=$(openssl rand -hex 32)
+          export PORTAL_MIGRATION_KEY=$(openssl rand -hex 32)
+          export PORTAL_APP_KEY=$(openssl rand -hex 32)
+          docker exec -i -e HUB_MIGRATION_KEY -e PORTAL_MIGRATION_KEY -e PORTAL_APP_KEY "$LAB_DB" psql -X -v ON_ERROR_STOP=1 -U postgres -d hub <deploy/identities.sql
+          DATABASE_URL="postgres://hub_migrator:$HUB_MIGRATION_KEY@127.0.0.1:55432/hub" target/debug/hub-api migrate
+          unset HUB_MIGRATION_KEY PORTAL_MIGRATION_KEY PORTAL_APP_KEY
           export APP_KEY=$(openssl rand -hex 32)
           docker exec -i -e APP_KEY "$LAB_DB" psql -v ON_ERROR_STOP=1 -U postgres -d hub <deploy/runtime.sql
           export DATABASE_URL="postgres://hub_app:$APP_KEY@127.0.0.1:55432/hub"

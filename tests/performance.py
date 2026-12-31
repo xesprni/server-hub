@@ -72,7 +72,7 @@ try:
                 "-d",
                 database,
             ],
-            input=("GRANT USAGE ON SCHEMA" + grants).encode(),
+            input=("BEGIN; GRANT USAGE ON SCHEMA" + grants).encode(),
             check=True,
         )
         env.pop("BOOTSTRAP_KEY")

@@ -149,7 +149,7 @@ def scratch(kind):
             "-d",
             db,
         ],
-        input=("GRANT USAGE ON SCHEMA" + grants).encode(),
+        input=("BEGIN; GRANT USAGE ON SCHEMA" + grants).encode(),
         check=True,
     )
     print(db)
