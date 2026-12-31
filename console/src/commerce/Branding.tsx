@@ -193,13 +193,19 @@ export function Branding({ refreshAt }: { refreshAt: number }) {
                 </label>
                 <label>
                   {txt("标识路径 · 30 × 30 SVG", "Logo path · 30 × 30 SVG")}
-                  <textarea name="logo" required defaultValue={active.logo} />
+                  <textarea
+                    name="logo"
+                    maxLength={1024}
+                    required
+                    defaultValue={active.logo}
+                  />
                 </label>
                 {languages.map((tag) => (
                   <label key={tag}>
                     {txt("标语", "Slogan")} · {tag}
                     <input
                       name={tag}
+                      maxLength={96}
                       required={mandatory(tag)}
                       defaultValue={active.slogans[tag]}
                     />

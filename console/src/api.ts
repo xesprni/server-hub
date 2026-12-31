@@ -21,8 +21,9 @@ export function request<T = Row>(
   method = body ? "POST" : "GET",
   token = activeToken(),
   signal?: AbortSignal,
+  idempotencyKey?: string,
 ) {
-  return send<T>(path, body, method, token, signal);
+  return send<T>(path, body, method, token, signal, undefined, idempotencyKey);
 }
 async function send<T>(
   path: string,
@@ -31,6 +32,7 @@ async function send<T>(
   token: string | null,
   signal?: AbortSignal,
   signer?: Account,
+  idempotencyKey?: string,
 ): Promise<T> {
   const session = lifetime();
   const guard = AbortSignal.any([
@@ -42,9 +44,7 @@ async function send<T>(
     method,
     headers: {
       Authorization: "Bearer " + token,
-      ...(body && path.startsWith("/commerce/")
-        ? { "Idempotency-Key": crypto.randomUUID() }
-        : {}),
+      ...(body && idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       "Content-Type": "application/json",
     },
     redirect: "error",

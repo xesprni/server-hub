@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { request } from "../api";
 import { txt } from "../locale";
 import type { Row } from "../models";
@@ -21,13 +21,14 @@ export type Product = {
 export type Item = {
   id: string;
   listed: boolean;
+  routing_revision: number | null;
   revision: number;
   product: Product;
 };
 export type Shelf = {
   items: Item[];
   groups: string[];
-  plans: { id: number; group: string; name: string }[];
+  plans: { id: number; revision: number; group: string; name: string }[];
 };
 export type Brand = {
   name: string;
@@ -81,6 +82,11 @@ export function useList<T>(path: string, refresh: number) {
 export function useWrite(done: () => void) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  // An interrupted write may already be committed. Retry within this form
+  // only; a new form, method, resource, revision or payload is a new intent.
+  const intents = useRef(
+    new WeakMap<HTMLFormElement, { signature: string; key: string }>(),
+  );
   const submit = async (
     form: HTMLFormElement,
     path: string,
@@ -92,11 +98,21 @@ export function useWrite(done: () => void) {
     setBusy(true);
     setError("");
     try {
+      const body = { ...make(values), reason: values.get("reason") };
+      const signature = JSON.stringify([method, path, body]);
+      const last = intents.current.get(form);
+      const key =
+        last?.signature === signature ? last.key : crypto.randomUUID();
+      intents.current.set(form, { signature, key });
       await request(
         "/commerce/" + path,
-        { ...make(values), reason: values.get("reason") },
+        body,
         method,
+        undefined,
+        undefined,
+        key,
       );
+      intents.current.delete(form);
       done();
     } catch (e) {
       setError(
@@ -157,11 +173,14 @@ export function productForm(v: FormData, initial?: Product) {
     .map((months) => ({ months, minor: cents(get("usd" + months)) }));
   if (!prices.length)
     throw Error(txt("至少需要一个周期", "Add a price for at least one term"));
+  const plan = get("plan");
+  if (plan !== "none" && !/^[1-9]\d*$/.test(plan))
+    throw Error(txt("请选择分流方案", "Select a routing plan"));
   return {
     translations,
     prices,
     group_code: get("group"),
-    routing_id: Number(get("plan")) || null,
+    routing_id: plan === "none" ? null : Number(plan),
     slug: get("slug"),
     position: Number(get("position")),
     featured: v.has("featured"),

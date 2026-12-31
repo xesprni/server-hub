@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Package, Stamp } from "lucide-react";
+import { Plus, Package, Stamp, ChevronRight } from "lucide-react";
 import { txt } from "../locale";
 import { useAccess } from "../shell/Access";
 import { Button } from "../ui/button";
@@ -106,9 +106,12 @@ function Catalog({ refreshAt }: { refreshAt: number }) {
                 </small>
               ))}
             </span>
-            <Pill tone={i.listed ? "ok" : "missing"}>
-              {i.listed ? txt("在售", "Live") : txt("未上架", "Unlisted")}
-            </Pill>
+            <span className="commerce-plan-state">
+              <Pill tone={i.listed ? "ok" : "missing"}>
+                {i.listed ? txt("在售", "Live") : txt("未上架", "Unlisted")}
+              </Pill>
+              <ChevronRight aria-hidden="true" />
+            </span>
           </button>
         ))}
       </div>

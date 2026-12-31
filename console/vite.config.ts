@@ -46,5 +46,6 @@ const chunkAssets: Plugin = {
   },
 };
 export default defineConfig({
+  server: { fs: { allow: [".", "../portal/locales"] } },
   plugins: [tailwind(), rejectPrefix, chunkAssets],
 });

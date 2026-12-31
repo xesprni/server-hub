@@ -1,3 +1,4 @@
+import { RoutingLabel, RoutingField } from "./RoutingField";
 import { useState } from "react";
 import { txt } from "../locale";
 import { useAccess } from "../shell/Access";
@@ -81,8 +82,7 @@ export function ProductDrawer({
           </p>
           <p>
             {p.group_code} · {p.regions} · {p.clients} ·{" "}
-            {shelf.plans.find((x) => x.id === p.routing_id)?.name ??
-              txt("仅节点", "Nodes only")}
+            <RoutingLabel item={item} shelf={shelf} />
           </p>
           {p.prices.map((r) => (
             <p key={r.months}>
@@ -125,6 +125,7 @@ export function ProductDrawer({
                   <input
                     required
                     name="slug"
+                    maxLength={64}
                     pattern="[a-z][a-z0-9\-]{1,63}"
                     defaultValue={p?.slug}
                   />
@@ -133,6 +134,7 @@ export function ProductDrawer({
                   {txt("展示顺序", "Sort order")}
                   <input
                     name="position"
+                    max={2147483647}
                     type="number"
                     required
                     min={0}
@@ -200,6 +202,7 @@ export function ProductDrawer({
                       {n} {txt("个月", "months")} · USD
                       <input
                         inputMode="decimal"
+                        maxLength={12}
                         name={"usd" + n}
                         defaultValue={price ? dollars(price.minor) : ""}
                       />
@@ -223,6 +226,13 @@ export function ProductDrawer({
                       name={k}
                       type="number"
                       min={1}
+                      max={
+                        k === "period_days"
+                          ? 365
+                          : k === "devices"
+                            ? 10000
+                            : 1000000
+                      }
                       required
                       defaultValue={p?.[k]}
                     />
@@ -230,11 +240,21 @@ export function ProductDrawer({
                 ))}
                 <label>
                   {txt("覆盖区域", "Regions")}
-                  <input name="regions" required defaultValue={p?.regions} />
+                  <input
+                    name="regions"
+                    maxLength={128}
+                    required
+                    defaultValue={p?.regions}
+                  />
                 </label>
                 <label>
                   {txt("客户端", "Clients")}
-                  <input name="clients" required defaultValue={p?.clients} />
+                  <input
+                    name="clients"
+                    maxLength={128}
+                    required
+                    defaultValue={p?.clients}
+                  />
                 </label>
                 <label>
                   {txt("节点组", "Node group")}
@@ -252,25 +272,12 @@ export function ProductDrawer({
                     ))}
                   </select>
                 </label>
-                <label>
-                  {txt("分流方案", "Routing plan")}
-                  <select
-                    key={group}
-                    name="plan"
-                    defaultValue={
-                      group === p?.group_code ? (p.routing_id ?? "") : ""
-                    }
-                  >
-                    <option value="">{txt("仅节点", "Nodes only")}</option>
-                    {shelf.plans
-                      .filter((x) => x.group === group)
-                      .map((x) => (
-                        <option value={x.id} key={x.id}>
-                          {x.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
+                <RoutingField
+                  key={group}
+                  item={item}
+                  shelf={shelf}
+                  group={group}
+                />
               </div>
             </>
           ) : (

@@ -110,15 +110,6 @@ button.commerce-row:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (min-width: 768px) and (max-height: 880px) {
-  .rail-scroll:has(.nav-section:nth-child(5)) .nav-item {
-    height: 28px;
-  }
-  .rail-scroll:has(.nav-section:nth-child(5)) .nav-section {
-    margin-bottom: 6px;
-  }
-}
-
 .commerce-head {
   color: var(--ink-secondary);
   font-size: var(--text-xs);
@@ -150,4 +141,20 @@ button.commerce-row:hover {
   .commerce-columns {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.commerce-plan-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.commerce-plan-state > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--ink-tertiary);
+  flex: none;
+}
+.commerce-row:is(:hover, :focus-visible) .commerce-plan-state > svg {
+  color: var(--ink-primary);
 }
