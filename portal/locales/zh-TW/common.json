@@ -53,5 +53,7 @@
   "PASSWORD_POLICY": "密碼需要 10 至 128 個字元。",
   "SESSION_EXPIRED": "登入已過期，請重新登入。",
   "tryAgain": "重試",
-  "renderError": "無法顯示此頁面，請重試。"
+  "renderError": "無法顯示此頁面，請重試。",
+  "servicesGuest": "登入後可在這裡查看訂閱、追蹤流量及取得用戶端匯入指南。購買功能將於下一階段開放。",
+  "financeGuest": "登入後可在這裡查詢餘額、訂單和收據。儲值與付款將於下一階段開放。"
 }

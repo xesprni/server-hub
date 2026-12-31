@@ -11,6 +11,7 @@ export function Ambient({ home }: { home: boolean }) {
     const el = canvas.current,
       ctx = el?.getContext("2d");
     if (!home || !ctx || !el) return;
+    const surface = layer.current;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const light = theme === "light",
       low = navigator.hardwareConcurrency <= 2;
@@ -26,20 +27,22 @@ export function Ambient({ home }: { home: boolean }) {
     ];
     const render = (time: number) => {
       frame = 0;
-      if (!still && !document.hidden && scrollY < h)
-        frame = requestAnimationFrame(render);
+      if (document.hidden || !w || !h) return;
+      if (!still && scrollY < h) frame = requestAnimationFrame(render);
       if (time && time - last < 15) return;
       last = time;
       ctx.clearRect(0, 0, w, h);
       const scroll = still ? 0 : Math.min(scrollY, h);
-      layer.current?.style.setProperty("--drift", -scroll * 0.105 + "px");
+      surface?.style.setProperty("--drift", -scroll * 0.105 + "px");
       if (!still && scroll >= h) return;
+      const narrow = w < 768;
+      ctx.globalAlpha = narrow ? 0.45 : 1;
       ctx.lineWidth = 1;
       arcs.forEach(([cx, cy, rx, ry], i) => {
         const a = cx * w,
-          b = cy * h,
+          b = (narrow ? 0.74 + (cy - 0.96) * 0.3 : cy) * h,
           r = rx * w,
-          s = ry * h;
+          s = ry * h * (narrow ? 0.3 : 1);
         ctx.strokeStyle = light
           ? "rgba(69,114,250,.115)"
           : "rgba(142,176,255,.19)";
@@ -65,18 +68,24 @@ export function Ambient({ home }: { home: boolean }) {
     };
     const start = () => {
       cancelAnimationFrame(frame);
+      frame = 0;
+      if (document.hidden) return;
       const scale = Math.min(devicePixelRatio || 1, 1.5);
       w = el.clientWidth;
       h = el.clientHeight;
-      el.width = w * scale;
-      el.height = h * scale;
+      if (!w || !h) return;
+      const width = Math.round(w * scale),
+        height = Math.round(h * scale);
+      if (!width || !height) return;
+      if (el.width !== width) el.width = width;
+      if (el.height !== height) el.height = height;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       el.dataset.motion = still ? "static" : "orbit";
       render(0);
     };
     start();
     const resume = () => {
-      if (!still && scrollY < h && !frame)
+      if (!document.hidden && !still && w && h && scrollY < h && !frame)
         frame = requestAnimationFrame(render);
     };
     window.addEventListener("scroll", resume, { passive: true });
@@ -90,6 +99,7 @@ export function Ambient({ home }: { home: boolean }) {
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", resume);
+      surface?.style.removeProperty("--drift");
       window.removeEventListener("resize", start);
       document.removeEventListener("visibilitychange", start);
       reduced.removeEventListener("change", updateMotion);

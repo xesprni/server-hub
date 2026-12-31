@@ -53,5 +53,7 @@
   "PASSWORD_POLICY": "密码需要 10 至 128 个字符。",
   "SESSION_EXPIRED": "登录已过期，请重新登录。",
   "tryAgain": "重试",
-  "renderError": "无法显示此页面，请重试。"
+  "renderError": "无法显示此页面，请重试。",
+  "servicesGuest": "登录后可在这里查看订阅、跟踪流量并获取客户端导入指南。购买功能将在下一阶段开放。",
+  "financeGuest": "登录后可在这里查询余额、订单和收据。充值与支付将在下一阶段开放。"
 }

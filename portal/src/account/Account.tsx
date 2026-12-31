@@ -5,7 +5,7 @@ import { BadgeCheck } from "lucide-react";
 import { usePortal } from "../ui/session";
 import { languages, useI18n } from "../i18n";
 import { message, change, type Profile } from "../hooks/useData";
-import { Empty } from "../ui/Shell";
+import { Empty } from "../ui/Empty";
 import "./account.css";
 import "../ui/fields.css";
 const Security = page("Security", () => import("./Security"));

@@ -165,11 +165,12 @@ function Bento({ rows }: { rows: Offer[] }) {
           <h3>{t("payments")}</h3>
           <p>{t("payText")}</p>
           <div className="cards">
-            {["Visa / Mastercard", "Crypto", "Wise", t("balance")].map((c) => (
+            {["Visa / Mastercard", "Crypto", "Wise"].map((c) => (
               <bdi key={c} dir="ltr">
                 {c}
               </bdi>
             ))}
+            <bdi>{t("balance")}</bdi>
           </div>
         </article>
         <article className="glass">

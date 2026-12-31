@@ -53,5 +53,7 @@
   "PASSWORD_POLICY": "Use 10 to 128 characters for your password.",
   "SESSION_EXPIRED": "Session expired. Sign in again.",
   "tryAgain": "Try again",
-  "renderError": "Unable to display this page. Try again."
+  "renderError": "Unable to display this page. Try again.",
+  "servicesGuest": "Sign in to see subscriptions, track data usage and find app import guides once purchases open in the next release.",
+  "financeGuest": "Sign in to view your balance, orders and receipts once top-ups and payments open in the next release."
 }

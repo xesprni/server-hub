@@ -1,3 +1,4 @@
+import { Empty } from "./Empty";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -11,11 +12,6 @@ import {
   Bell,
   Menu,
   X,
-  CircleUser,
-  ArrowRight,
-  Wallet,
-  Layers,
-  Inbox,
 } from "lucide-react";
 import { useI18n, languages, meta } from "../i18n";
 import { usePortal } from "./session";
@@ -150,49 +146,6 @@ export function Sheet({ close }: { close: () => void }) {
     <Panel title={t("cart")} close={close} drawer>
       <Empty area="cart" done={close} />
     </Panel>
-  );
-}
-export function Empty({ area, done }: { area: string; done?: () => void }) {
-  const { profile } = usePortal(),
-    { t } = useI18n();
-  const Icon =
-    area === "cart"
-      ? ShoppingBag
-      : area === "finance"
-        ? Wallet
-        : area === "messages"
-          ? Inbox
-          : area === "account"
-            ? CircleUser
-            : Layers;
-  const guest = !profile && !["cart", "notFound"].includes(area);
-  return (
-    <section className="notice">
-      <div className="symbol">
-        <Icon />
-      </div>
-      <h1>{t(area === "cart" ? "cartEmpty" : area)}</h1>
-      {area !== "notFound" && <p>{t(guest ? "signInText" : area + "Text")}</p>}
-      <div className="buttons">
-        {guest && (
-          <Link
-            className="primary"
-            to={"/auth?next=" + (area === "messages" ? "account" : area)}
-            onClick={done}
-          >
-            {t("signin")}
-          </Link>
-        )}
-        <Link
-          className={guest ? "secondary" : "primary"}
-          to="/products"
-          onClick={done}
-        >
-          {t("explore")}
-          <ArrowRight className="forward" />
-        </Link>
-      </div>
-    </section>
   );
 }
 const links = ["home", "products", "services", "finance", "account"];

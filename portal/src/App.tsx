@@ -18,7 +18,8 @@ import {
 } from "./hooks/useData";
 import { format, I18n, initial, locale, meta, usePack } from "./i18n";
 import { Store } from "./ui/session";
-import { Header, Sheet, Emblem, Empty } from "./ui/Shell";
+import { Empty } from "./ui/Empty";
+import { Header, Sheet, Emblem } from "./ui/Shell";
 import { saveTheme, favicon } from "./ui/preferences";
 import {
   page,
