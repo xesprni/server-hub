@@ -12,6 +12,7 @@ import {
   ScrollText,
 } from "lucide-react";
 export const nav = [
+  ["monitor", "监控总览", "monitor", Activity, "id grp os seen"],
   ["hosts", "主机", "hosts", Server, "id grp os arch version seen policy"],
   ["upgrades", "探针升级", "upgrade", Archive, "id version hosts state step"],
   [
@@ -28,7 +29,6 @@ export const nav = [
     ArrowLeftRight,
     "subscription period_start used at",
   ],
-  ["monitor", "监控与告警", "monitor", Activity, "id grp os seen"],
   [
     "releases",
     "发布与审批",

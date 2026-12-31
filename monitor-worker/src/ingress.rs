@@ -15,6 +15,7 @@ pub const ROUTES: &[&str] = &[
     "/configure",
     "/settings",
     "/history",
+    "/snapshot",
     "/incidents",
     "/ticket",
     "/usage",

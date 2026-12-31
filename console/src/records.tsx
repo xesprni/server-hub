@@ -2,6 +2,7 @@ import { type Row, type RecordItem, time } from "./models";
 import { Table, Input, Badge } from "./ui/controls";
 import { Button } from "./ui/button";
 import { forms, type Form } from "./forms-model";
+import { targetName } from "./telemetry";
 import { Search } from "lucide-react";
 const labels: Record<string, string> = {
   owner: "所有者",
@@ -57,23 +58,25 @@ const labels: Record<string, string> = {
 const display = (k: string, v: unknown) =>
   v == null
     ? "—"
-    : k === "seen" ||
-        k === "expires" ||
-        k === "delivered" ||
-        k === "period_start" ||
-        (k === "at" && typeof v === "number")
-      ? time(Number(v))
-      : k === "at"
-        ? new Date(String(v)).toLocaleString()
-        : Array.isArray(v)
-          ? v.join(" · ")
-          : typeof v === "boolean"
-            ? v
-              ? "是"
-              : "否"
-            : typeof v === "object"
-              ? JSON.stringify(v)
-              : String(v);
+    : k === "source" && typeof v === "string"
+      ? targetName(v)
+      : k === "seen" ||
+          k === "expires" ||
+          k === "delivered" ||
+          k === "period_start" ||
+          (k === "at" && typeof v === "number")
+        ? time(Number(v))
+        : k === "at"
+          ? new Date(String(v)).toLocaleString()
+          : Array.isArray(v)
+            ? v.join(" · ")
+            : typeof v === "boolean"
+              ? v
+                ? "是"
+                : "否"
+              : typeof v === "object"
+                ? JSON.stringify(v)
+                : String(v);
 export function Records({
   page,
   title,

@@ -57,6 +57,8 @@ pub fn routes() -> Router<Hub> {
         ("post", "/upgrades", "newUpgrade"),
         ("get", "/upgrades", "upgrades"),
         ("post", "/monitor-ticket", "ticket"),
+        ("get", "/monitor-overview", "overview"),
+        ("get", "/metrics/trends", "trends"),
         ("get", "/metrics", "metrics"),
         ("get", "/metrics/summary", "summary"),
         ("put", "/monitor-settings", "monitorSettings"),

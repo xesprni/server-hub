@@ -103,6 +103,8 @@ export class State {
           sources: init.sources || [],
           seen: init.seen || {},
           stats: init.stats || {},
+          latest: init.latest,
+          days: init.days,
         };
         await tx.put(key, cfg);
       }

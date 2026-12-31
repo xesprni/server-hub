@@ -38,7 +38,7 @@ pub async fn recent(
 ) -> Result<Vec<V>> {
     let mut out = vec![];
     let mut epochs = Epochs::from([(host.to_owned(), generation)]);
-    pages(&mut epochs, from, until, source, |v| {
+    read_pages(&mut epochs, from, until, source, false, |v| {
         out.push(v);
         Ok(())
     })
@@ -51,6 +51,16 @@ pub async fn pages(
     from: i64,
     until: i64,
     source: Option<&str>,
+    add: impl FnMut(V) -> Result<()>,
+) -> Result<()> {
+    read_pages(epochs, from, until, source, true, add).await
+}
+async fn read_pages(
+    epochs: &mut Epochs,
+    from: i64,
+    until: i64,
+    source: Option<&str>,
+    require_complete: bool,
     mut add: impl FnMut(V) -> Result<()>,
 ) -> Result<()> {
     ensure(until > from && until - from <= 32 * 86400, BAD)?;
@@ -67,7 +77,7 @@ pub async fn pages(
         let pending = response["pending"].as_array().ok_or(DOWN)?;
         epochs.retain(|host, g| {
             response["epochs"][host.as_str()] == *g
-                && (source.is_some() || !pending.iter().any(|p| p == host))
+                && (!require_complete || source.is_some() || !pending.iter().any(|p| p == host))
         });
         let V::Array(rows) = response["rows"].clone() else {
             return Err(DOWN);

@@ -45,6 +45,11 @@ export function Host({
     <>
       {dialog}
       <div className="actions">
+        {can("monitor") && (
+          <Button asChild>
+            <a href={"/monitor/" + host}>查看监控</a>
+          </Button>
+        )}
         {[
           ["monitor", "summary", "系统概况"],
           ["diagnose", "processes", "进程"],

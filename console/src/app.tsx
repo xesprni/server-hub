@@ -14,6 +14,9 @@ import { Detail } from "./detail";
 import { Records } from "./records";
 import { Button } from "./ui/button";
 import "./style.css";
+import "./monitor.css";
+import { Overview } from "./overview";
+import type { Snapshot } from "./telemetry";
 const logo = (
   <div className="brand">
     <Layers size={24} />
@@ -120,6 +123,9 @@ function App() {
               {detail}
             </>
           )}
+          {import.meta.env.VITE_DEMO === "1" && (
+            <small className="demo">本机演示数据</small>
+          )}
           <span className="ml-auto">
             {busy
               ? "操作中…"
@@ -174,6 +180,12 @@ function App() {
           {error && <p role="alert">{error}</p>}
           {!pages.length ? (
             <p>此账号尚未分配菜单权限。</p>
+          ) : page === "monitor" && !selected ? (
+            <Overview
+              rows={rows as Snapshot[]}
+              loading={!last && !error}
+              error={error}
+            />
           ) : selected && current ? (
             <Detail
               actor={me.name}

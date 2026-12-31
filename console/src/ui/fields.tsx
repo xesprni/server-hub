@@ -1,3 +1,4 @@
+import { targetName } from "../telemetry";
 import { Badge } from "./controls";
 import { time } from "../models";
 const labels: Record<string, string> = {
@@ -81,7 +82,9 @@ export function Fields({
         >
           <dt className="break-all text-slate-500">{labels[k] || k}</dt>
           <dd>
-            {k === "at" && typeof v === "number" ? (
+            {k === "source" && typeof v === "string" ? (
+              targetName(v)
+            ) : k === "at" && typeof v === "number" ? (
               time(v)
             ) : typeof v === "object" && v !== null && depth > 0 ? (
               <details>

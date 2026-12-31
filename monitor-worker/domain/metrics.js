@@ -28,6 +28,16 @@ export function bucket(previous, host, s, at, step, ok) {
   if (!ok) b.failed++;
   if (Number.isSafeInteger(s.bytes) && s.bytes >= 0) b.bytes += s.bytes;
   if (s.detail && JSON.stringify(s.detail).length <= 4096) b.detail = s.detail;
+  const { loss, attempts } = s.detail || {};
+  if (Number.isFinite(loss) && loss >= 0 && loss <= 1) {
+    const n =
+      Number.isInteger(attempts) && attempts > 0 && attempts <= 5
+        ? attempts
+        : 1;
+    b.attempts = (b.attempts || 0) + n;
+    b.lost = (b.lost || 0) + n * loss;
+    b.detail = { ...b.detail, loss: b.lost / b.attempts, attempts: b.attempts };
+  }
   return b;
 }
 export const windowFor = (at, settings, step) =>

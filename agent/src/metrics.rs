@@ -199,7 +199,7 @@ pub async fn run(agent: Arc<Agent>) {
         let elapsed = last.elapsed().as_secs_f64().max(1.);
         last = Instant::now();
         let mut samples = vec![
-            json!({"source":"host","value":sys.global_cpu_usage(),"bytes":rx+tx,"detail":{"ram":sys.used_memory(),"memory":sys.total_memory(),"rx":rx as f64/elapsed,"tx":tx as f64/elapsed,"disk":disk,"load":System::load_average().one,"system":extras}}),
+            json!({"source":"host","value":sys.global_cpu_usage(),"bytes":rx+tx,"detail":{"uptime":System::uptime(),"swap":sys.used_swap(),"swapTotal":sys.total_swap(),"ram":sys.used_memory(),"memory":sys.total_memory(),"rx":rx as f64/elapsed,"tx":tx as f64/elapsed,"disk":disk,"load":System::load_average().one,"system":extras}}),
         ];
         if Instant::now() >= next_probe {
             extras = optional_metrics().await;

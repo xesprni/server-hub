@@ -59,6 +59,19 @@ export class Fleet extends DurableObject {
       return fail();
     }
     if (!v || typeof v !== "object" || Array.isArray(v)) return fail();
+    if (path === "/snapshot") {
+      if (
+        !v.epochs ||
+        Array.isArray(v.epochs) ||
+        typeof v.epochs !== "object" ||
+        Object.keys(v.epochs).length > 100 ||
+        !Object.entries(v.epochs).every(
+          ([id, g]) => valid(id) && Number.isSafeInteger(g) && g >= 0,
+        )
+      )
+        return fail();
+      return reply(await this.monitor.snapshot(v.epochs));
+    }
     if (path === "/settings") {
       if (
         !Number.isInteger(v.window) ||

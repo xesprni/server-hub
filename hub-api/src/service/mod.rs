@@ -11,6 +11,7 @@ mod hosts;
 mod inspection;
 mod monitoring;
 mod nodes;
+mod overview;
 mod release;
 mod subscriptions;
 mod sync;

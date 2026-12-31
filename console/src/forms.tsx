@@ -6,6 +6,10 @@ import type { Form } from "./forms-model";
 import type { Row } from "./models";
 import { Copy, X } from "lucide-react";
 const fields: Record<string, string> = {
+  limitGB: "服务器月限额（GB，0 不限，与节点订阅分开）",
+  reset: "重置日（UTC 1 至 31，短月取月末）",
+  adjustGB: "当期校正总量（GB，可负，替换原值）",
+  renew: "将相同校正量重新应用到本期",
   host: "主机标识",
   machine: "机器编号（可留空）",
   targets: "逐目标规则（JSON 对象）",
@@ -124,6 +128,9 @@ export function Editor({
                 }
                 defaultValue={Array.isArray(v) ? v.join(",") : String(v ?? "")}
                 placeholder={Array.isArray(v) ? "多项用逗号隔开" : ""}
+                step={k.endsWith("GB") ? "any" : undefined}
+                min={k === "reset" ? 1 : k === "limitGB" ? 0 : undefined}
+                max={k === "reset" ? 31 : undefined}
                 type={typeof v === "number" ? "number" : "text"}
               />
             )}

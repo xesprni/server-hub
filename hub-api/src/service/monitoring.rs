@@ -40,12 +40,30 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         "probes" => Ok(h.rules["probes"].clone()),
         "setProbes" | "rules" => {
             let mut rules = if op == "setProbes" {
-                h.rules
+                h.rules.clone()
             } else {
                 v["rules"].clone()
             };
             if op == "setProbes" {
                 rules["probes"] = v["probes"].clone();
+            }
+            if let Some(t) = rules.get_mut("traffic") {
+                ensure(
+                    (1..=31).contains(&num(t, "reset")?)
+                        && num(t, "limit")? <= 9_007_199_254_740_991
+                        && t["adjust"]
+                            .as_i64()
+                            .is_some_and(|n| n.unsigned_abs() <= 9_007_199_254_740_991),
+                    BAD,
+                )?;
+                let old = &h.rules["traffic"];
+                if old["adjust"] != t["adjust"] || old["reset"] != t["reset"] || t["renew"] == true
+                {
+                    t["asOf"] = json!(now());
+                } else {
+                    t["asOf"] = old["asOf"].clone();
+                }
+                t.as_object_mut().ok_or(BAD)?.remove("renew");
             }
             validate_rule(&rules)?;
             if rules.get("resources").is_some() {
@@ -119,8 +137,10 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
 }
 
 pub(super) fn remote(c: &Command<'_>) -> bool {
-    matches!(c.operation, "ticket" | "capacity" | "monitorSettings")
-        || c.operation == "metrics" && c.body["step"] == "5m"
+    matches!(
+        c.operation,
+        "overview" | "trends" | "ticket" | "capacity" | "monitorSettings"
+    ) || c.operation == "metrics" && c.body["step"] == "5m"
 }
 impl Hub {
     pub(super) async fn remote(&self, c: Command<'_>) -> Result<V> {
@@ -147,6 +167,9 @@ impl Hub {
         ensure(a.scope.is_empty(), DENY)?;
         ensure(c.idempotency.is_none(), BAD)?;
         let v = c.body;
+        if c.operation == "overview" {
+            return self.overview(tx, a, c).await;
+        }
         if c.operation == "monitorSettings" {
             a.require("admin")?;
             let window = num(v, "window")?;
@@ -164,6 +187,17 @@ impl Hub {
         }
         let host = key(v, "host")?;
         let generation = hosts::check(&tx, a, host, "monitor").await?.generation;
+        if c.operation == "trends" {
+            let from = num(v, "from")?;
+            let until = num(v, "until")?;
+            ensure(
+                until > from && until - from <= 366 * 86400 && until <= now() + 120,
+                BAD,
+            )?;
+            if until - from > 86400 {
+                return tx.trends(host, generation, from, until).await;
+            }
+        }
         let mut payload = if c.operation == "ticket" {
             tx.ticket_context(a, host, c.credential).await?
         } else {
@@ -173,6 +207,25 @@ impl Hub {
         tx.commit().await?;
         let data = match c.operation {
             "ticket" => worker("ticket", &payload).await?,
+            "trends" => {
+                let rows =
+                    recent(host, generation, num(v, "from")?, num(v, "until")?, None).await?;
+                let mut result = vec![];
+                for r in rows {
+                    let detail = r["detail"]
+                        .as_str()
+                        .and_then(|s| serde_json::from_str::<V>(s).ok())
+                        .unwrap_or(V::Null);
+                    let n = detail["valid"]
+                        .as_f64()
+                        .unwrap_or_else(|| r["n"].as_f64().unwrap_or(0.));
+                    let value = r["total"].as_f64().filter(|_| n > 0.).map(|v| v / n);
+                    result.push(
+                        json!({"at":r["at"],"source":r["source"],"value":value,"detail":detail}),
+                    );
+                }
+                V::Array(result)
+            }
             "capacity" => worker("usage", &payload).await?,
             _ => {
                 let until = v["until"].as_i64().unwrap_or_else(now);

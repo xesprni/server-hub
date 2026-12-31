@@ -106,6 +106,22 @@ impl Tx {
                 .collect(),
         ))
     }
+    pub async fn trends(&self, host: &str, generation: i64, from: i64, until: i64) -> Result<V> {
+        let rows = Hours::find()
+            .filter(M::Host.eq(host))
+            .filter(M::Hour.gte(from))
+            .filter(M::Hour.lt(until))
+            .filter(
+                Condition::any()
+                    .add(M::Source.eq("host"))
+                    .add(M::Source.not_like("resource-%")),
+            )
+            .order_by_asc(M::Hour)
+            .all(&self.0)
+            .await?;
+        Ok(V::Array(rows.into_iter().filter(|r|r.data["generation"].as_i64().unwrap_or(0)==generation)
+            .map(|r|json!({"at":r.hour,"source":r.source,"value":r.data["avg"],"detail":r.data["detail"]})).collect()))
+    }
     pub async fn timeline(&self, host: &str, source: &str, from: i64, until: i64) -> Result<V> {
         Ok(V::Array(
             projection(

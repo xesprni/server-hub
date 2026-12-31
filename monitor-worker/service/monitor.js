@@ -1,3 +1,4 @@
+import { remember, snapshot } from "../domain/snapshot.js";
 import { enrich, estimate } from "../domain/resources.js";
 import { collect, decide, sources } from "../domain/checkpoint.js";
 import { core, time, windowFor } from "../domain/metrics.js";
@@ -84,6 +85,17 @@ export class Monitor {
     return settings;
   }
 
+  async snapshot(epochs) {
+    const now = time(),
+      configs = await this.state.hosts();
+    const out = [];
+    for (const [host, generation] of Object.entries(epochs)) {
+      const cfg = configs.get("host:" + host);
+      if (cfg && generation === (cfg.generation ?? 0))
+        out.push({ id: host, ...snapshot(cfg, now) });
+    }
+    return out;
+  }
   async usage(host, global, generation) {
     const settings = await this.state.settings(),
       step = windowFor(time(), settings, this.step);
@@ -210,6 +222,7 @@ export class Monitor {
     );
     collect(cfg, samples, quality, window?.at ?? core.bucket(v.at, step), step);
     const viewers = this.live.audience(host, at);
+    remember(cfg, samples, at);
     cfg.last = at;
     cfg.seq = v.seq;
     stats.today++;

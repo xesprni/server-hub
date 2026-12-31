@@ -1,129 +1,103 @@
-import { useState, useEffect } from "react";
-import type { Frame, Sample, Point, WindowRow, Trend } from "../models";
+import { useEffect, useState } from "react";
+import type { Sample, Frame } from "../models";
 import { monitoring } from "../client/actions";
+export type Observation = Sample & { at: number };
 export function useMonitor(host: string) {
-  const [range, setRange] = useState("live"),
-    [source, select] = useState("host"),
-    [history, draw] = useState<Point[]>([]),
-    [info, setInfo] = useState(""),
-    [samples, setSamples] = useState<Sample[]>([]),
-    [recent, setRecent] = useState<Record<string, Point[]>>({});
+  const [range, setRange] = useState("24"),
+    [points, draw] = useState<Observation[]>([]),
+    [info, notify] = useState(""),
+    [revision, retry] = useState(0);
+  const [axis, bounds] = useState([0, 1]);
   useEffect(() => {
-    if (range !== "live") return;
-    let stop = false,
+    let closed = false,
       ws: WebSocket | undefined,
-      timer = 0;
+      timer = 0,
+      delay = 2000;
+    const now = Math.floor(Date.now() / 1000);
+    draw([]);
+    function reconnect() {
+      if (closed) return;
+      notify("实时连接中断，正在重试");
+      timer = window.setTimeout(open, delay);
+      delay = Math.min(delay * 2, 30000);
+    }
     async function open() {
       try {
         const url = await monitoring.ticket(host);
-        if (stop) return;
+        if (closed) return;
         ws = new WebSocket(url);
-        ws.onopen = () => setInfo("实时采集");
-        ws.onmessage = (e) => {
-          if (stop) return;
-          const frame: Frame = JSON.parse(e.data);
-          setRecent((old) => {
-            const next = { ...old };
-            for (const s of frame.samples)
-              next[s.source] = [
-                ...(old[s.source] || []).slice(-119),
-                { at: frame.at, value: s.value },
-              ];
-            return next;
-          });
-          setSamples((old) =>
-            Array.from(
-              new Map(
-                [...old, ...frame.samples].map((s) => [s.source, s]),
-              ).values(),
-            ),
-          );
+        ws.onopen = () => {
+          if (!closed) {
+            delay = 2000;
+            notify("实时已连接，等待新数据");
+          }
         };
-        ws.onclose = (event) => {
-          if (stop) return;
-          if (event.code === 1008) {
-            setInfo("授权已失效，请刷新");
-            setRecent({});
-            setSamples([]);
+        ws.onmessage = (e) => {
+          if (closed) return;
+          const frame: Frame = JSON.parse(e.data);
+          draw((old) =>
+            [
+              ...old.filter((o) => o.at >= frame.at - 900),
+              ...frame.samples.map((s) => ({ ...s, at: frame.at })),
+            ].slice(-8000),
+          );
+          bounds([frame.at - 900, frame.at]);
+          notify("实时 · 最近 15 分钟");
+        };
+        ws.onclose = (e) => {
+          if (closed) return;
+          if (e.code === 1008) {
+            draw([]);
+            notify("授权失效，请刷新后重新连接");
             return;
           }
-          setInfo("连接中断，正在重试");
-          timer = window.setTimeout(open, 4000);
+          reconnect();
         };
       } catch {
-        if (!stop) setInfo("实时监控暂不可用");
+        if (!closed) {
+          draw([]);
+          reconnect();
+        }
       }
     }
-    open();
+    if (range === "live") {
+      bounds([now - 900, now]);
+      notify("正在连接…");
+      open();
+    } else {
+      const hours = Number(range),
+        until = hours > 24 ? Math.floor(now / 3600) * 3600 : now,
+        from = until - hours * 3600;
+      bounds([from, until]);
+      notify("正在读取历史…");
+      monitoring
+        .trends(host, from, until)
+        .then((rows) => {
+          if (closed) return;
+          draw(rows);
+          notify(
+            rows.length
+              ? (hours > 24 ? "小时汇总" : "近期汇总") +
+                  "，空白处为缺测，辅助指标取窗口末次读数"
+              : "此时段暂无历史样本",
+          );
+        })
+        .catch(() => {
+          if (!closed) notify("历史暂不可用，请重试");
+        });
+    }
     return () => {
-      stop = true;
+      closed = true;
       clearTimeout(timer);
       ws?.close();
     };
-  }, [host, range]);
-  useEffect(() => {
-    if (range === "live") return;
-    let stop = false;
-    draw([]);
-    setInfo("读取历史");
-    const now = new Date(),
-      until = Math.floor(Date.now() / 3600000) * 3600;
-    const from =
-      range === "month"
-        ? Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000
-        : until - Number(range) * 86400;
-    if (from === until) {
-      setInfo("本月首个小时尚未完成");
-      return;
-    }
-    const qs = new URLSearchParams({
-      host,
-      source,
-      from: String(from),
-      until: String(until),
-    });
-    async function load() {
-      if (range === "1") {
-        const rows = await monitoring.history<WindowRow[]>(true, qs);
-        if (stop) return;
-        draw(
-          rows.map((r) => {
-            const d = JSON.parse(r.detail || "{}"),
-              valid = d.valid ?? r.n;
-            return {
-              at: r.at,
-              value: valid ? r.total / valid : null,
-              gap: d.window || 300,
-            };
-          }),
-        );
-        setInfo("近期汇总 " + rows.length + " 个窗口");
-      } else {
-        const result = await monitoring.history<Trend>(false, qs);
-        if (stop) return;
-        draw(result.rows);
-        setInfo(
-          "覆盖 " +
-            (100 * result.coverage).toFixed(1) +
-            "%　缺测 " +
-            result.missing +
-            " 小时　" +
-            (source === "host"
-              ? "流量 " + result.bytes.toLocaleString() + " B"
-              : result.success === null
-                ? "暂无探测"
-                : "成功率 " + (result.success * 100).toFixed(2) + "%") +
-            "（截至最近整点）",
-        );
-      }
-    }
-    load().catch(() => {
-      if (!stop) setInfo("历史暂不可用");
-    });
-    return () => {
-      stop = true;
-    };
-  }, [host, range, source]);
-  const series = range === "live" ? recent[source] || [] : history;
-  return { range, setRange, source, select, series, info, samples };
+  }, [host, range, revision]);
+  return {
+    range,
+    setRange,
+    points,
+    info,
+    axis,
+    reload: () => retry((x) => x + 1),
+  };
 }

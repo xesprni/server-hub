@@ -33,6 +33,7 @@ export function Detail({
     events,
     capacity,
     editRules,
+    editTraffic,
     ruleError,
     subscription,
     decide,
@@ -49,8 +50,17 @@ export function Detail({
         />
       ) : page === "monitor" ? (
         <>
-          <Monitor host={detail} targets={current.rules?.probes || []} />
           <div className="actions">
+            {can("hosts") && (
+              <Button asChild>
+                <a href={"/hosts/" + detail}>进入主机运维</a>
+              </Button>
+            )}
+            {can("rules") && (
+              <Button variant="outline" onClick={() => editTraffic(edit)}>
+                月流量设置
+              </Button>
+            )}
             <Button variant="outline" onClick={() => run(events)}>
               告警事件
             </Button>
@@ -62,6 +72,7 @@ export function Detail({
             )}
             {ruleError && <p role="alert">{ruleError}</p>}
           </div>
+          <Monitor host={current as import("./telemetry").Snapshot} />
         </>
       ) : (
         <>

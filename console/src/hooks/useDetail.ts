@@ -38,6 +38,40 @@ export function useDetail(
     events: () => monitoring.events(id),
     capacity: () => monitoring.capacity(id),
     ruleError,
+    async editTraffic(edit: (v: Form) => void) {
+      fail("");
+      try {
+        const { rules, revision } = await monitoring.rules(id);
+        const t = rules.traffic as
+          { limit: number; adjust: number; reset: number } | undefined;
+        edit({
+          title: "保存服务器月流量",
+          path: "/alert-rules",
+          values: {
+            limitGB: (t?.limit ?? 0) / 1e9,
+            reset: t?.reset ?? 1,
+            adjustGB: (t?.adjust ?? 0) / 1e9,
+            renew: false,
+          },
+          send: (v) =>
+            monitoring.save(
+              id,
+              {
+                ...rules,
+                traffic: {
+                  limit: Math.round(Number(v.limitGB) * 1e9),
+                  reset: v.reset,
+                  adjust: Math.round(Number(v.adjustGB) * 1e9),
+                  renew: v.renew,
+                },
+              },
+              revision,
+            ),
+        });
+      } catch {
+        fail("无法读取当前流量设置，请检查授权。");
+      }
+    },
     async editRules(edit: (v: Form) => void) {
       fail("");
       if (!can("rules")) return;

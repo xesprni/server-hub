@@ -28,7 +28,7 @@ export function useConsole() {
   );
   const [page, title, , , columns] =
     pages.find(([k]) => k === route) ?? pages[0] ?? nav[0];
-  const path = "/" + (page === "monitor" ? "hosts" : page);
+  const path = "/" + page;
   const selected =
     detail &&
     /^[\w.-]+$/.test(detail) &&
@@ -39,13 +39,18 @@ export function useConsole() {
     if (!pages.length) return;
     try {
       const data = await resource(
-        path,
-        selected ? detail : "",
-        location.search,
+        page === "monitor" ? "/monitor-overview" : path,
+        page !== "monitor" && selected ? detail : "",
+        page === "monitor"
+          ? selected
+            ? "?host=" + detail
+            : ""
+          : location.search,
       );
       setRows(data);
       setLast(Date.now());
     } catch (e) {
+      if (page === "monitor") setRows([]);
       setError(String(e));
       if (!account.active()) setMe(undefined);
     }
@@ -81,6 +86,18 @@ export function useConsole() {
     }
   }, [me]);
 
+  useEffect(() => {
+    if (!me || page !== "monitor") return;
+    const update = () => {
+      if (!document.hidden) refresh();
+    };
+    const timer = window.setInterval(update, 60000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [me, page]);
   const login = async (key: string) => {
     setBusy(true);
     try {

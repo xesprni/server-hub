@@ -55,6 +55,11 @@ pub fn accumulate(hours: &mut BTreeMap<(String, i64), V>, values: &[V]) -> Resul
             .as_str()
             .and_then(|s| serde_json::from_str::<V>(s).ok())
             .unwrap_or(V::Null);
+        // Auxiliary gauges are the last observed sample in the hour, not averages.
+        if details.is_object() {
+            e["detail"] = details.clone();
+            e["detail"]["window"] = json!(3600);
+        }
         let valid = num(e, "valid")?
             .checked_add(details["valid"].as_i64().unwrap_or(num(row, "n")?))
             .ok_or(BAD)?;

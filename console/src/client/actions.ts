@@ -42,6 +42,11 @@ export const hosts = {
     request("/instances/" + id + "/adoptions", { host, fingerprint, adopted }),
 };
 export const monitoring = {
+  trends: (host: string, from: number, until: number) =>
+    request<(import("../models").Sample & { at: number })[]>(
+      "/metrics/trends?" +
+        new URLSearchParams({ host, from: String(from), until: String(until) }),
+    ),
   events: (id: string) => request("/incidents?host=" + id),
   capacity: (id: string) => request("/usage?host=" + id),
   rules: (id: string) =>
