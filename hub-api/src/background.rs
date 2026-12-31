@@ -5,6 +5,7 @@ use std::{env, time::Duration};
 use tokio::time::sleep;
 impl Hub {
     pub async fn run_background(self) {
+        tokio::spawn(self.clone().routing_scheduler());
         let watchdog = self.clone();
         tokio::spawn(async move {
             loop {

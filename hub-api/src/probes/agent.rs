@@ -53,7 +53,7 @@ impl Hub {
             out["active_transfers"] = json!(tx.active_parts(&h.id).await?);
         }
         if v["upgrade"].is_object() {
-            upgrades::ack(&tx, &h.id, v).await?
+            tasks::ack(&tx, &h.id, v).await?
         }
         if v["trial"] != true
             && let Some(t) = tx.next_task(&h.id).await?
@@ -124,7 +124,7 @@ impl Hub {
             return Ok(staged);
         }
         if t.verifies.is_some() {
-            inspection::finish(&tx, &h, &t, result).await?;
+            tasks::finish(&tx, &h, &t, result).await?;
             tx.commit().await?;
             return Ok(false);
         }
@@ -132,10 +132,10 @@ impl Hub {
             if e == DOWN {
                 return Err(e);
             }
-            let uncertain = t.release.is_some() || inspection::mutation(&t.op);
+            let uncertain = t.release.is_some() || tasks::mutation(&t.op);
             tx.task_state(id,if uncertain {"unknown"}else{"denied"},Some(json!({"unknown":uncertain,"ok":false,"error":"dispatch expired or authorization changed"}))).await?;
             if let Some(rid) = t.release
-                && release::recovery::current(&tx, &t, rid).await?
+                && release::current(&tx, &t, rid).await?
             {
                 release::uncertain(&tx, &t, rid).await?;
             }
@@ -145,11 +145,11 @@ impl Hub {
             tx.commit().await?;
             return Ok(false);
         }
-        let normalized = transfers::checked_receipt(&t, result);
+        let normalized = tasks::checked_receipt(&t, result);
         let result = &normalized;
         let ok = result["ok"].as_bool().ok_or(BAD)?;
         if let Some(rid) = t.release
-            && !release::recovery::current(&tx, &t, rid).await?
+            && !release::current(&tx, &t, rid).await?
         {
             tx.commit().await?;
             return Ok(false);
@@ -179,7 +179,7 @@ impl Hub {
             tx.upgrade_state(id, "failed").await?;
         }
         if t.op.starts_with("file_") {
-            transfers::receipt(&tx, &t, result).await?
+            tasks::transfer_receipt(&tx, &t, result).await?
         }
         if ok && t.op == "discover" {
             let data = &result["data"];
@@ -193,7 +193,7 @@ impl Hub {
                 || t.deadline <= now()
                 || h.rev != t.rev
             {
-                release::recovery::observed(&tx, &t, rid, result).await?;
+                release::observed(&tx, &t, rid, result).await?;
             } else if state == "unknown" {
                 release::uncertain(&tx, &t, rid).await?
             } else {
@@ -225,13 +225,13 @@ async fn allowed(tx: &Tx, h: &Host, t: &Task) -> Result<()> {
         )?;
     }
     if t.verifies.is_some() {
-        inspection::permitted(tx, h, t, &a).await?;
+        tasks::permitted(tx, h, t, &a).await?;
     }
     if t.op.starts_with("file_") {
         ensure(tx.transfer_open(t.id).await?, CONFLICT)?;
     }
     if let Some(rid) = t.release {
-        release::recovery::allowed(tx, t, rid).await?;
+        release::allowed(tx, t, rid).await?;
         if t.op != "release_check" {
             release::valid(tx, rid, &a).await?
         }

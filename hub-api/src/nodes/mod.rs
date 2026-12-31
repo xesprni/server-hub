@@ -1,5 +1,5 @@
 mod routes;
-use crate::billing::traffic;
+use crate::billing::report;
 use crate::config::{setting, token};
 use crate::hosts;
 use crate::service::Hub;

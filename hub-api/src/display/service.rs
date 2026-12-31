@@ -45,7 +45,7 @@ impl Hub {
             menus: vec![],
             scope: String::new(),
         };
-        let hosts = overview::visible(&tx, &viewer).await?;
+        let hosts = visible(&tx, &viewer).await?;
         tx.commit().await?;
         Ok(hosts)
     }
@@ -63,7 +63,7 @@ impl Hub {
         let hosts = self.display_scope(digest).await?;
         let version = stamp(&hosts);
         ensure(expected.is_none_or(|v| v == version), DENY)?;
-        let data = overview::readings(&hosts).await?;
+        let data = readings(&hosts).await?;
         ensure(self.display_stamp(digest).await? == version, DENY)?;
         let rows = hosts
             .iter()

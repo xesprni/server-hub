@@ -52,7 +52,6 @@ impl Tx {
     }
 }
 
-impl Store {}
 impl Fleet for Tx {
     async fn host(&self, key: &str) -> Result<Host> {
         Ok(Hosts::find_by_id(key)

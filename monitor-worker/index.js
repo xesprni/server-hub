@@ -48,8 +48,8 @@ export class Fleet extends DurableObject {
   async handle(req) {
     const url = new URL(req.url),
       path = url.pathname;
+    if (!Object.hasOwn(this.routes, path)) return fail(404);
     const handle = this.routes[path];
-    if (!handle) return fail(404);
     if (path === "/live") return await handle({ req, url });
     let v;
     try {

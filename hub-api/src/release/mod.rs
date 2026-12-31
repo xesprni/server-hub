@@ -7,7 +7,11 @@ use crate::{
     service::{Action, Command},
 };
 pub(crate) use routes::routes;
-pub(crate) use service::{advance, recovery, valid};
+pub(crate) use service::{
+    advance,
+    recovery::{allowed, current, observed},
+    valid,
+};
 mod service;
 struct Releases;
 impl Action for Releases {

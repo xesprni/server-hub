@@ -12,10 +12,12 @@ mod probes;
 mod registry;
 mod release;
 mod repository;
+mod routing;
 pub mod service;
 mod tasks;
 pub fn routes() -> axum::Router<service::Hub> {
     axum::Router::new()
+        .merge(routing::routes())
         .route("/ready", axum::routing::get(controller::ready))
         .merge(display::routes())
         .merge(accounts::routes())

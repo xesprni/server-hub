@@ -1,5 +1,4 @@
 use super::*;
-impl Tx {}
 impl InstanceLocks for Tx {
     async fn locked(&self, host: &str, service: &str) -> Result<bool> {
         Ok(locks::Entity::find_by_id((host.into(), service.into()))

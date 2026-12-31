@@ -46,7 +46,7 @@ impl Hub {
                     ensure(running || applied.is_empty(), BAD)?;
                     tx.applied(id, applied, running).await?;
                 }
-                traffic::report(&tx, &nodes[0], v, kind == "push").await?
+                report(&tx, &nodes[0], v, kind == "push").await?
             }
             _ => return Err(MISSING),
         };

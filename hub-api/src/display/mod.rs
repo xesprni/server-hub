@@ -1,6 +1,6 @@
 mod routes;
 use crate::config::token;
-use crate::monitoring::overview;
+use crate::monitoring::{readings, visible};
 use crate::service::Hub;
 use crate::{
     domain::*,

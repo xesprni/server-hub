@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 HUB = {
+    "routing": {"accounts", "billing"},
     "accounts": set(),
     "hosts": {"accounts"},
     "registry": {"hosts"},
@@ -50,7 +51,7 @@ def acyclic(edges):
 def expand_use(tree, prefix=""):
     """Expand grouped imports before checking crate, super and alias paths."""
     if "{" not in tree:
-        yield (prefix + re.split(r"\s+as\s+", tree)[0]).strip().replace(" ", "")
+        yield (prefix + tree).strip()
         return
     left, body = tree.split("{", 1)
     depth = start = 0
@@ -64,39 +65,99 @@ def expand_use(tree, prefix=""):
         depth += (char == "{") - (char == "}")
 
 
-def references(source, path, rules):
-    # Grouped imports and direct qualified calls are both common here. Ignore comments.
-    clean = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", source)
-    uses = re.findall(r"\buse\s+([^;]+);", clean)
-    imports = [name for tree in uses for name in expand_use(" ".join(tree.split()))]
-    calls = re.sub(r"\buse\s+[^;]+;", "", clean)
-    calls = re.sub(r"\s*::\s*", "::", calls)
-    imports += re.findall(r"\b(?:crate|super|hub_api)(?:::\w+)+", calls)
-    if rules is AGENT:
-        # The Agent also imports the parent namespace in local adapters.
-        imports += re.findall(r"(?<!::)\b(?:" + "|".join(rules) + r")::\w+", calls)
-    for item in imports:
+def rust_paths(source, path, rules):
+    # Expand aliases before inspecting both explicit and short calls. Resolve super
+    # relative to the current file, including mod.rs and nested repository files.
+    clean = re.sub(r'(?s)/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"', " ", source)
+    clean = re.sub(r"\s*::\s*", "::", clean)
+    aliases = {}
+    here = list(path.parts[:-1])
+    if path.name not in {"mod.rs", "main.rs", "lib.rs"}:
+        here.append(path.stem)
+
+    def resolve(item):
         parts = item.split("::")
-        if parts[0] in {"crate", "hub_api"}:
-            parts.pop(0)
-        elif parts[0] == "super":
-            depth = len(path.parts) - (2 if path.name == "mod.rs" else 1)
-            while parts and parts[0] == "super":
-                depth -= 1
-                parts.pop(0)
-            if depth >= 0:
-                continue
-        if parts and parts[0] in rules:
+        first = parts[0]
+        if first in {"crate", "hub_api"}:
+            return parts[1:]
+        if first in {"super", "self"}:
+            scope = here.copy()
+            while parts and parts[0] in {"super", "self"}:
+                if parts.pop(0) == "super" and scope:
+                    scope.pop()
+            return scope + parts
+        if first in aliases:
+            return aliases[first] + parts[1:]
+        return parts
+
+    for tree in re.findall(r"\buse\s+([^;]+);", clean):
+        for item in expand_use(" ".join(tree.split())):
+            raw, *alias = re.split(r"\s+as\s+", item)
+            parts = resolve(raw.removesuffix("::self"))
+            if parts and parts[-1] != "*":
+                aliases[alias[0] if alias else parts[-1]] = parts
             yield parts
+    calls = re.sub(r"\buse\s+[^;]+;", "", clean)
+    for item in re.findall(r"\b\w+(?:::\w+)+", calls):
+        first, second, *_ = item.split("::")
+        if (
+            first in {"crate", "super", "self", "hub_api"}
+            or first in aliases
+            or first in rules
+            and (rules is not HUB or second in PRIVATE)
+        ):
+            yield resolve(item)
+
+
+BACKGROUND = {
+    "release": {"expire_deployments"},
+    "monitoring": {"ArchiveRetention", "mail_configured"},
+    "tasks": {"FileRetention", "JobRetention"},
+    "accounts": {"AccessEvents", "SessionRetention"},
+}
+PUBLIC = r"\bpub(?:\s*\(\s*(?:in\s+)?crate\s*\))?\s+"
+METHOD = PUBLIC + r"((?:(?:async|unsafe|const|extern)\s+)*)fn\s+(\w+)"
+SCOPE_METHODS = {
+    "host_column": "sea_orm::sea_query::Expr",
+    "visible_ids": "sea_orm::sea_query::SelectStatement",
+    "current_binding": "SimpleExpr",
+    "permitted_targets": "SimpleExpr",
+    "current_epoch": "SimpleExpr",
+}
+
+
+def check_adapter(path, text):
+    assert not re.search(PUBLIC + r"mod\s+(?:repository|entity)\b", text), (
+        f"exposed repository {path}"
+    )
+    if "repository" not in path.parts:
+        return
+    if path.as_posix() == "hosts/repository/scope.rs":
+        assert not re.search(
+            r"\b(?:async|unsafe|impl|Tx|Store|connection|execute|exec)\b", text
+        ), f"scope is expression-only {path}"
+        for method in re.finditer(METHOD, text):
+            modifier, name = method.groups()
+            result = re.match(
+                r"\s*\([^)]*\)\s*->\s*([\w:]+)\s*\{", text[method.end() :]
+            )
+            assert not modifier and result and SCOPE_METHODS.get(name) == result[1], (
+                f"unknown scope export {name}"
+            )
+    else:
+        assert not re.search(METHOD, text), f"unscoped adapter method {path}"
+    if path.parts[1:] == ("repository", "mod.rs"):
+        assert "use super::*" not in text, f"implicit application import {path}"
 
 
 def check_rust(path, text, rules):
     owner = path.parts[0]
     edges = set()
-    if owner in {"main.rs", "lib.rs", "background.rs"}:
+    if owner in {"main.rs", "lib.rs"}:
         return edges
     if owner not in rules:
         assert owner in {
+            "background.rs",
             "config.rs",
             "driver.rs",
             "journal.rs",
@@ -105,27 +166,43 @@ def check_rust(path, text, rules):
             "repository",
             "domain",
         }, f"unclassified {path}"
-    for parts in references(text, path, rules):
+    inner = next((p for p in path.parts if p in {"repository", "domain"}), None)
+    for parts in rust_paths(text, path, rules):
+        if (
+            owner == "background.rs"
+            and parts
+            and parts[0] in {"controller", "repository"}
+        ):
+            raise AssertionError(f"background entry {path} -> {parts[0]}")
+        if not parts or parts[0] not in rules:
+            continue
         target = parts[0]
         if target == owner:
+            if rules is HUB and inner and len(parts) > 1:
+                module = parts[1]
+                allowed = {inner, "domain", "*", "scope"}
+                assert not module[0].islower() or module in allowed, (
+                    f"reverse layer {path} -> {'::'.join(parts)}"
+                )
+            continue
+        if owner == "background.rs":
+            assert len(parts) == 2 and parts[1] in BACKGROUND.get(target, set()), (
+                f"background entry {path} -> {'::'.join(parts)}"
+            )
             continue
         assert target in rules.get(owner, set()), f"direction {path} -> {target}"
         assert not PRIVATE.intersection(parts[1:]) and "*" not in parts, (
             f"private dependency {path} -> {'::'.join(parts)}"
         )
+        if rules is HUB and len(parts) > 2:
+            assert parts[1] == "scope" or parts[1][0].isupper(), (
+                f"private module {path} -> {'::'.join(parts)}"
+            )
         if "scope" in parts[1:]:
             assert "repository" in path.parts, f"query outside adapter {path}"
         edges.add(target)
     if rules is HUB and owner in HUB:
-        assert not re.search(
-            r"pub(?:\(crate\))?\s+mod\s+(?:repository|entity)\b", text
-        ), f"exposed repository {path}"
-        if "repository" in path.parts and path.name != "scope.rs":
-            assert not re.search(r"pub(?:\(crate\))?\s+(?:async\s+)?fn\b", text), (
-                f"unscoped adapter method {path}"
-            )
-        if path.parts[1:] == ("repository", "mod.rs"):
-            assert "use super::*" not in text, f"implicit application import {path}"
+        check_adapter(path, text)
     return edges
 
 

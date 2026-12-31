@@ -4,7 +4,9 @@ import re
 from pathlib import Path
 
 from boundaries import AGENT, HUB, negative_checks, rust_graph, worker_graph
+from boundary_cases import exercise
 from routes import inventory, manifest
+from rust_layers import check_sql, check_worker
 
 assert __debug__, "assertions are required"
 root = Path(__file__).resolve().parents[1]
@@ -22,11 +24,7 @@ for file in src.rglob("*.rs"):
             )
     text = file.read_text()
     if layer != "repository":
-        assert not re.search(
-            r"\b(?:sqlx|sea_orm|PgPool|PgRow|DatabaseConnection|DatabaseTransaction)\b|\.connection\s*\(|\b(?:select\s+\S+\s+from|insert into|update [a-z_]+ set|delete from)\b",
-            text,
-            re.IGNORECASE,
-        ), file
+        check_sql(file, text)
     if layer in {"controller", "main.rs"}:
         assert not re.search(
             r"\brepository\b|\.begin\(|\.commit\(|\.rollback\(|\.store\b", text
@@ -95,7 +93,9 @@ for file in (root / "shared/src").rglob("*.rs"):
 rust_graph(src, HUB)
 rust_graph(root / "agent/src", AGENT)
 worker_graph(root / "monitor-worker")
+check_worker(root / "monitor-worker/src")
 negative_checks()
+exercise(root)
 assert manifest(root) == (root / "tests/routes.tsv").read_text()
 print("PASS", len(inventory(root)), "registered routes")
 print("PASS boundaries, SQL isolation, component transport isolation, module size")

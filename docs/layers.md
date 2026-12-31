@@ -1,6 +1,6 @@
 # 业务模块与持久化
 
-Hub 的模块以业务命名。运行单元仍是 Hub、Agent 与监控 Worker。Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18，SQLx 0.8.6 负责连接池和迁移账本。全部 16 个迁移按原顺序执行，实体不派生对外序列化。以下 Hub 路径均相对 hub-api/src。
+Hub 的模块以业务命名。运行单元仍是 Hub、Agent 与监控 Worker。Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18，SQLx 0.8.6 负责连接池和迁移账本。原有 16 个迁移按原顺序执行，0017 独立增加分流来源、历史、快照、文件、方案和链接，实体不派生对外序列化。以下 Hub 路径均相对 hub-api/src。
 
 ## 入口与接口
 
@@ -16,6 +16,7 @@ service/mod.rs 的 Hub::execute 和 run_command 管理凭据、限速、权限�
 | hosts | 主机、注册、实例、授权求交、部署锁、监控代次和游标 | accounts |
 | registry | 节点与机器注册表、身份锁、授权快照和联系时间 | hosts |
 | billing | 订阅、下载格式、用量重置、报告、配额与入账 | registry |
+| routing | [上游验证、组合决策、可撤销下发与客户端转换](routing.md) | accounts、billing |
 | tasks | 任务队列、执行核验、写入互斥、文件分片和升级批次 | accounts、hosts |
 | release | 制品与策略、计划、审批、逐机执行、失败恢复和超时处理 | accounts、hosts、registry、tasks |
 | monitoring | 规则、聚合、历史、告警、邮件与 Worker 通信 | accounts、hosts |
@@ -30,6 +31,8 @@ service/mod.rs 的 Hub::execute 和 run_command 管理凭据、限速、权限�
 3. POST /agent/result 经 probes/routes.rs 的 receipt 到 probes/agent.rs 的 Hub::receipt。先校验心跳，经 tasks::Queue::lock_task 按主机锁任务，原始操作仍须通过当前授权。清单由 hosts::Inventory::inventory 写入，tasks::TransferLifecycle::cancel_stale_parts 取消失效分片。发布结果则由 release 的 advance 或 recovery::observed 处理，复核版本、保存进度，只调度当前主机。回执、审计和关联更新共用事务。
 4. POST /releases 的快照由 release/service/planning.rs 的 snapshot、prepare 预取主机、实例与节点。workflow.rs 的 start、lock 调用 tasks::WriteFence::fence_writes 和 hosts::InstanceLocks，按主机名有序锁定实例。release/interruption.rs 的 expire_deployments 先按任务编号锁定到期任务，再锁发布记录并核实最后一步，不因超时直接解锁。
 
+5. POST /routing/links 经 routing/routes.rs、Routing::run 和 routing/service.rs 的 change，按授权读取方案和来源，billing::select 结合余额视图及 registry::DownloadNodes 检查节点。GET /routing/download/{token} 和受保护的引用经 routing/download.rs 读取可重复读快照，复查签发人、方案、来源和合并订阅。同一次下载中的重复条件归属与最终顺序由 routing/domain/combine.rs 决定。原订阅格式和链接仍由 billing 处理。
+
 ## 其他运行单元
 
 - agent/src/main.rs 负责进程生命周期。control/client.rs 负责注册、轮询、回执，control/mod.rs 先检查策略和任务日志再调用执行模块。files 处理目录、文件与暂存，discovery 维护实例发现，monitoring 负责指标、诊断与采样传输，release 负责生命周期、制品、恢复与升级。policy 维护配置和绑定摘要，driver 与 journal 封装本地进程和耐久写入。shared/src/task.rs 和 files.rs 只放两端复用的协议及校验。
@@ -40,7 +43,7 @@ service/mod.rs 的 Hub::execute 和 run_command 管理凭据、限速、权限�
 
 执行 `python3 tests/layers.py`。tests/boundaries.py 检查模块依赖方向、私有导入、跨层访问、环和违规样例。Rust 编译器还会检查模块可见性、trait 签名和借用边界。静态工具不能证明宏展开或运行时行为。tests/schema.py 对照 PostgreSQL 实际列和可空性，tests/paths.py 在隔离环境用无副作用的未知方法核对各路径 Allow（含自动 HEAD），检查负例。配置 MONITOR_URL 和 TEST_DISPLAY 可覆盖两个额外监听端。
 
-tests/routes.tsv 每行记录监听端、显式方法和含前缀的完整路径，三个监听端都从根挂载。测试拒绝未识别的嵌套挂载。可在仓库根目录复现本次路由对照，基线只需导出源文件。
+tests/routes.tsv 每行记录监听端、显式方法和含前缀的完整路径，三个监听端都从根挂载。测试拒绝未识别的嵌套挂载。可在仓库根目录复现本次路由对照，基线只需导出源文件。纯重构截止点 a26634eb 保持原路由。后续对照仅新增分流模块的方法和路径。
 
 ```sh
 baseline=$(mktemp -d)
@@ -73,7 +76,7 @@ diff -u "$baseline/before.tsv" "$baseline/after.tsv"
 
 D1 由 Drizzle 管理五张表。monitor-worker/archive/repository/history.js 和 alerts/repository/leases.js 保留按主机时间窗、身份代次及键集展开的 JSON 查询，增量事件序号连接、有限批次升级与清理，以及旧版投递队列的重试和死信表达式。新告警在 DO 保存渠道租约和确认结果，在 D1 恢复后按事件 ID 补录。未把接收地址、令牌或凭据存进投递事件。关键外部入口、采样预算、地区和离线判断、告警阈值、恢复和投递结果判定在 src/ingress.rs、alerts、budget.rs 和 limits.rs。JS 保留 DO 生命周期、WebSocket、D1、通知传输和编排，不能称为纯 Rust 实现。
 
-monitoring/repository/monitor.rs 里两条 Expr::cust 仅表达按主机当前代次关联筛选的 EXISTS 固定谓词，均无参数。主机名、时间、来源等值由独立 ORM 条件绑定。tasks/inspection.rs 只接受当前权限与绑定下的新鲜只读核验，tasks/repository/jobs.rs 保存必要版本摘要和关联任务，未持久化第二份文件内容。probes/agent.rs 对过时发现和错误文件元数据给出终态确认。
+monitoring/repository/monitor.rs 的两条 Expr::cust 仅将当前表的 JSON 代次解析为整数并兼容旧记录。hosts/repository/scope.rs 的 current_epoch 使用实体列构造关联条件。主机名、时间、来源等值由独立 ORM 条件绑定。tasks/inspection.rs 只接受当前权限与绑定下的新鲜只读核验，tasks/repository/jobs.rs 保存必要版本摘要和关联任务，未持久化第二份文件内容。probes/agent.rs 对过时发现和错误文件元数据给出终态确认。
 
 ## 复核与计量
 

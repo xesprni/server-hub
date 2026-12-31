@@ -1,6 +1,5 @@
 use super::*;
 use tasks::{Column as T, Entity as Tasks};
-impl Tx {}
 impl WriteFence for Tx {
     async fn no_uncertain_job(&self, host: &str, service: &str) -> Result<()> {
         ensure(

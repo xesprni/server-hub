@@ -8,7 +8,11 @@ fn latest(before: i64, tie: &str) -> sea_orm::Select<incidents::Entity> {
         .cast_json_field("at")
         .cast_as(Alias::new("bigint"));
     incidents::Entity::find()
- .filter(Expr::cust("EXISTS(SELECT 1 FROM hosts h WHERE h.id=incidents.host AND NOT h.revoked AND h.generation=coalesce((incidents.data->>'generation')::bigint,0))"))
+        .filter(scope::current_epoch(
+            Expr::col((incidents::Entity, I::Host)).into(),
+            Expr::cust("coalesce((incidents.data->>'generation')::bigint,0)"),
+            true,
+        ))
         .filter(
             Condition::any().add(Expr::expr(at.clone()).lt(before)).add(
                 Condition::all()
@@ -90,7 +94,12 @@ impl Tx {
     ) -> Result<V> {
         Ok(V::Array(
             Hours::find()
-                .filter(M::Host.eq(host)).filter(Expr::cust("EXISTS(SELECT 1 FROM hosts h WHERE h.id=metric_1h.host AND h.generation=coalesce((metric_1h.data->>'generation')::bigint,0))"))
+                .filter(M::Host.eq(host))
+                .filter(scope::current_epoch(
+                    Expr::col((Hours, M::Host)).into(),
+                    Expr::cust("coalesce((metric_1h.data->>'generation')::bigint,0)"),
+                    false,
+                ))
                 .filter(M::Source.eq(source))
                 .filter(M::Hour.gte(from))
                 .filter(M::Hour.lt(until))
@@ -201,7 +210,6 @@ impl Tx {
             .map(|s| s.settings))
     }
 }
-impl Store {}
 impl IncidentSink for Tx {
     async fn ingest(&self, events: Vec<V>) -> Result<()> {
         for chunk in events.chunks(1000) {

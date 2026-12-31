@@ -156,7 +156,7 @@ impl Hub {
     }
 }
 pub fn access_changed(s: Hub, revoked: bool) {
-    if std::env::var("MONITOR_URL").is_ok() {
+    if std::env::var("MONITOR_URL").is_ok_and(|url| !url.is_empty()) {
         tokio::spawn(async move {
             if revoked {
                 let cfg = s.clone();

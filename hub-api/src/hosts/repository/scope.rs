@@ -29,3 +29,21 @@ pub(crate) fn permitted_targets(a: &Actor, member: SimpleExpr) -> SimpleExpr {
         .filter(hosts::Column::Grp.is_not_in(&a.groups));
     Expr::exists(excluded.into_query()).not()
 }
+
+/// Keep the host generation predicate with the host mapping. Legacy events default to epoch zero.
+pub(crate) fn current_epoch(
+    host: SimpleExpr,
+    generation: SimpleExpr,
+    active_only: bool,
+) -> SimpleExpr {
+    use hosts::{Column as H, Entity};
+    let mut q = Entity::find()
+        .select_only()
+        .column(H::Id)
+        .filter(Expr::col((Entity, H::Id)).eq(host))
+        .filter(Expr::col((Entity, H::Generation)).eq(generation));
+    if active_only {
+        q = q.filter(H::Revoked.eq(false));
+    }
+    Expr::exists(q.into_query())
+}

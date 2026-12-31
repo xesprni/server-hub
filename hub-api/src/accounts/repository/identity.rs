@@ -136,7 +136,6 @@ impl Tx {
     }
 }
 
-impl Store {}
 impl Credentials for Tx {
     async fn bootstrap(&self, digest: String) -> Result<()> {
         r::Entity::insert(r::ActiveModel {

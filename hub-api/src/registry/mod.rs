@@ -46,3 +46,14 @@ pub(crate) trait NodeCredentials {
     async fn machine_key(&self, id: i64, digest: String, revoked: bool) -> Result<()>;
     async fn node_key(&self, id: i64, digest: String, revoked: bool) -> Result<()>;
 }
+
+pub(crate) struct Endpoint {
+    pub group: String,
+    pub name: String,
+    pub address: String,
+    pub port: i32,
+    pub ready: bool,
+}
+pub(crate) trait DownloadNodes {
+    async fn download_nodes(&self) -> Result<std::collections::BTreeMap<i64, Endpoint>>;
+}

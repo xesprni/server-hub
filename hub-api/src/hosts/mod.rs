@@ -15,6 +15,8 @@ mod domain;
 pub(crate) use domain::{Host, Instance, MonitorHost, RegisteredAgent};
 pub(crate) use repository::scope;
 mod repository;
+/// The probes use case must call TransferLifecycle::cancel_host_parts on the same
+/// transaction after set_policy, revoke or reassign, before releasing host locks.
 pub(crate) trait Fleet {
     async fn host(&self, key: &str) -> Result<Host>;
     async fn host_for_update(&self, key: &str) -> Result<Host>;
@@ -35,6 +37,8 @@ pub(crate) trait Fleet {
     async fn reassign(&self, key: &str, group: &str) -> Result<()>;
 }
 
+/// After adopt or inventory, call TransferLifecycle::cancel_stale_parts in this
+/// same transaction. The queue must not observe a new revision with old parts.
 pub(crate) trait Inventory {
     async fn instance(&self, host: &str, service: &str, write: bool) -> Result<Instance>;
     async fn instances(&self, host: &str, after: &str) -> Result<Vec<Instance>>;

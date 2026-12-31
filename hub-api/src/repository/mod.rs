@@ -45,6 +45,13 @@ impl Store {
             sea_orm::SqlxPostgresConnector::from_sqlx_postgres_pool(pool),
         ))
     }
+    // Issuer and role rows retain their shared locks. PostgreSQL disallows FOR SHARE in read-only mode.
+    pub(crate) async fn snapshot(&self) -> Result<Tx> {
+        Ok(Tx(self
+            .0
+            .begin_with_config(Some(sea_orm::IsolationLevel::RepeatableRead), None)
+            .await?))
+    }
     pub async fn begin(&self) -> Result<Tx> {
         Ok(Tx(self.0.begin().await?))
     }

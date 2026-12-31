@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "sha256": "9d2c0ccd0dffd9b64ae4ed8d8198dab0d6bd9185a748c4bbc142c9018e070600",
+  "payload": {
+    "client": "mihomo",
+    "mode": "manual",
+    "terminal": "Final",
+    "sources": [
+      {
+        "id": 1,
+        "items": [
+          {
+            "path": "rules.list",
+            "target": "Default",
+            "enabled": true
+          }
+        ]
+      }
+    ],
+    "profile": {
+      "source": "example/local",
+      "revision": "first",
+      "license": "example"
+    },
+    "rules": [
+      {
+        "id": "sample",
+        "type": "DOMAIN",
+        "value": "unit.example.test",
+        "target": "DIRECT",
+        "enabled": true
+      }
+    ]
+  }
+}

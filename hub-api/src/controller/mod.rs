@@ -60,7 +60,7 @@ async fn handle<A: Action>(
 ) -> Result<Response> {
     let rid = uuid::Uuid::new_v4().to_string();
     let result = async {
-        let v = input::request(path, query, body)?;
+        let v = input::request(op, path, query, body)?;
         A::validate(op, &v)?;
         let target = input::target(op, &v);
         let credential = input::credential(&h).unwrap_or_default();

@@ -224,7 +224,6 @@ impl Tx {
     }
 }
 
-impl Store {}
 impl TransferLifecycle for Tx {
     async fn active_parts(&self, host: &str) -> Result<Vec<String>> {
         Ok(Files::find()

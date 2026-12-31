@@ -7,7 +7,7 @@ pub(crate) fn credential(h: &HeaderMap) -> Result<String> {
         .map(hash)
         .ok_or(AUTH)
 }
-pub(super) fn request(path: Params, query: Params, body: Bytes) -> Result<V> {
+pub(super) fn request(op: &str, path: Params, query: Params, body: Bytes) -> Result<V> {
     let mut v = if body.is_empty() {
         json!({})
     } else {
@@ -28,7 +28,11 @@ pub(super) fn request(path: Params, query: Params, body: Bytes) -> Result<V> {
                 | "until"
                 | "subscription"
                 | "node"
-        ) {
+        ) || ((op.starts_with("source") || op.starts_with("routing"))
+            && matches!(k.as_str(), "source_id" | "validation_id"))
+            || (matches!(op, "routingEdit" | "routingRotate" | "routingToggle")
+                && matches!(k.as_str(), "plan_id" | "link_id"))
+        {
             json!(s.parse::<i64>().map_err(|_| BAD)?)
         } else {
             json!(s)
@@ -38,6 +42,28 @@ pub(super) fn request(path: Params, query: Params, body: Bytes) -> Result<V> {
     Ok(v)
 }
 pub(super) fn target(op: &str, v: &V) -> String {
+    if op.starts_with("routing") || op.starts_with("source") {
+        return [
+            "expected",
+            "validation",
+            "validation_id",
+            "source_id",
+            "plan_id",
+            "link_id",
+            "plan",
+            "subscription",
+            "sha",
+        ]
+        .iter()
+        .filter_map(|k| v.get(k))
+        .filter_map(|x| {
+            x.as_i64()
+                .map(|n| n.to_string())
+                .or_else(|| x.as_str().filter(|s| id(s)).map(str::to_owned))
+        })
+        .collect::<Vec<_>>()
+        .join("/");
+    }
     let mut target = [
         "host",
         "service",
@@ -81,7 +107,7 @@ mod tests {
         let body = Bytes::from_static(
             br#"{"host":"other","args":{"path":"public/config","body":"hidden"}}"#,
         );
-        let v = request(path, Params::new(), body).unwrap();
+        let v = request("task", path, Params::new(), body).unwrap();
         assert_eq!(target("task", &v), "test/public/config");
     }
 }

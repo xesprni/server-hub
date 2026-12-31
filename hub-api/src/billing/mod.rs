@@ -9,7 +9,8 @@ use crate::{
 pub(crate) use routes::routes;
 mod formats;
 mod subscriptions;
-pub(crate) mod traffic;
+mod traffic;
+pub(crate) use traffic::report;
 struct Billing;
 impl Action for Billing {
     fn issued(op: &str) -> Option<&'static str> {
@@ -36,3 +37,7 @@ mod domain;
 use domain::{SubConfig, Subscription, Usage};
 mod repository;
 use crate::registry::{NodeCatalog, Server};
+
+mod delivery;
+use delivery::{Entitlements, Grant};
+pub(crate) use delivery::{Selection, select};

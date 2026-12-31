@@ -61,7 +61,6 @@ impl Tx {
     }
 }
 
-impl Store {}
 impl Queue for Tx {
     async fn enqueue(&self, j: Job<'_>) -> Result<i64> {
         let row = tasks::ActiveModel {

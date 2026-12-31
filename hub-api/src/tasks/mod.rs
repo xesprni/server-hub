@@ -9,9 +9,12 @@ use crate::{
 pub(crate) use routes::routes;
 mod commands;
 use hosts::{check, managed};
-pub(crate) mod inspection;
-pub(crate) mod transfers;
-pub(crate) mod upgrades;
+mod inspection;
+pub(crate) use inspection::{finish, mutation, permitted};
+mod transfers;
+pub(crate) use transfers::{checked_receipt, receipt as transfer_receipt};
+mod upgrades;
+pub(crate) use upgrades::ack;
 struct Tasks;
 impl Action for Tasks {
     fn idempotent(op: &str) -> bool {

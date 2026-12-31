@@ -15,7 +15,12 @@ def inventory(base):
     for file in sources:
         code = file.read_text()
         assert ".nest(" not in code and ".nest_service(" not in code, file
-        listener = "display" if "/board.js" in code else "hub"
+        listener = (
+            "display"
+            if file.relative_to(src).as_posix()
+            in {"display/stream.rs", "controller/display.rs"}
+            else "hub"
+        )
         methods = re.findall(r'\(\s*"(get|post|put|patch)",\s*"(/[^"]+)"', code)
         direct = re.findall(
             r'\.route\(\s*"(/[^"]*)",\s*(?:axum::routing::)?(get|post|put|patch)\(',

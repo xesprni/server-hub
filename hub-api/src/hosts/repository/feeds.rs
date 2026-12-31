@@ -1,8 +1,6 @@
 use super::*;
 use hosts::Column as H;
 use std::collections::HashMap;
-impl Tx {}
-impl Store {}
 impl FeedCursor for Tx {
     async fn current_feeds(&self, hosts: &[&Host]) -> Result<HashMap<String, i64>> {
         Ok(hosts::Entity::find()

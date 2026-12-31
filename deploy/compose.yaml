@@ -55,6 +55,9 @@ services:
       DATABASE_URL: postgres://hub_app:${DB_APP_KEY:?required}@postgres/hub
       CONSOLE_ORIGIN: ${CONSOLE_ORIGIN:?required}
       MONITOR_URL: ${MONITOR_URL:-}
+      ROUTING_SIGNING_KEY: ${ROUTING_SIGNING_KEY:-}
+      ROUTING_PUBLIC_ORIGIN: ${ROUTING_PUBLIC_ORIGIN:-}
+      ROUTING_ALLOWED_REPOS: ${ROUTING_ALLOWED_REPOS:-}
       CONTROL_KEY: ${CONTROL_KEY:-}
 volumes:
   data: {}

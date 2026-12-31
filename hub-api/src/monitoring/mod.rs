@@ -8,7 +8,8 @@ use crate::{
 };
 pub use remote::access_changed;
 pub(crate) use routes::routes;
-pub(crate) mod overview;
+mod overview;
+pub(crate) use overview::{readings, visible};
 mod remote;
 mod service;
 mod sync;
@@ -30,7 +31,6 @@ impl Action for Monitoring {
 
 mod domain;
 use domain::Mail;
-use domain::rollup;
 mod delivery;
 mod integration;
 pub(crate) use delivery::mail_configured;

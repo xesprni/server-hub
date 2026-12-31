@@ -6,10 +6,7 @@ use crate::{
     repository::Tx,
     service::{Action, Command},
 };
-use crate::{
-    release,
-    tasks::{inspection, transfers, upgrades},
-};
+use crate::{release, tasks};
 pub(crate) use routes::routes;
 mod admin;
 mod agent;

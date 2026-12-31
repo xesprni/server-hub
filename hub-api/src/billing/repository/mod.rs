@@ -6,3 +6,5 @@ use entity::*;
 
 mod meter;
 mod subscriptions_repo;
+
+mod delivery;
