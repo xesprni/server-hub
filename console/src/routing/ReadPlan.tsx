@@ -2,7 +2,7 @@ import { Switch, GroupSummary, Workbench } from "./groups/Workbench";
 import { templates, nameOf } from "./groups/schema";
 import { Status } from "./Status";
 import { PolicyView } from "./Policy";
-import { usePlanLocation } from "./HistoryNavigation";
+import { usePlanLocation } from "./useHistoryNavigation";
 import { useState, useEffect } from "react";
 import { Eye, FileText } from "lucide-react";
 import { txt as t } from "../locale";

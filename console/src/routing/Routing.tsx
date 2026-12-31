@@ -18,12 +18,12 @@ import { History } from "./History";
 import { PickSource, Badge } from "./Common";
 import { type Store, type Tab, errorText, n } from "./model";
 import "./routing.css";
+import { HistoryNavigation } from "./HistoryNavigation";
 import {
-  HistoryNavigation,
   useHistoryNavigation,
   page,
   routingReturn,
-} from "./HistoryNavigation";
+} from "./useHistoryNavigation";
 
 export function Routing(props: Parameters<typeof Workspace>[0]) {
   return (

@@ -253,6 +253,10 @@ def run(client):
     )
     r = req("/routing/preview", {"plan": saved["id"], "kind": "plan"}, reader)
     assert not r["valid"] and not r["groupResolution"]["authorized"]
+    health = r["health"]
+    assert health["access"] == "denied" and health["state"] == "blocked"
+    assert health["structureValid"] and not health["formats"]
+    assert health["pendingReview"] == health["groupErrors"] == 0
     assert (
         "HK01" not in json.dumps(r)
         and "ordered" not in r["groupResolution"]["groups"][0]
@@ -265,6 +269,10 @@ def run(client):
     plain = issue(saved, False)
     assert " group" not in fetch(plain) and "probe" not in fetch(plain)
     url = issue(saved, True)
+    rows = [x for x in req("/routing/links", key=reader) if x["plan"] == saved["id"]]
+    assert len(rows) == 2 and all(
+        not x["canEdit"] and x["state"] == "restricted" for x in rows
+    )
     data = fetch(url)
     verify(data, mi)
     dep = child(data)

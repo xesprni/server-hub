@@ -4,7 +4,7 @@ import {
   GroupSummary,
 } from "./groups/Workbench";
 import { targets, nameOf, templates } from "./groups/schema";
-import { usePlanLocation, useHistoryNavigation } from "./HistoryNavigation";
+import { usePlanLocation, useHistoryNavigation } from "./useHistoryNavigation";
 import { useState, useEffect, useRef } from "react";
 import {
   Eye,
