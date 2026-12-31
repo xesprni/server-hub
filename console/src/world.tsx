@@ -1,3 +1,4 @@
+import { tone } from "./monitor/fleet/metrics";
 import { phrase } from "./locale";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -135,7 +136,10 @@ export function World({ hosts }: { hosts: Snapshot[] }) {
               title={title}
               aria-label={title}
               aria-pressed={chosen === name}
-              className={"pin level" + Math.max(...rows.map(severity))}
+              className={
+                "pin " +
+                tone([...rows].sort((a, b) => severity(b) - severity(a))[0])
+              }
               style={{
                 left: (left + 180) / 3.6 + "%",
                 top: (90 + top) / 1.8 + "%",

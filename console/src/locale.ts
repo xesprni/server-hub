@@ -487,3 +487,5 @@ const translations = {
 export function phrase(key: keyof typeof translations): string {
   return english ? translations[key] : key;
 }
+
+export const txt = (zh: string, en: string) => (english ? en : zh);

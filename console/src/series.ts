@@ -1,3 +1,4 @@
+import { withGaps } from "./monitor/charts/model";
 import { phrase } from "./locale";
 import {
   bytes,
@@ -14,6 +15,8 @@ export type Plot = {
   points: PlotPoint[];
   unit: string;
   color: string;
+  threshold?: number;
+  loss?: boolean;
 };
 type Disk = { size: number; free: number; read?: number; written?: number };
 const valid = (v: unknown) => (finite(v) ? v : null);
@@ -47,9 +50,10 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
     const points = samples.map((s, i) => ({
       at: s.at,
       value: valid(fn(s, samples[i - 1])),
+      outage: s.detail?.loss === 1 || (s.ok === false && s.value == null),
       gap: Number(s.detail?.window) || interval,
     }));
-    return { label, unit, points, color };
+    return { label, unit, points: withGaps(points), color };
   }
   const hostMetric = (
     name: string,
@@ -143,21 +147,42 @@ export function series(rows: Observation[], host: Snapshot, live: boolean) {
         k !== "host" && !k.startsWith("resource-") && !k.startsWith("svc-"),
     ),
   ]);
-  const lines = [...sources].map((k) => {
+  trends.slice(0, 6).forEach((t, i) => {
+    t.color =
+      "var(--metric-" + ["cpu", "mem", "disk", "swap", "rx", "tx"][i] + ")";
+    if (i < 3) t.threshold = 85;
+  });
+  const lines = [...sources].map((k, i) => {
     const last = by.get(k)?.at(-1);
     const alias = host.lines?.find((l) => l.source === k)?.carrier;
     const carrier = last?.detail?.carrier;
     return {
       id: k,
       name: lineName(k, typeof carrier === "string" ? carrier : alias),
-      latency: chart(phrase("延迟"), " ms", k, (s) => s.value, blue),
-      loss: chart(
-        phrase("丢包"),
-        "%",
-        k,
-        (s) => (finite(s.detail?.loss) ? s.detail.loss * 100 : null),
-        amber,
-      ),
+      latency: {
+        ...chart(
+          phrase("延迟"),
+          " ms",
+          k,
+          (s) => (s.detail?.loss === 1 ? null : s.value),
+          "var(--carrier-" +
+            (["ct", "cu", "cm", "bgp"].includes(k)
+              ? k
+              : ["ct", "cu", "cm", "bgp"][i % 4]) +
+            ")",
+        ),
+        threshold: 150,
+      },
+      loss: {
+        loss: true,
+        ...chart(
+          phrase("丢包"),
+          "%",
+          k,
+          (s) => (finite(s.detail?.loss) ? s.detail.loss * 100 : null),
+          amber,
+        ),
+      },
     };
   });
   return { lines, trends };

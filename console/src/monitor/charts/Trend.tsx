@@ -1,154 +1,162 @@
-import { useMemo } from "react";
 import { Expand, X } from "lucide-react";
-import { phrase, english } from "../../locale";
-import { geometry, readingAt } from "../../chart";
+import { useMemo } from "react";
 import { show, type Plot } from "../../series";
-
-export type WindowControls = {
-  axis: number[];
-  cursor?: number;
-  move: (value?: number) => void;
-  expand: (title: string) => void;
-};
-export function Trend({
+import { Dialog } from "../../ui/controls";
+import { phrase, txt } from "../../locale";
+import { readingAt } from "../../chart";
+import { format } from "../../telemetry";
+import { stats } from "./model";
+import { Canvas, type WindowControls } from "./Canvas";
+export function Stats({
   item,
-  title,
-  controls,
   large = false,
 }: {
   item: Plot;
-  title: string;
-  controls: WindowControls;
   large?: boolean;
 }) {
-  const {
-      axis: [from, to],
-      cursor,
-      move,
-      expand,
-    } = controls,
-    span = to - from;
-  const { label, points, unit, color } = item;
-  const { x, y, peak, path, dots } = useMemo(
-    () => geometry(points, from, to, unit === "%" ? 100 : undefined),
-    [points, from, to, unit],
+  const { min, peak, mean, p95 } = useMemo(() => stats(item.points), [item]);
+  const fmt = (n: number | null) =>
+    item.unit.startsWith("B")
+      ? show(n, item.unit)
+      : format(n, item.unit === "%" ? "%" : "");
+  return (
+    <div className={"chart-stats-strip " + (large ? "inspector-stats" : "")}>
+      {large && (
+        <span>
+          {txt("最低", "Min")} <strong>{fmt(min)}</strong>
+        </span>
+      )}
+      <span>
+        {txt("峰值", "Peak")} <strong>{fmt(peak)}</strong>
+      </span>
+      <span>
+        P95 <strong>{fmt(p95)}</strong>
+      </span>
+      <span>
+        {txt("均值", "Mean")} <strong>{fmt(mean)}</strong>
+      </span>
+    </div>
   );
-  const current = readingAt(points, cursor);
-  const date = (v: number, timestamp = false) =>
-    new Date(v * 1000).toLocaleString(english ? "en-GB" : "zh-CN", {
-      ...(span > 180 * 86400 ? { year: "2-digit" } : {}),
-      ...(span >= 86400 || timestamp
-        ? { month: "numeric", day: "numeric" }
-        : {}),
-      ...(span < 86400 || timestamp
-        ? { hour: "2-digit", minute: "2-digit", hour12: false }
-        : {}),
-    });
+}
+export function ZoomButton({
+  title,
+  open,
+}: {
+  title: string;
+  open: () => void;
+}) {
   return (
     <button
-      type="button"
-      className="plot"
-      aria-label={large ? phrase("关闭放大") : phrase("放大") + title}
-      onClick={() => {
-        move();
-        expand(large ? "" : title);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          move();
-          return;
-        }
-        if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
-        e.preventDefault();
-        const next =
-          e.key === "ArrowRight"
-            ? points.find((p) => p.at > (cursor ?? -1))
-            : points
-                .slice()
-                .reverse()
-                .find((p) => p.at < (cursor ?? Infinity));
-        if (next) move(next.at);
-      }}
-      onPointerMove={(e) => {
-        const r = e.currentTarget
-          .querySelector("svg.graph")
-          ?.getBoundingClientRect();
-        if (r?.width)
-          move(
-            Math.min(
-              to,
-              Math.max(from, from + (span * (e.clientX - r.left)) / r.width),
-            ),
-          );
-      }}
-      onPointerLeave={() => move()}
-      onBlur={() => move()}
+      className="btn btn-icon btn-sm btn-ghost"
+      aria-label={phrase("放大") + title}
+      onClick={open}
     >
-      <span>
-        {large ? title : label}
-        <b>{show(current?.value ?? null, unit)}</b>
-        {large ? <X /> : <Expand />}
-      </span>
-      <svg
-        className="graph"
-        viewBox="0 0 600 120"
-        preserveAspectRatio="none"
-        aria-label={title + phrase("趋势")}
-      >
-        {[10, 60, 110].map((v) => (
-          <path
-            key={v}
-            d={"M0 " + v + "H600"}
-            stroke="currentColor"
-            opacity=".12"
-            strokeDasharray={v === 110 ? "" : "5 5"}
-          />
-        ))}
-        <path
-          className="wave"
-          d={path}
-          fill="none"
-          stroke={color}
-          strokeWidth="1.65"
-          vectorEffect="non-scaling-stroke"
-        />
-        {dots.map((d, i) => (
-          <circle key={i} cx={d.x} cy={d.y} r="3.4" fill={color} />
-        ))}
-        {cursor != null && (
-          <>
-            <path
-              d={"M" + x(cursor) + " 0v120"}
-              stroke="currentColor"
-              vectorEffect="non-scaling-stroke"
-              opacity=".55"
-            />
-            {current?.value != null && (
-              <circle
-                cx={x(current.at)}
-                cy={y(current.value)}
-                r="5"
-                stroke={color}
-                fill="var(--paper)"
-                strokeWidth="2"
-                vectorEffect="non-scaling-stroke"
-              />
-            )}
-          </>
-        )}
-      </svg>
-      {!path && <em>{phrase("暂无读数")}</em>}
-      <small>
-        <span>{date(from)}</span>
-        <strong>
-          {cursor != null
-            ? date(cursor, true)
-            : path
-              ? phrase("峰值 ") + show(peak, unit)
-              : ""}
-        </strong>
-        <span>{date(to)}</span>
-      </small>
+      <Expand />
     </button>
+  );
+}
+export function Trend({
+  item,
+  controls,
+  inspect,
+}: {
+  item: Plot;
+  controls: WindowControls;
+  inspect: () => void;
+}) {
+  const point = readingAt(item.points, controls.cursor);
+  return (
+    <div className="chart-pane plot">
+      <div className="chart-pane-top">
+        <span className="chart-pane-label">
+          {item.label}
+          {item.unit === " ms" ? " (ms)" : ""}
+        </span>
+        <div className="chart-pane-val-group">
+          <span
+            className={
+              "chart-pane-value " +
+              (point?.outage
+                ? "crit"
+                : Number(point?.value) > (item.threshold ?? Infinity)
+                  ? "warn"
+                  : "")
+            }
+          >
+            {show(point?.value ?? null, item.unit)}
+          </span>
+          <ZoomButton title={item.label} open={inspect} />
+        </div>
+      </div>
+      <Stats item={item} />
+      <Canvas
+        items={[item]}
+        controls={controls}
+        height={item.loss ? 88 : 118}
+      />
+    </div>
+  );
+}
+export function Legend({ threshold }: { threshold?: number }) {
+  return (
+    <div className="chart-legend">
+      <span className="legend-item">
+        <span
+          className="legend-swatch-line"
+          style={{ background: "var(--series-latency)" }}
+        />
+        {txt("有效读数", "Reading")}
+      </span>
+      <span className="legend-item">
+        <span className="legend-swatch-zero" />
+        {txt("0% 正常采样", "0% loss")}
+      </span>
+      <span className="legend-item">
+        <span className="legend-swatch-gap" />
+        {txt("历史断点 / 缺测", "Missing data")}
+      </span>
+      <span className="legend-item">
+        <span className="legend-swatch-outage" />
+        {txt("100% 丢包中断", "100% outage")}
+      </span>
+      {threshold && (
+        <span className="legend-item">
+          <span className="legend-swatch-threshold" />
+          {txt("警戒阈值", "Threshold")} {threshold}
+          {threshold === 150 ? " ms" : "%"}
+        </span>
+      )}
+    </div>
+  );
+}
+export function Inspector({
+  title,
+  item,
+  controls,
+  close,
+}: {
+  title: string;
+  item: Plot;
+  controls: WindowControls;
+  close: () => void;
+}) {
+  return (
+    <Dialog title={title} close={close}>
+      <div className="inspector">
+        <div className="section-bar">
+          <h2 className="section-title">{title}</h2>
+          <button
+            className="btn btn-icon btn-ghost"
+            aria-label={phrase("关闭放大")}
+            onClick={close}
+          >
+            <X />
+          </button>
+        </div>
+        <Stats item={item} large />
+        <Canvas items={[item]} height={290} controls={controls} />
+        <Legend threshold={item.threshold} />
+      </div>
+    </Dialog>
   );
 }

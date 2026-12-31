@@ -1,0 +1,79 @@
+import type { PlotPoint } from "../../telemetry";
+export function withGaps(points: PlotPoint[]) {
+  const result: PlotPoint[] = [];
+  for (const p of points) {
+    const prev = result.at(-1);
+    if (prev && prev.gap && p.at - prev.at > prev.gap * 1.6) {
+      // Represent an entire missing interval with one null, regardless of its duration.
+      const at = prev.at + prev.gap;
+      result.push({ at, gap: p.at - at, value: null });
+    }
+    result.push(p);
+  }
+  return result;
+}
+export function stats(points: PlotPoint[]) {
+  const vals = points
+    .flatMap((p) => (p.value == null ? [] : [p.value]))
+    .sort((a, b) => a - b);
+  const n = vals.length;
+  return {
+    min: vals[0] ?? null,
+    peak: vals.at(-1) ?? null,
+    p95: vals[Math.ceil(0.95 * n) - 1] ?? null,
+    mean: n ? vals.reduce((s, v) => s + v, 0) / n : null,
+  };
+}
+export function ceiling(value: number) {
+  if (value <= 0) return 1;
+  const step = 10 ** Math.floor(Math.log10(value / 2));
+  return (
+    ([1, 2, 2.5, 5, 10].find((n) => n * step * 2 >= value) ?? 10) * step * 2
+  );
+}
+export const timeLabel = (at: number, span: number, wide = false) => {
+  const d = new Date(at * 1000);
+  const two = (n: number) => String(n).padStart(2, "0");
+  const time = two(d.getHours()) + ":" + two(d.getMinutes());
+  const date = two(d.getMonth() + 1) + "/" + two(d.getDate());
+  if (span > 180 * 86400) return String(d.getFullYear()).slice(-2) + "/" + date;
+  if (wide || span === 86400) return date + " " + time;
+  return span > 86400
+    ? date
+    : time + (span <= 1200 ? ":" + two(d.getSeconds()) : "");
+};
+export function nearest(times: number[], at: number) {
+  let i = 0,
+    j = times.length;
+  while (i < j) {
+    const m = (i + j) >>> 1;
+    if (times[m] < at) i = m + 1;
+    else j = m;
+  }
+  return i > 0 && (i === times.length || at - times[i - 1] < times[i] - at)
+    ? i - 1
+    : i;
+}
+export function missing(
+  points: PlotPoint[],
+  from: number,
+  to: number,
+  live: boolean,
+) {
+  const bands: { from: number; to: number; outage: boolean }[] = [];
+  const add = (start: number, end: number, outage = false) => {
+    const prev = bands.at(-1);
+    if (end <= start) return;
+    if (prev && prev.outage === outage && prev.to === start) prev.to = end;
+    else bands.push({ from: start, to: end, outage });
+  };
+  if (!live && points.length && points[0].at - from > (points[0].gap ?? 300))
+    add(from, points[0].at);
+  for (const [i, p] of points.entries()) {
+    const end = Math.min(to, points[i + 1]?.at ?? p.at + (p.gap ?? 300));
+    if (p.value == null || p.outage) add(p.at, end, !!p.outage);
+    if (!live && i === points.length - 1 && to - end > (p.gap ?? 300))
+      add(end, to);
+  }
+  return bands;
+}

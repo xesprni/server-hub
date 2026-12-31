@@ -1,3 +1,4 @@
+import { flags, priority } from "./metrics";
 import { useState } from "react";
 import { type Snapshot, bytes, finite, severity } from "../../telemetry";
 export function useFleet(rows: Snapshot[]) {
@@ -7,7 +8,7 @@ export function useFleet(rows: Snapshot[]) {
     [tag, setTag] = useState(""),
     [q, setQuery] = useState(""),
     [sort, setSort] = useState("risk"),
-    [filter, select] = useState("");
+    [filter, select] = useState("all");
   const all = rows.filter(
     (h) =>
       (!group || group === h.grp) &&
@@ -31,7 +32,7 @@ export function useFleet(rows: Snapshot[]) {
   };
   const rank = (h: Snapshot) =>
     sort === "risk"
-      ? severity(h)
+      ? priority(h)
       : sort === "renew"
         ? -(h.asset?.expires || Infinity)
         : sort === "cpu"
@@ -41,9 +42,9 @@ export function useFleet(rows: Snapshot[]) {
             : sort === "latency"
               ? Math.max(-1, ...(h.lines || []).map((l) => l.ms ?? -1))
               : 0;
-  const results = [
-    ...(filter === "risk" ? affected : filter === "online" ? online : all),
-  ].sort((a, b) => rank(b) - rank(a) || a.id.localeCompare(b.id));
+  const results = all
+    .filter(flags[filter as keyof typeof flags])
+    .sort((a, b) => rank(b) - rank(a) || a.id.localeCompare(b.id));
   return {
     mode,
     setMode,

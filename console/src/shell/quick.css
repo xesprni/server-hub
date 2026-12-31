@@ -1,0 +1,42 @@
+.quick-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--r-md);
+  background: var(--bg-well);
+  border: 1px dashed var(--border-default);
+  font-size: var(--text-xs);
+}
+.quick-switch-label {
+  font-weight: 600;
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.quick-switch .chip-group {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+.quick-switch .chip-group::-webkit-scrollbar {
+  display: none;
+}
+.quick-switch .chip-toggle {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.rail-backdrop {
+  display: none;
+}

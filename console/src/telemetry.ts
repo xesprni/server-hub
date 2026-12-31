@@ -1,6 +1,11 @@
 import { phrase } from "./locale";
 import type { RecordItem } from "./models";
-export type PlotPoint = { at: number; value: number | null; gap?: number };
+export type PlotPoint = {
+  at: number;
+  value: number | null;
+  gap?: number;
+  outage?: boolean;
+};
 export type Reading = {
   source: string;
   at?: number;
@@ -117,7 +122,7 @@ export const lineName = (s: string, c?: string) =>
   c ||
   targetName(s);
 export const slow = (s: Reading) =>
-  s.ok === false || Number(s.loss) > 0 || Number(s.ms) >= 180;
+  s.ok === false || Number(s.loss) > 0 || Number(s.ms) >= 150;
 export function risk(h: Snapshot) {
   const t = h.traffic;
   if (h.online === false) return phrase("离线");

@@ -1,7 +1,8 @@
-@import "./monitor/base.css";
+@import "./monitor/fleet/summary.css";
 @import "./monitor/fleet/cards.css";
 @import "./monitor/detail/metrics.css";
-@import "./monitor/responsive.css";
-@import "./monitor/forms.css";
+@import "./monitor/charts/canvas.css";
+@import "./monitor/charts/legend.css";
 @import "./monitor/charts/labels.css";
 @import "./monitor/fleet/atlas.css";
+@import "./monitor/forms.css";

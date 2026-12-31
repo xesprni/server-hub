@@ -26,7 +26,9 @@ export async function request<T = Row>(
     throw Error(phrase("凭据无效或会话已过期，请重新登录"));
   }
   if (response.status === 403)
-    throw Error(phrase("当前角色或主机策略不允许此操作"));
+    throw Object.assign(Error(phrase("当前角色或主机策略不允许此操作")), {
+      status: 403,
+    });
   if (!response.ok)
     throw Error(
       (await response.json().catch(() => null))?.error ||

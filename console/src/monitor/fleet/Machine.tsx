@@ -1,129 +1,223 @@
-import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { phrase } from "../../locale";
-import { AssetText } from "../../world";
 import {
   type Snapshot,
   bytes,
   format,
   lineName,
   risk,
-  severity,
   slow,
   uptime,
+  renewal,
 } from "../../telemetry";
-const meters = [
-  ["cpu", "CPU"],
-  ["memory", phrase("内存")],
-  ["disk", phrase("磁盘")],
-] as const;
-function Gauge({
+import { Pill } from "../../ui/status";
+import { price, expiry, quota, regionCode, osName, tone } from "./metrics";
+import { Arc } from "../charts/Arc";
+export function Meter({
   value,
-  label,
-  ring,
+  color,
+  tick = false,
 }: {
-  value?: number;
-  label: string;
-  ring: boolean;
+  value: number | null | undefined;
+  color: string;
+  tick?: boolean;
 }) {
-  const width = Math.min(100, Math.max(value ?? 0, 0));
   return (
-    <div className={"gauge " + (width >= 85 ? "hot" : "")}>
-      <span>{label}</span>
-      {ring ? (
-        <svg viewBox="0 0 40 40" aria-hidden>
-          <circle cx="20" cy="20" r="17" />
-          <circle
-            cx="20"
-            cy="20"
-            r="17"
-            pathLength="100"
-            strokeDasharray={width + " 100"}
-          />
-        </svg>
-      ) : (
-        <div>
-          <div style={{ width: width + "%" }} />
-        </div>
-      )}
-      <strong>{format(value, "%")}</strong>
+    <div className="bar-track">
+      <div
+        className="bar-fill"
+        style={{
+          width: Math.min(100, Math.max(0, value ?? 0)) + "%",
+          background: color,
+        }}
+      />
+      {tick && <span className="bar-threshold-tick" />}
     </div>
   );
 }
 export function Usage({ h }: { h: Snapshot }) {
-  const t = h.traffic;
+  const { label, high, percent } = quota(h);
   return (
-    <div className="usage">
-      <span>{phrase("本期流量")}</span>
-      <strong
-        className={t?.limit && Number(t.bytes) >= t.limit * 0.85 ? "hot" : ""}
-      >
-        {bytes(t?.bytes)}
-        {t?.limit ? " / " + bytes(t.limit) : ""}
-      </strong>
+    <>
+      <div className="quota-row">
+        <span>{phrase("本期流量")}</span>
+        <span className={"quota-val " + (high ? "crit" : "")}>{label}</span>
+      </div>
+      <Meter
+        value={percent}
+        color={high ? "var(--status-crit)" : "var(--accent)"}
+      />
+    </>
+  );
+}
+export function Rates({ h }: { h: Snapshot }) {
+  return (
+    <div className="net-io-row">
+      <span className="io-metric rx">
+        <ArrowDown />
+        {bytes(h.online ? h.rx : null, true)}
+      </span>
+      <span className="io-metric tx">
+        <ArrowUp />
+        {bytes(h.online ? h.tx : null, true)}
+      </span>
+    </div>
+  );
+}
+export function LineMini({ h }: { h: Snapshot }) {
+  return (
+    <div className="carrier-mini-grid">
+      {h.lines?.length ? (
+        h.lines.map((s) => {
+          const missing = !h.online || !s.at,
+            down = s.ok === false;
+          return (
+            <div
+              key={s.source}
+              className={
+                "carrier-mini " +
+                (missing
+                  ? "is-missing"
+                  : down
+                    ? "is-outage"
+                    : slow(s)
+                      ? "is-slow"
+                      : "")
+              }
+            >
+              <span className="carrier-mini-name truncate" title={s.source}>
+                {lineName(s.source, s.carrier)}
+              </span>
+              <span className="carrier-mini-lat">
+                {missing
+                  ? phrase("缺测")
+                  : down
+                    ? phrase("中断")
+                    : format(s.ms, " ms")}
+              </span>
+              <span className="carrier-mini-loss">
+                {!missing && s.loss != null
+                  ? phrase("丢包") + " " + format(s.loss * 100, "%")
+                  : "—"}
+              </span>
+            </div>
+          );
+        })
+      ) : (
+        <span className="header-note col-span-full">
+          {phrase("未配置线路")}
+        </span>
+      )}
+    </div>
+  );
+}
+export function Gauges({ h, ring = false }: { h: Snapshot; ring?: boolean }) {
+  return (
+    <div className={ring ? "res-rings" : "res-bars"}>
+      {(
+        [
+          ["cpu", "CPU", "cpu"],
+          ["memory", phrase("内存"), "mem"],
+          ["disk", phrase("磁盘"), "disk"],
+        ] as const
+      ).map(([key, name, id]) => {
+        const value = h[key],
+          tone =
+            Number(value) >= 85 ? "crit" : Number(value) >= 75 ? "warn" : "",
+          color = tone
+            ? "var(--status-" + tone + ")"
+            : "var(--metric-" + id + ")";
+        return ring ? (
+          <div className="ring-item gauge" key={key}>
+            <Arc value={value} color={color} />
+            <span className="ring-label">{name}</span>
+          </div>
+        ) : (
+          <div key={key} className="res-bar-item gauge">
+            <div className="res-bar-head">
+              <span className="res-bar-name">{name}</span>
+              <strong className={"res-bar-val " + tone}>
+                {format(value, "%")}
+              </strong>
+            </div>
+            <Meter value={value} color={color} tick />
+          </div>
+        );
+      })}
     </div>
   );
 }
 export function Machine({ h, mode }: { h: Snapshot; mode: number }) {
+  const a = h.asset;
   return (
-    <a className={"machine level" + severity(h)} href={"/monitor/" + h.id}>
-      <div className="identity">
-        <div>
-          <b>{h.id}</b>
-          <small>
-            {h.grp}
-            {" · "}
-            {h.os}
-            {" · "}
-            {h.online
-              ? uptime(h.uptime)
-              : h.at
-                ? phrase("上次 ") + new Date(h.at * 1000).toLocaleString()
-                : phrase("尚未采集")}
-          </small>
+    <a
+      href={"/monitor/" + h.id}
+      className={"host-card machine is-" + tone(h)}
+      data-flip={h.id}
+    >
+      <div className="host-head">
+        <div className="host-id-block">
+          <div className="host-name-row">
+            <span className="meta-chip region mono">{regionCode(h)}</span>
+            <span className="host-name mono truncate" title={h.id}>
+              {h.id}
+            </span>
+          </div>
+          <div className="host-meta-row">
+            <span className="meta-chip">{h.grp}</span>
+            <span className="meta-chip">{osName(h)}</span>
+            <span className="host-uptime">
+              {h.online
+                ? uptime(h.uptime)
+                : h.at
+                  ? phrase("上次 ") +
+                    new Date(h.at * 1000).toLocaleString([], {
+                      month: "numeric",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: false,
+                    })
+                  : phrase("尚未采集")}
+            </span>
+          </div>
         </div>
-        <span className="health">{risk(h)}</span>
-        <ChevronRight size={16} />
+        <Pill tone={tone(h)}>{risk(h)}</Pill>
       </div>
-      <AssetText asset={h.asset} />
-      <div className="gauges">
-        {meters.map(([k, n]) => (
-          <Gauge key={k} label={n} value={h[k]} ring={mode === 1} />
-        ))}
+      {a && (
+        <div className="host-billing-row">
+          <div className="billing-tags">
+            {a.region}
+            {a.tags[0] && <span className="meta-chip">{a.tags[0]}</span>}
+            {a.tags.length > 1 && (
+              <span className="meta-chip" title={a.tags.slice(1).join(", ")}>
+                +{a.tags.length - 1}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="billing-cost">{price(a)}</span>
+            <span
+              className={
+                "billing-expiry " +
+                (renewal(a)
+                  ? a.expires * 1000 <= Date.now()
+                    ? "crit"
+                    : "warn"
+                  : "")
+              }
+            >
+              {expiry(a)}
+            </span>
+          </div>
+        </div>
+      )}
+      <Gauges h={h} ring={mode === 1} />
+      <div className="net-quota-box">
+        <Rates h={h} />
+        <Usage h={h} />
       </div>
-      <div className="rates">
-        <span>
-          <ArrowDown />
-          {bytes(h.online ? h.rx : null, true)}
-        </span>
-        <span>
-          <ArrowUp />
-          {bytes(h.online ? h.tx : null, true)}
-        </span>
-      </div>
-      <Usage h={h} />
-      <div className="routes">
-        {h.lines?.length ? (
-          h.lines.map((s) => (
-            <div key={s.source} title={s.source}>
-              <small>{lineName(s.source, s.carrier)}</small>
-              <b className={h.online && slow(s) ? "hot" : ""}>
-                {!h.online || !s.at
-                  ? phrase("缺测")
-                  : !s.ok
-                    ? phrase("中断")
-                    : format(s.ms, " ms")}
-              </b>
-              {h.online && s.loss != null && s.loss > 0 && (
-                <small className="hot">
-                  {phrase("丢包")} {format(s.loss * 100, "%")}
-                </small>
-              )}
-            </div>
-          ))
-        ) : (
-          <small>{phrase("未配置线路")}</small>
-        )}
-      </div>
+      <LineMini h={h} />
     </a>
   );
 }

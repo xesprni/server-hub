@@ -8,6 +8,7 @@ import { Host } from "./host";
 import { useConfirmation } from "./ui/confirmation";
 import { Monitor } from "./monitor";
 export function Detail({
+  fleet,
   actor,
   page,
   detail,
@@ -18,6 +19,7 @@ export function Detail({
   edit,
   path,
 }: {
+  fleet: import("./telemetry").Snapshot[];
   actor: string;
   page: string;
   detail: string;
@@ -50,8 +52,12 @@ export function Detail({
           edit={edit}
         />
       ) : page === "monitor" ? (
-        <>
-          <div className="actions">
+        <Monitor
+          fleet={fleet}
+          host={current as import("./telemetry").Snapshot}
+          calibrate={can("rules") ? () => editTraffic(edit) : undefined}
+        >
+          <div className="detail-actions">
             {can("hosts") && (
               <Button asChild>
                 <a href={"/hosts/" + detail}>{phrase("进入主机运维")}</a>
@@ -70,21 +76,28 @@ export function Detail({
                 {phrase("地区与续费")}
               </Button>
             )}
-            <Button variant="outline" onClick={() => run(events)}>
+            <Button
+              variant="ghost"
+              className="btn-sm"
+              onClick={() => run(events)}
+            >
               {phrase("告警事件")}
             </Button>
-            <Button variant="outline" onClick={() => run(capacity)}>
+            <Button
+              variant="ghost"
+              className="btn-sm"
+              onClick={() => run(capacity)}
+            >
               {phrase("监控用量")}
             </Button>
             {can("rules") && (
-              <Button onClick={() => editRules(edit)}>
+              <Button variant="outline" onClick={() => editRules(edit)}>
                 {phrase("告警规则")}
               </Button>
             )}
             {ruleError && <p role="alert">{ruleError}</p>}
           </div>
-          <Monitor host={current as import("./telemetry").Snapshot} />
-        </>
+        </Monitor>
       ) : (
         <>
           <div className="actions">

@@ -4,10 +4,12 @@ import { twMerge } from "tailwind-merge";
 import { cva } from "class-variance-authority";
 export function Dialog({
   children,
+  drawer = false,
   close,
   title,
 }: {
   children: ReactNode;
+  drawer?: boolean;
   close: () => void;
   title: string;
 }) {
@@ -22,7 +24,7 @@ export function Dialog({
         <Radix.Overlay data-slot="dialog-overlay" className="shade" />
         <Radix.Content
           data-slot="dialog-content"
-          className="fixed left-1/2 top-1/2 z-10 max-w-[94vw] -translate-x-1/2 -translate-y-1/2 rounded-xl shadow-lg"
+          className={drawer ? "hub-drawer" : "hub-dialog"}
           aria-describedby={undefined}
         >
           <Radix.Title className="sr-only">{title}</Radix.Title>

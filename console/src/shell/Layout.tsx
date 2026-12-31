@@ -1,0 +1,256 @@
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  Layers3,
+  LogOut,
+  Moon,
+  Sun,
+  RefreshCw,
+  PanelLeft,
+  Server,
+  Menu,
+  X,
+} from "lucide-react";
+import { english, phrase, txt } from "../locale";
+import { Appearance, Palette } from "../appearance";
+import { useAppearance, setPreference } from "../hooks/useAppearance";
+import type { useConsole } from "../hooks/useConsole";
+import { severity, type Snapshot } from "../telemetry";
+const groups = [
+  ["monitor", "hosts", "upgrades"],
+  ["notifications", "billing", "quota-events", "traffic"],
+  [
+    "releases",
+    "artifacts",
+    "release-policies",
+    "nodes",
+    "machines",
+    "subscriptions",
+  ],
+  ["display-grants", "roles", "grants", "audit-events"],
+];
+const names = english
+  ? ["Monitoring & Ops", "Governance", "Delivery & nodes", "Administration"]
+  : ["监控与运维", "治理与配置", "发布与节点", "管理与审计"];
+export function Logo() {
+  return (
+    <span className="brand-link">
+      <span className="brand-mark">
+        <Layers3 />
+      </span>
+      <span className="brand-text">
+        <span className="brand-name">Server Hub</span>
+        <span className="brand-sub block">
+          {txt("多机监控与运维台", "Fleet Telemetry & Ops")}
+        </span>
+      </span>
+    </span>
+  );
+}
+export function Layout({
+  state,
+  children,
+}: {
+  state: ReturnType<typeof useConsole>;
+  children: ReactNode;
+}) {
+  const {
+    mobile,
+    menu,
+    logout,
+    pages,
+    page,
+    title,
+    selected,
+    detail,
+    last,
+    busy,
+    refresh,
+    connected,
+    rows,
+  } = state;
+  const [compact, toggle] = useState(
+    () => localStorage.getItem("hub.rail") === "compact",
+  );
+  const { dark } = useAppearance();
+  const hosts = page === "monitor" ? (rows as Snapshot[]) : [];
+  const count = hosts.filter(severity).length;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") menu(false);
+    };
+    const media = matchMedia("(min-width:768px)");
+    const close = () => menu(false);
+    media.addEventListener("change", close);
+    window.addEventListener("keydown", key);
+    return () => {
+      media.removeEventListener("change", close);
+      window.removeEventListener("keydown", key);
+    };
+  }, []);
+  const collapse = () => {
+    toggle(!compact);
+    localStorage.setItem("hub.rail", !compact ? "compact" : "open");
+  };
+  const stream = connected
+    ? txt("实时流正常", "Live stream")
+    : txt("定时同步", "Snapshot");
+  return (
+    <div
+      className={
+        "app-shell" +
+        (compact ? " is-rail-compact" : "") +
+        (mobile ? " is-mobile-nav-open" : "")
+      }
+    >
+      <div className="rail-backdrop" onClick={() => menu(false)} />
+      <aside className="nav-rail">
+        <div className="brand-row">
+          <button
+            onClick={compact ? collapse : () => location.assign("/")}
+            title={txt("主页", "Home")}
+          >
+            <Logo />
+          </button>
+          <button
+            className="btn btn-ghost btn-sm btn-icon rail-expanded-only"
+            aria-label={txt("折叠导航", "Collapse navigation")}
+            onClick={mobile ? () => menu(false) : collapse}
+          >
+            {mobile ? <X /> : <PanelLeft />}
+          </button>
+        </div>
+        {groups.map((ids, i) => {
+          const entries = pages.filter(([k]) => ids.includes(k));
+          if (!entries.length) return null;
+          return (
+            <nav className="nav-section" key={names[i]} aria-label={names[i]}>
+              <span className="nav-section-label">{names[i]}</span>
+              {entries.map(([k, label, , Icon]) => {
+                const active = k === page && !(selected && k === "monitor");
+                return (
+                  <div key={k}>
+                    <a
+                      title={label}
+                      aria-label={label}
+                      className={"nav-item" + (active ? " is-active" : "")}
+                      aria-current={active ? "page" : undefined}
+                      href={"/" + k}
+                    >
+                      <span className="nav-icon">
+                        <Icon />
+                      </span>
+                      <span className="nav-label">{label}</span>
+                      {k === "monitor" && count > 0 && (
+                        <span className="nav-badge">{count}</span>
+                      )}
+                    </a>
+                    {k === "monitor" && selected && page === "monitor" && (
+                      <a
+                        className="nav-item is-active"
+                        href={"/monitor/" + detail}
+                        title={detail}
+                        aria-current="page"
+                      >
+                        <span className="nav-icon">
+                          <Server />
+                        </span>
+                        <span className="nav-label truncate">
+                          {detail} {phrase("详情")}
+                        </span>
+                      </a>
+                    )}
+                  </div>
+                );
+              })}
+            </nav>
+          );
+        })}
+        <div className="nav-footer">
+          <Palette />
+          <Appearance rail />
+          <button className="nav-item" onClick={logout} title={phrase("退出")}>
+            <span className="nav-icon">
+              <LogOut />
+            </span>
+            <span className="nav-label truncate">
+              {state.me?.name} · {phrase("退出")}
+            </span>
+          </button>
+        </div>
+      </aside>
+      <div className="main-col" inert={mobile}>
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              className="btn btn-ghost btn-icon btn-sm mobile-menu-btn"
+              aria-label={phrase("导航")}
+              onClick={() => menu(true)}
+            >
+              <Menu />
+            </button>
+            <nav className="breadcrumbs">
+              <a
+                className={selected ? "crumb-btn" : "crumb-current"}
+                href={"/" + page}
+              >
+                {title}
+              </a>
+              {selected && (
+                <>
+                  /<span className="crumb-current">{detail}</span>
+                </>
+              )}
+            </nav>
+            {import.meta.env.VITE_DEMO === "1" && (
+              <span className="demo-pill">
+                {txt("隔离演示数据", "Local demo data")}
+              </span>
+            )}
+          </div>
+          <div className="topbar-right">
+            {page === "monitor" && (
+              <span
+                title={stream}
+                className={"stream-pill" + (!connected ? " is-idle" : "")}
+              >
+                <span className="stream-dot" />
+                <span className="stream-pill-text">{stream}</span>
+              </span>
+            )}
+            <span className="updated-clock">
+              {busy
+                ? phrase("操作中…")
+                : last
+                  ? phrase("更新于 ") +
+                    new Date(last).toLocaleTimeString([], { hour12: false })
+                  : phrase("未同步")}
+            </span>
+            <button
+              className="btn btn-ghost btn-sm mono"
+              aria-label="Switch language"
+              onClick={() => setPreference("language", english ? "zh" : "en")}
+            >
+              {english ? "中文" : "EN"}
+            </button>
+            <button
+              className="btn btn-ghost btn-sm btn-icon"
+              aria-label={txt("切换明暗", "Toggle theme")}
+              onClick={() => setPreference("mode", dark ? "light" : "dark")}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+            <Appearance />
+            <button
+              className="btn btn-ghost btn-sm btn-icon"
+              aria-label={phrase("刷新")}
+              onClick={refresh}
+            >
+              <RefreshCw />
+            </button>
+          </div>
+        </header>
+        <main className="workspace is-route-anim">{children}</main>
+      </div>
+    </div>
+  );
+}

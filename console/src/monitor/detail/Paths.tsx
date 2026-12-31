@@ -1,58 +1,162 @@
-import { english, phrase } from "../../locale";
+import { useState } from "react";
+import { phrase, txt } from "../../locale";
 import type { Snapshot } from "../../telemetry";
 import type { Plot, series } from "../../series";
-import type { ReactNode } from "react";
+import { Pill } from "../../ui/status";
+import { Trend, Legend, ZoomButton } from "../charts/Trend";
+import { Canvas, type WindowControls } from "../charts/Canvas";
+type Lines = ReturnType<typeof series>["lines"];
+type Props = { lines: Lines; controls: WindowControls };
+export function Compare({
+  lines,
+  controls,
+}: {
+  lines: Lines;
+  controls: WindowControls;
+}) {
+  const [hidden, set] = useState<string[]>([]);
+  return (
+    <div className="chart-card">
+      <div className="carrier-card-head flex-wrap">
+        <h2 className="section-title">
+          {txt("线路延迟对比", "Compare latency")} (ms)
+        </h2>
+        <div className="chip-group">
+          {lines.map((l) => (
+            <button
+              key={l.id}
+              aria-pressed={!hidden.includes(l.id)}
+              className={
+                "chip-toggle " + (!hidden.includes(l.id) ? "is-active" : "")
+              }
+              onClick={() =>
+                set(
+                  hidden.includes(l.id)
+                    ? hidden.filter((k) => k !== l.id)
+                    : [...hidden, l.id],
+                )
+              }
+            >
+              <span
+                className="carrier-swatch"
+                style={{ background: l.latency.color }}
+              />
+              {l.name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="chart-pane">
+        <Canvas
+          items={lines
+            .filter((l) => !hidden.includes(l.id))
+            .map((l) => l.latency)}
+          controls={controls}
+          height={205}
+        />
+      </div>
+    </div>
+  );
+}
 export function Paths({
   lines,
   host,
-  plot,
-}: {
-  lines: ReturnType<typeof series>["lines"];
+  controls,
+  wide,
+  inspect,
+}: Props & {
+  wide: boolean;
   host: Snapshot;
-  plot: (item: Plot, prefix: string) => ReactNode;
+  inspect: (item: Plot, name: string) => void;
 }) {
   return (
     <>
-      <h2>
-        {phrase("线路质量")}
-        <small>
-          {english
-            ? "Current status beside each path. Charts show the selected period."
-            : "标题旁为当前状态，曲线显示所选时段。"}
-        </small>
-      </h2>
-      {!lines.length && <p>{phrase("尚未选择本机允许探测的线路。")}</p>}
-      <div className="charts lines">
-        {lines.map((l) => {
-          const current = host.lines?.find((x) => x.source === l.id);
-          const state =
-            !host.online || !current?.at
-              ? phrase("缺测")
-              : current.ok === false
-                ? phrase("中断")
-                : Number(current.ms) >= 180
-                  ? phrase("偏慢")
-                  : Number(current.loss) > 0
-                    ? phrase("丢包")
-                    : "";
-
-          return (
-            <section key={l.id}>
-              <div className="line-title">
-                {l.name}{" "}
-                <small>
-                  {["ct", "cu", "cm", "bgp", l.name].includes(l.id) ? "" : l.id}
-                </small>
-                <b className="hot" title={phrase("最近上报")}>
-                  {state}
-                </b>
-              </div>
-              {plot(l.latency, l.name + " " + l.id + " ")}
-              {plot(l.loss, l.name + " " + l.id + " ")}
-            </section>
-          );
-        })}
+      <div className="section-bar">
+        <h2 className="section-title">{phrase("线路质量")}</h2>
+        <span className="section-bar-hint">
+          {txt(
+            "标题显示当前状态，曲线显示所选时段。拖动框选放大。",
+            "Current status in header. Drag across a chart to zoom.",
+          )}
+        </span>
       </div>
+      {!lines.length ? (
+        <p>{phrase("尚未选择本机允许探测的线路。")}</p>
+      ) : (
+        <>
+          <div
+            className={"charts lines carriers-grid " + (wide ? "is-2x2" : "")}
+          >
+            {lines.map((l) => {
+              const s = host.lines?.find((s) => s.source === l.id);
+              const missing = !host.online || !s?.at,
+                down = s?.ok === false,
+                slow = Number(s?.ms) >= 150,
+                loss = Number(s?.loss) > 0;
+              const view = (t: Plot) => inspect(t, l.name + " · " + t.label);
+              return (
+                <section
+                  key={l.id}
+                  className={
+                    "carrier-card " +
+                    (missing
+                      ? ""
+                      : down
+                        ? "is-outage"
+                        : slow || loss
+                          ? "is-slow"
+                          : "")
+                  }
+                >
+                  <div className="carrier-card-head">
+                    <div className="carrier-head-left">
+                      <span
+                        className="carrier-swatch"
+                        style={{ background: l.latency.color }}
+                      />
+                      <span className="carrier-title">{l.name}</span>
+                      <span className="carrier-code truncate">
+                        {l.id.toUpperCase()}
+                      </span>
+                      <Pill
+                        tone={
+                          missing
+                            ? "missing"
+                            : down
+                              ? "crit"
+                              : slow || loss
+                                ? "warn"
+                                : "ok"
+                        }
+                      >
+                        {missing
+                          ? phrase("缺测")
+                          : down
+                            ? phrase("中断")
+                            : slow
+                              ? phrase("偏慢")
+                              : loss
+                                ? phrase("丢包")
+                                : phrase("正常")}
+                      </Pill>
+                    </div>
+                    <ZoomButton title={l.name} open={() => view(l.latency)} />
+                  </div>
+                  {[l.latency, l.loss].map((item) => (
+                    <Trend
+                      key={item.label}
+                      item={item}
+                      controls={controls}
+                      inspect={() => view(item)}
+                    />
+                  ))}
+                </section>
+              );
+            })}
+          </div>
+          <Legend threshold={150} />
+        </>
+      )}
     </>
   );
 }

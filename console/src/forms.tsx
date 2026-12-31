@@ -87,7 +87,11 @@ export function Editor({
 }) {
   const { save, error, busy } = useEditor(form, done);
   return (
-    <Dialog title={form.title} close={close}>
+    <Dialog
+      drawer={!!form.editor || "limitGB" in form.values}
+      title={form.title}
+      close={close}
+    >
       <form
         className="dialog"
         onSubmit={async (e) => {

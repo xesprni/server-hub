@@ -14,6 +14,7 @@ import { type Run } from "../forms-model";
 import { type Form } from "../forms-model";
 export function useConsole() {
   const [me, setMe] = useState<Account>(),
+    [statusCode, recordStatus] = useState<number>(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [rows, setRows] = useState<RecordItem[]>([]),
@@ -39,7 +40,10 @@ export function useConsole() {
     detail &&
     /^[\w.-]+$/.test(detail) &&
     ["releases", "subscriptions", "hosts", "monitor"].includes(page);
-  const current = rows[0];
+  const current =
+    page === "monitor" && selected
+      ? rows.find((r) => r.id === detail)
+      : rows[0];
   const generation = useRef(0);
   const refresh = async () => {
     const id = ++generation.current;
@@ -48,14 +52,20 @@ export function useConsole() {
     try {
       const data =
         page === "monitor"
-          ? await monitoring.snapshot(selected ? detail : undefined)
+          ? await monitoring.snapshot()
           : await resource(path, selected ? detail : "", location.search);
       if (generation.current !== id) return;
+      if (page === "monitor" && selected && !data.some((r) => r.id === detail))
+        throw Object.assign(new Error("Forbidden"), { status: 403 });
       setRows(data);
       setLast(Date.now());
     } catch (e) {
       if (generation.current !== id) return;
-      if (page === "monitor") setRows([]);
+      if (page === "monitor") {
+        setRows([]);
+        recordStatus((e as { status?: number }).status);
+        setLast(0);
+      }
       setError(e instanceof Error ? e.message : String(e));
       if (!account.active()) setMe(undefined);
     }
@@ -123,6 +133,7 @@ export function useConsole() {
   };
   return {
     me,
+    statusCode,
     connected,
     error,
     busy,

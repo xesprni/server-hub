@@ -1,114 +1,104 @@
-@keyframes hub-enter {
+.shade {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--bg-scrim);
+  animation: fade-in var(--dur-base) ease;
+}
+.hub-dialog,
+.hub-drawer {
+  position: fixed;
+  z-index: 81;
+  outline: 0;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+}
+.hub-dialog {
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  max-width: 94vw;
+  border-radius: var(--r-lg);
+  animation: inspect-in var(--dur-base) var(--ease-out-expo);
+}
+.hub-drawer {
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: min(520px, 100vw);
+  animation: slide-in var(--dur-sheet) var(--ease-out-expo);
+}
+.hub-drawer .dialog {
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  max-height: 100%;
+  padding: 22px;
+}
+.hub-drawer .dialog h2 {
+  margin-top: 0;
+}
+.hub-drawer[data-state="closed"] {
+  animation-name: slide-out;
+}
+.hub-dialog[data-state="closed"] {
+  animation-name: inspect-out;
+}
+.shade[data-state="closed"] {
+  animation-name: fade-out;
+}
+@keyframes slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes slide-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes inspect-in {
   from {
     opacity: 0;
-    translate: 0 8px;
+    transform: translateY(10px) scale(0.975);
   }
+}
+@keyframes inspect-out {
   to {
-    opacity: 1;
-    translate: 0 0;
+    opacity: 0;
+    transform: translateY(10px) scale(0.975);
   }
 }
-@keyframes hub-drawer {
-  from {
-    translate: -16px 0;
-    opacity: 0.5;
-  }
-}
-@keyframes hub-shade {
+@keyframes fade-in {
   from {
     opacity: 0;
   }
 }
-@keyframes hub-graph {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
+@keyframes fade-out {
   to {
-    clip-path: inset(0 0 0 0);
+    opacity: 0;
   }
 }
-@keyframes hub-loading {
-  to {
-    background-position: -200% center;
+@media (max-width: 767px) {
+  .hub-drawer {
+    top: auto;
+    max-height: 90dvh;
+    height: min(90dvh, 750px);
+    border-radius: 16px 16px 0 0;
+    animation-name: sheet-in;
   }
-}
-@keyframes hub-fill {
-  from {
-    scale: 0 1;
-  }
-}
-@keyframes hub-orbit {
-  from {
-    stroke-dasharray: 0 100;
-  }
-}
-.loading-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
-  gap: 14px;
-}
-.loading-grid > div {
-  border-radius: 10px;
-  height: 180px;
-  background: linear-gradient(100deg, var(--rule), var(--paper), var(--rule));
-  background-size: 200% 100%;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .gate form,
-  .workspace > article,
-  .overview,
-  .machines,
-  .workspace > .scroll,
-  .atlas,
-  [role="alert"],
-  .clear-filter,
-  .notice {
-    animation: hub-enter 0.28s cubic-bezier(0.2, 0.72, 0.3, 1) both;
-  }
-  .machines .machine {
-    animation: hub-shade 0.2s ease-out both;
-  }
-  .dialog,
-  .zoom {
-    animation: hub-enter 0.19s ease-out;
-  }
-  .shade {
-    animation: hub-shade 0.16s ease-out;
-  }
-  .loading-grid > div {
-    animation: hub-loading 1.5s ease-in-out infinite;
-  }
-  .wave:not([d=""]) {
-    animation: hub-graph 0.45s ease-out both;
-    transition: d 0.26s linear;
-  }
-  .gauge > div > div {
-    transform-origin: left;
-    animation: hub-fill 0.42s ease-out;
-    transition: width 0.3s ease;
-  }
-  .gauge circle + circle {
-    animation: hub-orbit 0.42s ease-out;
-    transition: stroke-dasharray 0.3s ease;
-  }
-  .machine,
-  .modes button,
-  .plot,
-  .pin,
-  nav a,
-  .health,
-  .distribution a {
-    transition:
-      color 0.2s,
-      background-color 0.2s,
-      border-color 0.2s,
-      box-shadow 0.2s;
-  }
-  aside.open {
-    animation: hub-drawer 0.24s ease-out;
-  }
-  .pin {
-    animation: hub-shade 0.28s ease-out;
+  .hub-drawer[data-state="closed"] {
+    animation-name: sheet-out;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -119,4 +109,17 @@
     transition: none !important;
     scroll-behavior: auto !important;
   }
+  button:active,
+  .host-card:active {
+    transform: none !important;
+  }
+}
+[data-reduced-motion="true"] * {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+[data-reduced-motion="true"] button:active,
+[data-reduced-motion="true"] .host-card:active {
+  transform: none !important;
 }
