@@ -2,10 +2,10 @@
 //! Evidence is deliberately smaller than the original request and contains no file bytes.
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
-pub(super) fn mutation(op: &str) -> bool {
+pub(crate) fn mutation(op: &str) -> bool {
     matches!(op, "write" | "file_finish" | "start" | "stop" | "restart")
 }
-pub(super) async fn remember(tx: &Tx, id: i64, h: &Host, args: &V, op: &str) -> Result<()> {
+pub(crate) async fn remember(tx: &Tx, id: i64, h: &Host, args: &V, op: &str) -> Result<()> {
     if !mutation(op) {
         return Ok(());
     }
@@ -52,7 +52,7 @@ async fn validate(tx: &Tx, h: &Host, t: &Task, a: &Actor) -> Result<()> {
         CONFLICT,
     )
 }
-pub(super) async fn request(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
+pub(crate) async fn request(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     let id = num(v, "task_id")?;
     if op == "fenceTask" {
         a.require("admin")?;
@@ -103,7 +103,7 @@ pub(super) async fn request(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     tx.verifying(task, id).await?;
     Ok(json!({"id":task,"url":format!("/tasks/{task}"),"state":"queued"}))
 }
-pub(super) async fn permitted(tx: &Tx, h: &Host, check: &Task, a: &Actor) -> Result<()> {
+pub(crate) async fn permitted(tx: &Tx, h: &Host, check: &Task, a: &Actor) -> Result<()> {
     let t = tx.task(check.verifies.ok_or(BAD)?).await?;
     ensure(
         check.service == t.service
@@ -114,7 +114,7 @@ pub(super) async fn permitted(tx: &Tx, h: &Host, check: &Task, a: &Actor) -> Res
     )?;
     validate(tx, h, &t, a).await
 }
-pub(super) async fn finish(tx: &Tx, h: &Host, check: &Task, result: &V) -> Result<()> {
+pub(crate) async fn finish(tx: &Tx, h: &Host, check: &Task, result: &V) -> Result<()> {
     let prior = check.verifies.ok_or(BAD)?;
     let t = tx.lock_task(&h.id, prior).await?;
     let data = &result["data"];

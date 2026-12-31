@@ -1,11 +1,11 @@
 mod planning;
-pub(super) mod recovery;
+pub(crate) mod recovery;
 mod workflow;
 use super::*;
 use crate::domain::rollout::*;
 use planning::snapshot;
-pub(super) use planning::valid;
-pub(super) use workflow::advance;
+pub(crate) use planning::valid;
+pub(crate) use workflow::advance;
 fn scope(v: &V) -> Result<String> {
     Ok(format!("{}/{}", key(v, "service")?, key(v, "environment")?))
 }

@@ -1,4 +1,32 @@
-use super::*;
+use crate::{controller::admin, service::Hub};
+use axum::Router;
+pub(crate) fn routes() -> Router<Hub> {
+    admin::<super::Billing>(&[
+        ("get", "/quota-events", "quotaEvents"),
+        (
+            "post",
+            "/subscriptions/{sub_id}/rotate-credential",
+            "credential",
+        ),
+        ("get", "/subscriptions", "subscriptions"),
+        ("post", "/subscriptions", "subscription"),
+        ("get", "/subscriptions/{sub_id}", "sub"),
+        ("patch", "/subscriptions/{sub_id}", "editSub"),
+        ("post", "/subscriptions/{sub_id}/rotate-link", "rotate"),
+        ("post", "/subscriptions/{sub_id}/reset", "reset"),
+        ("get", "/traffic", "traffic"),
+        ("get", "/traffic/reports", "reports"),
+    ])
+    .route("/subscribe/{token}", axum::routing::get(get_config))
+}
+use super::formats;
+use crate::{controller::Params, domain::*};
+use axum::{
+    extract::{Path, Query, State},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+};
+
 pub(super) async fn get_config(
     State(hub): State<Hub>,
     Path(secret): Path<String>,

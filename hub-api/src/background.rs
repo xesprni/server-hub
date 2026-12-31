@@ -1,6 +1,6 @@
 //! No database transaction or lock crosses an external call.
-use super::*;
 use crate::integration::mail::Sender;
+use crate::{config::setting, domain::*, service::Hub};
 use std::{env, time::Duration};
 use tokio::time::sleep;
 impl Hub {

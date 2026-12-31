@@ -62,7 +62,7 @@ fn checked_part(v: &V, size: i64, part: i64) -> Result<&str> {
     )?;
     Ok(expected)
 }
-pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
+pub(crate) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     let tid = if op == "transfer" {
         create(tx, a, v).await?
     } else {
@@ -175,7 +175,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         .await?;
     Ok(response(task))
 }
-pub(super) fn checked_receipt(t: &Task, result: &V) -> V {
+pub(crate) fn checked_receipt(t: &Task, result: &V) -> V {
     if t.op == "file_chunk" && (num(&t.args, "size").is_err() || key(&t.args, "id").is_err()) {
         return json!({"ok":false,"error":"retired file part"});
     }
@@ -196,7 +196,7 @@ pub(super) fn checked_receipt(t: &Task, result: &V) -> V {
     }
     result.clone()
 }
-pub(super) async fn receipt(tx: &Tx, t: &Task, result: &V) -> Result<()> {
+pub(crate) async fn receipt(tx: &Tx, t: &Task, result: &V) -> Result<()> {
     let ok = result["ok"] == true;
     let data = &result["data"];
     if t.op == "file_meta" && ok {

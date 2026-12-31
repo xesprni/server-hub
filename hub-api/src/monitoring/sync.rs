@@ -5,7 +5,7 @@ use crate::{
 };
 use std::collections::BTreeMap;
 impl Hub {
-    pub(super) async fn push_monitor(&self) -> Result<()> {
+    pub(crate) async fn push_monitor(&self) -> Result<()> {
         let mut after = String::new();
         loop {
             let hosts = self.store.monitor_hosts(&after).await?;
@@ -79,7 +79,7 @@ impl Hub {
         }
         Ok(())
     }
-    pub(super) async fn sync(&self, replay: bool) -> Result<()> {
+    pub(crate) async fn sync(&self, replay: bool) -> Result<()> {
         let end = now() / 3600 * 3600;
         let mut after = String::new();
         loop {

@@ -1,5 +1,12 @@
 // A distinct listener. There is no fallback to the admin router or its assets.
-use super::*;
+use crate::{controller::input, domain::*, service::Hub};
+use axum::{
+    Extension, Json, Router,
+    extract::State,
+    http::HeaderMap,
+    response::{IntoResponse, Response},
+    routing::get,
+};
 use axum::{
     extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
     http::{HeaderValue, header},
@@ -39,7 +46,7 @@ pub async fn serve(hub: Hub) -> anyhow::Result<()> {
     let limit = Arc::new(tokio::sync::Semaphore::new(
         crate::config::setting("DISPLAY_VIEWERS", 16) as usize,
     ));
-    let rate = Arc::new(rate::Limiter::default());
+    let rate = Arc::new(crate::controller::rate::Limiter::default());
     let protect = middleware::from_fn(
         move |req: axum::extract::Request, next: middleware::Next| {
             let origin = origin.clone();

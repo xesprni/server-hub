@@ -17,7 +17,7 @@ def inventory(base):
         listener = "display" if "/board.js" in code else "hub"
         methods = re.findall(r'\(\s*"(get|post|put|patch)",\s*"(/[^"]+)"', code)
         direct = re.findall(
-            r'\.route\(\s*"(/[^"]*)",\s*(get|post|put|patch)\(', code
+            r'\.route\(\s*"(/[^"]*)",\s*(?:axum::routing::)?(get|post|put|patch)\(', code
         )
         methods.extend((method, path) for path, method in direct)
         groups = re.findall(

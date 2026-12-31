@@ -26,7 +26,12 @@ async fn main() -> anyhow::Result<()> {
         None
     };
     let migrate = bootstrap.is_some();
-    let hub = Hub::connect(&env::var("DATABASE_URL")?, bootstrap).await?;
+    let hub = Hub::connect(
+        &env::var("DATABASE_URL")?,
+        bootstrap,
+        hub_api::monitoring::access_changed,
+    )
+    .await?;
     if migrate {
         return Ok(());
     }
@@ -48,14 +53,14 @@ async fn main() -> anyhow::Result<()> {
             header::HeaderName::from_static("idempotency-key"),
         ]);
     if hub_api::config::display_enabled() {
-        controller::display::serve(hub.clone()).await?;
+        hub_api::display::serve(hub.clone()).await?;
     }
     tokio::spawn(hub.clone().run_background());
     let limit = std::sync::Arc::new(tokio::sync::Semaphore::new(
         setting("MAX_REQUESTS", 96) as usize
     ));
     let rate = std::sync::Arc::new(controller::rate::Limiter::default());
-    let app = controller::routes()
+    let app = hub_api::routes()
         .with_state(hub)
         .layer(DefaultBodyLimit::max(512 * 1024))
         .layer(cors)

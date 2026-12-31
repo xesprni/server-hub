@@ -17,7 +17,7 @@ async fn schedule(tx: &Tx, a: &Actor, j: &Batch, rev: i64) -> Result<()> {
         .await?;
     tx.schedule_batch(j.id, task).await
 }
-pub(super) async fn manage(tx: &Tx, a: &Actor, v: &V, create: bool) -> Result<V> {
+pub(crate) async fn manage(tx: &Tx, a: &Actor, v: &V, create: bool) -> Result<V> {
     a.require("upgrade")?;
     if !create {
         return tx.batches(a, before(v)).await;
@@ -50,7 +50,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, v: &V, create: bool) -> Result<V>
     schedule(tx, a, &job, rev).await?;
     Ok(json!({"id":job.id,"state":"running"}))
 }
-pub(super) async fn ack(tx: &Tx, host: &str, v: &V) -> Result<()> {
+pub(crate) async fn ack(tx: &Tx, host: &str, v: &V) -> Result<()> {
     let task = num(&v["upgrade"], "task")?;
     let Some(mut j) = tx.batch_for_task(host, task).await? else {
         return Ok(());

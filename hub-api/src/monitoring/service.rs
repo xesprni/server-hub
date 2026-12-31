@@ -6,7 +6,7 @@ use crate::{
         worker::{recent, worker},
     },
 };
-pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
+pub(crate) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     if op == "notifications" {
         a.require("monitor")?;
         return tx.notifications(a, before(v), after(v)).await;
@@ -142,14 +142,14 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     }
 }
 
-pub(super) fn remote(c: &Command<'_>) -> bool {
+pub(crate) fn remote(c: &Command<'_>) -> bool {
     matches!(
         c.operation,
         "overview" | "fleetTicket" | "trends" | "ticket" | "capacity" | "monitorSettings"
     ) || c.operation == "metrics" && c.body["step"] == "5m"
 }
 impl Hub {
-    pub(super) async fn remote(&self, c: Command<'_>) -> Result<V> {
+    pub(crate) async fn remote(&self, c: Command<'_>) -> Result<V> {
         let op = c.operation;
         let tx = self.store.begin().await?;
         if matches!(op, "ticket" | "fleetTicket") {
@@ -265,7 +265,7 @@ impl Hub {
         tx.commit().await?;
         Ok(data)
     }
-    pub(super) async fn apply_settings(&self, input: V) -> Result<V> {
+    pub(crate) async fn apply_settings(&self, input: V) -> Result<V> {
         let accepted = worker("settings", &input).await?;
         ensure(accepted["revision"] == input["revision"], CONFLICT)?;
         let tx = self.store.begin().await?;
@@ -279,7 +279,7 @@ impl Hub {
         tx.commit().await?;
         Ok(accepted)
     }
-    pub(super) async fn flush_access(&self) -> Result<()> {
+    pub(crate) async fn flush_access(&self) -> Result<()> {
         let events = self.store.invalidations().await?;
         if !events.is_empty() {
             let r = worker("revoke-live", &json!({"events":events})).await?;
@@ -294,5 +294,22 @@ impl Hub {
                 .await?;
         }
         Ok(())
+    }
+}
+pub fn access_changed(s: Hub, revoked: bool) {
+    if std::env::var("MONITOR_URL").is_ok() {
+        tokio::spawn(async move {
+            if revoked {
+                let cfg = s.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = cfg.push_monitor().await {
+                        eprintln!("credential revocation retry: {e}")
+                    }
+                });
+            }
+            if let Err(e) = s.flush_access().await {
+                eprintln!("monitor revocation retry: {e}")
+            }
+        });
     }
 }

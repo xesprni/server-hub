@@ -1,28 +1,36 @@
 //! Application entry points own transaction scope. Adapters never receive a connection.
 use crate::{
-    config::{setting, token},
+    config::setting,
     domain::*,
     repository::{Store, Tx},
 };
-mod accounts;
-mod agent;
-mod background;
-mod display;
-mod hosts;
-mod inspection;
-mod monitoring;
-mod nodes;
-mod overview;
-mod release;
-mod subscriptions;
-mod sync;
-mod traffic;
-mod transfers;
-mod upgrades;
 
+/// Each module supplies its own use case and explicitly opts into sensitive capabilities.
+pub(crate) trait Action: Sized + 'static {
+    fn run(tx: &Tx, actor: &Actor, cmd: &Command<'_>) -> impl Future<Output = Result<V>> + Send;
+    fn execute(hub: &Hub, cmd: Command<'_>) -> impl Future<Output = Result<V>> + Send {
+        hub.execute::<Self>(cmd)
+    }
+    fn scoped(_: &str) -> bool {
+        false
+    }
+    fn idempotent(_: &str) -> bool {
+        false
+    }
+    fn issued(_: &str) -> Option<&'static str> {
+        None
+    }
+    fn invalidate(_: &str) -> Option<bool> {
+        None
+    }
+    fn validate(_: &str, _: &V) -> Result<()> {
+        Ok(())
+    }
+}
 #[derive(Clone)]
 pub struct Hub {
-    store: Store,
+    pub(crate) store: Store,
+    on_access_change: fn(Hub, bool),
     authenticated: std::sync::Arc<rate::Budget>,
 }
 pub struct Command<'a> {
@@ -34,7 +42,11 @@ pub struct Command<'a> {
     pub target: &'a str,
 }
 impl Hub {
-    pub async fn connect(url: &str, bootstrap: Option<String>) -> anyhow::Result<Self> {
+    pub async fn connect(
+        url: &str,
+        bootstrap: Option<String>,
+        on_access_change: fn(Hub, bool),
+    ) -> anyhow::Result<Self> {
         let store = Store::connect(url, setting("DB_POOL", 16) as u32, bootstrap.is_some()).await?;
         if let Some(key) = bootstrap {
             anyhow::ensure!((32..=256).contains(&key.len()), "bootstrap key length");
@@ -48,13 +60,14 @@ impl Hub {
         }
         Ok(Self {
             store,
+            on_access_change,
             authenticated: std::sync::Arc::new(rate::Budget::new(
                 setting("CREDENTIAL_RPS", 1000),
                 16384,
             )),
         })
     }
-    fn authenticated(&self, key: &str) -> Result<()> {
+    pub(crate) fn authenticated(&self, key: &str) -> Result<()> {
         ensure(
             self.authenticated.take(key),
             Error(Failure::Busy, "credential limit"),
@@ -63,11 +76,7 @@ impl Hub {
     pub async fn ready(&self) -> Result<()> {
         self.store.ready().await
     }
-    pub async fn execute(&self, cmd: Command<'_>) -> Result<V> {
-        ensure(!cmd.credential.is_empty(), AUTH)?;
-        if monitoring::remote(&cmd) {
-            return self.remote(cmd).await;
-        }
+    pub(crate) async fn execute<A: Action>(&self, cmd: Command<'_>) -> Result<V> {
         let tx = self.store.begin().await?;
         if cmd.operation == "logout" {
             tx.serialize(cmd.credential).await?;
@@ -79,7 +88,7 @@ impl Hub {
         }
         let name = actor.as_ref().map_or("anonymous", |a| &a.name).to_owned();
         let r = match actor {
-            Ok(a) => run_command(&tx, &a, &cmd).await,
+            Ok(a) => run_command::<A>(&tx, &a, &cmd).await,
             Err(e) => Err(e),
         };
         let audit = Audit {
@@ -92,26 +101,8 @@ impl Hub {
         if r.is_ok() {
             tx.audit(audit).await?;
             tx.commit().await?;
-            if matches!(
-                cmd.operation,
-                "grant" | "role" | "logout" | "moveHost" | "policy" | "revoke"
-            ) && std::env::var("MONITOR_URL").is_ok()
-            {
-                let s = self.clone();
-                let revoked = cmd.operation == "revoke";
-                tokio::spawn(async move {
-                    if revoked {
-                        let cfg = s.clone();
-                        tokio::spawn(async move {
-                            if let Err(e) = cfg.push_monitor().await {
-                                eprintln!("credential revocation retry: {e}")
-                            }
-                        });
-                    }
-                    if let Err(e) = s.flush_access().await {
-                        eprintln!("monitor revocation retry: {e}")
-                    }
-                });
+            if let Some(revoked) = A::invalidate(cmd.operation) {
+                (self.on_access_change)(self.clone(), revoked);
             }
         } else {
             // Denials must survive a business rollback without partially applying the command.
@@ -123,30 +114,16 @@ impl Hub {
         r
     }
 }
-async fn run_command(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> {
+async fn run_command<A: Action>(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> {
     let op = cmd.operation;
     let v = cmd.body;
-    if !a.scope.is_empty() && !matches!(op, "me" | "artifact" | "detail") {
+    if !a.scope.is_empty() && !A::scoped(op) {
         return Err(DENY);
     }
     let Some(k) = cmd.idempotency else {
-        return dispatch(tx, a, op, v, cmd.credential).await;
+        return A::run(tx, a, cmd).await;
     };
-    ensure(
-        id(k)
-            && matches!(
-                op,
-                "task"
-                    | "file"
-                    | "release"
-                    | "nodeDeploy"
-                    | "decide"
-                    | "reset"
-                    | "adopt"
-                    | "newUpgrade"
-            ),
-        BAD,
-    )?;
+    ensure(id(k) && A::idempotent(op), BAD)?;
     let key = CommandKey {
         actor: &a.name,
         op,
@@ -160,7 +137,7 @@ async fn run_command(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> {
         ensure(body == key.body_hash, CONFLICT)?;
         return Ok(result);
     }
-    let result = dispatch(tx, a, op, v, cmd.credential).await?;
+    let result = A::run(tx, a, cmd).await?;
     tx.remember(
         key,
         result.clone(),
@@ -168,34 +145,4 @@ async fn run_command(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> {
     )
     .await?;
     Ok(result)
-}
-async fn dispatch(tx: &Tx, a: &Actor, op: &str, v: &V, digest: &str) -> Result<V> {
-    match op {
-        "disableDisplays" | "displays" | "grantDisplay" | "revokeDisplay" => {
-            display::manage(tx, a, op, v).await
-        }
-        "me" | "login" | "logout" | "roles" | "role" | "grant" | "grants" | "audit" => {
-            accounts::manage(tx, a, op, v, digest).await
-        }
-        "nodePlan" | "nodeDeploy" | "artifact" | "artifacts" | "configure" | "policies"
-        | "plan" | "release" | "releases" | "detail" | "decide" => {
-            release::manage(tx, a, op, v).await
-        }
-        "machine" | "machines" | "rotateNode" | "rotateMachine" | "revokeMachine"
-        | "revokeNode" | "node" | "editNode" | "nodes" | "nodeGroups" => {
-            nodes::manage(tx, a, op, v).await
-        }
-        "subscription" | "subscriptions" | "editSub" | "sub" | "credential" | "rotate"
-        | "reset" => subscriptions::manage(tx, a, op, v).await,
-        "quotaEvents" | "traffic" | "reports" => traffic::list(tx, a, op, v).await,
-        "summary" | "monitorSettings" | "notifications" | "probes" | "setProbes" | "channels"
-        | "ticket" | "metrics" | "incidents" | "rules" | "ruleList" | "capacity" => {
-            monitoring::manage(tx, a, op, v).await
-        }
-        "inspectTask" | "fenceTask" => inspection::request(tx, a, op, v).await,
-        "transfer" | "transferStatus" | "putPart" | "getPart" | "finishTransfer"
-        | "cancelTransfer" => transfers::manage(tx, a, op, v).await,
-        "upgrades" | "newUpgrade" => upgrades::manage(tx, a, v, op == "newUpgrade").await,
-        _ => hosts::manage(tx, a, op, v).await,
-    }
 }

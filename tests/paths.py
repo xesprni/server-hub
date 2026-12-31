@@ -9,30 +9,10 @@ from urllib.request import Request
 from e2e import req, urlopen
 
 root = Path(__file__).resolve().parents[1]
-main = (root / "hub-api/src/controller/mod.rs").read_text()
-node = (root / "hub-api/src/controller/node.rs").read_text()
-methods = re.findall(r'\(\s*"(get|post|put|patch)",\s*"(/[^"]+)"', main)
-methods.extend(
-    (method, path)
-    for path, method in re.findall(
-        r'\.route\(\s*"(/[^"]+)",\s*(get|post|put|patch)\(', main + node
-    )
-)
-for group, method in re.findall(
-    r"for path in \[([\s\S]+?)\] \{\s*router = router.route\(path, (get|post)\(rest\)\)",
-    node,
-):
-    methods.extend((method, p) for p in re.findall(r'"(/[^"]+)"', group))
-all_routes = {
-    s
-    for s in re.findall(
-        r'"(/[^"\s]+)"',
-        main.split("async fn ready")[0] + node.split("fn add_query")[0],
-    )
-}
-assert all_routes == {p for _, p in methods}, all_routes.symmetric_difference(
-    {p for _, p in methods}
-)
+from routes import inventory
+
+methods = [(method.lower(), path) for label, method, path in inventory(root) if label == "hub"]
+all_routes = {path for _, path in methods}
 assert len(all_routes) >= 60
 negative = 0
 for method, path in methods:

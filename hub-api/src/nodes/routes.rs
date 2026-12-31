@@ -1,11 +1,36 @@
-use super::*;
+use crate::{controller::admin, service::Hub};
+use axum::Router;
+pub(crate) fn routes() -> Router<Hub> {
+    admin::<super::Nodes>(&[
+        ("post", "/machines", "machine"),
+        ("get", "/machines", "machines"),
+        ("post", "/machines/{machine_id}/rotate-key", "rotateMachine"),
+        ("post", "/machines/{machine_id}/revoke", "revokeMachine"),
+        ("post", "/nodes/{node_id}/rotate-key", "rotateNode"),
+        ("post", "/nodes/{node_id}/revoke", "revokeNode"),
+        ("get", "/nodes", "nodes"),
+        ("post", "/nodes", "node"),
+        ("patch", "/nodes/{node_id}", "editNode"),
+        ("get", "/node-groups", "nodeGroups"),
+    ])
+    .merge(protocol())
+}
+use crate::{controller::Params, domain::*};
+use axum::{
+    Json,
+    body::Bytes,
+    extract::{Query, State},
+    response::Response,
+    routing::{get, post},
+};
+
 use crate::config::setting;
 use axum::extract::{
     MatchedPath,
     ws::{Message, WebSocket, WebSocketUpgrade},
 };
 use std::{collections::HashMap, time::Duration};
-pub fn routes() -> Router<Hub> {
+fn protocol() -> Router<Hub> {
     let mut router = Router::new().route("/api/server/ws", get(ws));
     for path in [
         "/api/server/config",

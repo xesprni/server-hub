@@ -2,7 +2,7 @@ use super::*;
 use crate::integration::worker::{Epochs, worker};
 use std::collections::HashMap;
 
-pub(super) async fn visible(tx: &Tx, a: &Actor) -> Result<Vec<Host>> {
+pub(crate) async fn visible(tx: &Tx, a: &Actor) -> Result<Vec<Host>> {
     a.require("monitor")?;
     ensure(a.scope.is_empty(), DENY)?;
     Ok(tx
@@ -12,7 +12,7 @@ pub(super) async fn visible(tx: &Tx, a: &Actor) -> Result<Vec<Host>> {
         .filter(|h| a.authorize_host(h, "monitor").is_ok())
         .collect())
 }
-pub(super) async fn readings(hosts: &[Host]) -> Result<HashMap<String, V>> {
+pub(crate) async fn readings(hosts: &[Host]) -> Result<HashMap<String, V>> {
     let mut data = HashMap::new();
     for batch in hosts.chunks(100) {
         let epochs = batch
@@ -27,7 +27,7 @@ pub(super) async fn readings(hosts: &[Host]) -> Result<HashMap<String, V>> {
     Ok(data)
 }
 impl Hub {
-    pub(super) async fn fleet_ticket(&self, tx: Tx, a: &Actor, c: &Command<'_>) -> Result<V> {
+    pub(crate) async fn fleet_ticket(&self, tx: Tx, a: &Actor, c: &Command<'_>) -> Result<V> {
         a.require("monitor")?;
         // Serialize with access invalidations before inspecting membership.
         let mut ctx = tx.ticket_context(a, "!fleet", c.credential).await?;
@@ -54,7 +54,7 @@ impl Hub {
         Ok(ticket)
     }
 
-    pub(super) async fn overview(&self, tx: Tx, a: &Actor, c: &Command<'_>) -> Result<V> {
+    pub(crate) async fn overview(&self, tx: Tx, a: &Actor, c: &Command<'_>) -> Result<V> {
         let mut hosts = visible(&tx, a).await?;
         if c.body.get("host").is_some() {
             let host = key(c.body, "host")?;
