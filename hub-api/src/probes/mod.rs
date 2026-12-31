@@ -34,3 +34,12 @@ impl Action for Probes {
         admin::manage(tx, a, op, v).await
     }
 }
+
+use crate::hosts::FeedCursor;
+use crate::{
+    accounts::Principals,
+    hosts::{Fleet, Host, InstanceLocks, Inventory, RegisteredAgent},
+    monitoring::IncidentSink,
+    registry::NodeCatalog,
+    tasks::{Queue, Task, TransferLifecycle, UpgradeProgress, WriteFence},
+};

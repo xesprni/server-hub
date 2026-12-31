@@ -1,28 +1,11 @@
 //! PostgreSQL adapter. Connections and SeaORM records never cross this boundary.
 mod audit_idempotency;
-mod batches;
-mod credentials;
-mod display;
 mod entity;
-mod files;
-mod fleet;
-mod identity;
-mod inventory;
-mod jobs;
-mod live;
-mod maintenance;
-mod meter;
-mod monitor;
-mod recovery;
-mod rollouts;
-mod servers;
-mod subscriptions_repo;
-mod trends;
 use crate::domain::*;
 use entity::*;
-use sea_orm::Order;
-use sea_orm::sea_query::{Alias, SimpleExpr};
-use sea_orm::{
+pub(crate) use sea_orm::Order;
+pub(crate) use sea_orm::sea_query::{Alias, SimpleExpr};
+pub(crate) use sea_orm::{
     ActiveValue::Set,
     ColumnTrait, Condition, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend,
     DbErr, EntityTrait, FromQueryResult, JoinType, QueryFilter, QueryOrder, QuerySelect,
@@ -30,20 +13,21 @@ use sea_orm::{
     sea_query::{Expr, OnConflict},
 };
 use sqlx::ConnectOptions;
-/// Scope filtering happens in the SELECT, before pagination.
-fn permitted_targets(a: &Actor, member: SimpleExpr) -> SimpleExpr {
-    let excluded = hosts::Entity::find()
-        .select_only()
-        .column(hosts::Column::Id)
-        .filter(member)
-        .filter(hosts::Column::Grp.is_not_in(&a.groups));
-    Expr::exists(excluded.into_query()).not()
-}
 use std::time::Duration;
 
 #[derive(Clone)]
 pub struct Store(DatabaseConnection);
+impl Store {
+    pub(crate) fn connection(&self) -> &DatabaseConnection {
+        &self.0
+    }
+}
 pub struct Tx(DatabaseTransaction);
+impl Tx {
+    pub(crate) fn connection(&self) -> &DatabaseTransaction {
+        &self.0
+    }
+}
 impl Store {
     pub async fn connect(url: &str, max: u32, migrate: bool) -> anyhow::Result<Self> {
         let options = url
@@ -64,15 +48,6 @@ impl Store {
     pub async fn begin(&self) -> Result<Tx> {
         Ok(Tx(self.0.begin().await?))
     }
-    pub async fn ready(&self) -> Result<()> {
-        hosts::Entity::find()
-            .select_only()
-            .column(hosts::Column::Id)
-            .into_tuple::<String>()
-            .one(&self.0)
-            .await?;
-        Ok(())
-    }
 }
 impl Tx {
     pub async fn commit(self) -> Result<()> {
@@ -92,10 +67,10 @@ impl Tx {
         Ok(())
     }
 }
-fn statement(query: &'static str, params: impl IntoIterator<Item = Value>) -> Statement {
+pub(crate) fn statement(query: &'static str, params: impl IntoIterator<Item = Value>) -> Statement {
     Statement::from_sql_and_values(DbBackend::Postgres, query, params)
 }
-async fn projection(
+pub(crate) async fn projection(
     db: &impl ConnectionTrait,
     query: &'static str,
     params: impl IntoIterator<Item = Value>,
@@ -118,6 +93,15 @@ impl From<DbErr> for Error {
         }
     }
 }
-fn saved(affected: u64) -> Result<()> {
+pub(crate) fn saved(affected: u64) -> Result<()> {
     ensure(affected == 1, MISSING)
+}
+
+pub(crate) trait Credentials {
+    async fn bootstrap(&self, digest: String) -> Result<()>;
+    async fn identify(&self, digest: &str, personal: bool) -> Result<Actor>;
+}
+
+pub(crate) trait Readiness {
+    async fn ready(&self) -> Result<()>;
 }

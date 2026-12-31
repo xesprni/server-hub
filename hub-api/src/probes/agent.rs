@@ -33,6 +33,7 @@ impl Hub {
                     .filter(|p| caps.contains(p))
                     .collect::<Vec<_>>();
                 tx.set_policy(&h.id, permits.clone(), Some(caps)).await?;
+                tx.cancel_host_parts(&h.id).await?;
                 tx.commit().await?;
                 return Ok(json!({"policy":permits}));
             }
@@ -77,10 +78,7 @@ impl Hub {
                     tx.task_state(t.id, state, Some(json!({"ok":false,"error":message})))
                         .await?;
                     if let Some(rid) = t.release {
-                        let r = tx.release(rid, true).await?;
-                        if tx.last_step(rid).await?.id == t.id {
-                            tx.transition(rid,rollout::interrupted_state(&t.op,unknown),r.cursor,json!({"host":h.id,"task":t.id,"unknown":unknown,"reason":message,"at":now()})).await?;
-                        }
+                        release::dispatch_failed(&tx, &t, rid, unknown, message).await?;
                     }
                     if t.op.starts_with("file_") {
                         tx.transfer_result(t.id, "failed", None).await?;
@@ -139,14 +137,7 @@ impl Hub {
             if let Some(rid) = t.release
                 && release::recovery::current(&tx, &t, rid).await?
             {
-                let r = tx.release(rid, true).await?;
-                tx.transition(
-                    rid,
-                    "unknown",
-                    r.cursor,
-                    json!({"task":id,"host":h.id,"unknown":true,"at":now()}),
-                )
-                .await?;
+                release::uncertain(&tx, &t, rid).await?;
             }
             if t.op == "upgrade" {
                 tx.upgrade_state(id, "denied").await?;
@@ -194,6 +185,7 @@ impl Hub {
             let data = &result["data"];
             let items = inventory(&data["instances"])?;
             tx.inventory(&h.id, data["engines"].clone(), items).await?;
+            tx.cancel_stale_parts(&h.id).await?;
         }
         if let Some(rid) = t.release {
             if t.op == "release_check"
@@ -203,14 +195,7 @@ impl Hub {
             {
                 release::recovery::observed(&tx, &t, rid, result).await?;
             } else if state == "unknown" {
-                let r = tx.release(rid, true).await?;
-                tx.transition(
-                    rid,
-                    "unknown",
-                    r.cursor,
-                    json!({"task":id,"host":h.id,"at":now(),"unknown":true}),
-                )
-                .await?
+                release::uncertain(&tx, &t, rid).await?
             } else {
                 release::advance(&tx, rid, &t, result).await?
             }

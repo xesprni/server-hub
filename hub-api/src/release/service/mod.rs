@@ -2,7 +2,7 @@ mod planning;
 pub(crate) mod recovery;
 mod workflow;
 use super::*;
-use crate::domain::rollout::*;
+use crate::release::domain::rollout::*;
 use planning::snapshot;
 pub(crate) use planning::valid;
 pub(crate) use workflow::advance;

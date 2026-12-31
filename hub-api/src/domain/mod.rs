@@ -1,12 +1,7 @@
 mod identity;
-pub mod metrics;
-mod models;
 pub mod rate;
-pub mod rollout;
-pub mod rollup;
-mod subscription;
-pub use identity::*;
-pub use models::*;
+pub use identity::Actor;
+
 pub use serde_json::{Value as V, json};
 pub use shared::{hash, id, now};
 pub type Result<T> = std::result::Result<T, Error>;
@@ -92,4 +87,19 @@ pub fn before(v: &V) -> i64 {
 }
 pub fn after(v: &V) -> &str {
     v["after"].as_str().unwrap_or("")
+}
+
+pub struct Audit<'a> {
+    pub actor: &'a str,
+    pub action: &'a str,
+    pub target: &'a str,
+    pub result: i32,
+    pub request_id: Option<&'a str>,
+}
+pub struct CommandKey<'a> {
+    pub actor: &'a str,
+    pub op: &'a str,
+    pub key_hash: String,
+    pub body_hash: String,
+    pub grant_hash: String,
 }

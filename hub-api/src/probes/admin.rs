@@ -56,14 +56,17 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             let caps = names(v, "policy")?;
             ensure(caps.iter().all(|c| h.caps.contains(c)), DENY)?;
             tx.set_policy(host, caps, None).await?;
+            tx.cancel_host_parts(host).await?;
         }
         "moveHost" => {
             a.require("admin")?;
             tx.reassign(host, key(v, "group")?).await?;
+            tx.cancel_host_parts(host).await?;
         }
         "revoke" => {
             a.require("admin")?;
             tx.revoke(host).await?;
+            tx.cancel_host_parts(host).await?;
             tx.expire_deployments(Some(host), now()).await?;
         }
         "instances" => {
@@ -89,6 +92,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             ensure(fingerprint == string(v, "fingerprint")?, CONFLICT)?;
             tx.adopt(host, service, v["adopted"].as_bool().ok_or(BAD)?)
                 .await?;
+            tx.cancel_stale_parts(host).await?;
         }
         _ => return Err(MISSING),
     }

@@ -26,7 +26,7 @@ for line in catalog.splitlines():
     if table != "_sqlx_migrations":
         nullable[table, column] = value == "YES"
 mapped = {}
-for p in (Path("hub-api/src/repository/entity")).glob("*.rs"):
+for p in Path("hub-api/src").rglob("repository/entity/*.rs"):
     source = p.read_text()
     table = re.search('table_name = "([^"]+)"', source)
     if not table or table[1] in ["balances", "entitlements"]:

@@ -1,32 +1,3 @@
-//! Mapping for the installed hub schema. Sensitive rows have no Serialize implementation.
-pub(super) mod archive_cursors;
-pub(super) mod artifacts;
+//! Private command journal.
 pub(super) mod audit;
-pub(super) mod balances;
 pub(super) mod command_keys;
-pub(super) mod display_grants;
-pub(super) mod entitlements;
-pub(super) mod file_transfers;
-pub(super) mod hosts;
-pub(super) mod incidents;
-pub(super) mod instances;
-pub(super) mod locks;
-pub(super) mod machines;
-pub(super) mod metric_1h;
-pub(super) mod monitor_settings;
-pub(super) mod nodes;
-pub(super) mod policies;
-pub(super) mod principals;
-pub(super) mod quota_events;
-pub(super) mod releases;
-pub(super) mod reports;
-pub(super) mod resets;
-pub(super) mod roles;
-pub(super) mod sessions;
-pub(super) mod subscriptions;
-pub(super) mod tasks;
-pub(super) mod transfer_steps;
-pub(super) mod upgrades;
-pub(super) mod usage;
-
-pub(super) mod live_events;

@@ -25,3 +25,6 @@ impl Action for Display {
         service::manage(tx, a, op, v).await
     }
 }
+
+mod repository;
+use crate::hosts::Host;

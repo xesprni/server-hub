@@ -6,15 +6,16 @@ use crate::{
     repository::Tx,
     service::{Action, Command},
 };
+pub use remote::access_changed;
 pub(crate) use routes::routes;
-pub use service::access_changed;
 pub(crate) mod overview;
+mod remote;
 mod service;
 mod sync;
 struct Monitoring;
 impl Action for Monitoring {
     async fn execute(hub: &Hub, cmd: Command<'_>) -> Result<V> {
-        if service::remote(&cmd) {
+        if remote::remote(&cmd) {
             hub.remote(cmd).await
         } else {
             hub.execute::<Self>(cmd).await
@@ -26,3 +27,24 @@ impl Action for Monitoring {
         service::manage(tx, a, op, v).await
     }
 }
+
+mod domain;
+use domain::Mail;
+use domain::rollup;
+mod delivery;
+mod integration;
+pub(crate) use delivery::mail_configured;
+mod repository;
+pub(crate) trait IncidentSink {
+    async fn ingest(&self, events: Vec<V>) -> Result<()>;
+}
+
+pub(crate) trait ArchiveRetention {
+    async fn prune_hours(&self, archive_cutoff: i64) -> Result<()>;
+}
+
+use crate::{
+    accounts::{AccessClock, AccessEvents},
+    hosts::{FeedConfig, FeedCursor, Fleet, Host},
+    repository::Credentials,
+};

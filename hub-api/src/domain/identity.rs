@@ -30,41 +30,4 @@ impl Actor {
     pub fn unrestricted(&self) -> bool {
         self.can("admin")
     }
-    pub fn authorize_host(&self, h: &Host, cap: &str) -> Result<()> {
-        self.require(cap)?;
-        self.group(&h.grp)?;
-        if !matches!(cap, "hosts" | "admin" | "adopt" | "rules") {
-            ensure(
-                !h.revoked && h.caps.iter().any(|s| s == cap) && h.policy.iter().any(|s| s == cap),
-                DENY,
-            )?;
-        }
-        Ok(())
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn authorization_is_intersection() {
-        let mut a = Actor {
-            name: "member".into(),
-            role: "reader".into(),
-            groups: vec!["lab".into()],
-            perms: vec!["deploy".into()],
-            menus: vec![],
-            scope: "web/dev".into(),
-        };
-        let mut h = Host {
-            grp: "lab".into(),
-            policy: vec!["deploy".into()],
-            ..Default::default()
-        };
-        assert_eq!(a.authorize_host(&h, "deploy"), Err(DENY));
-        h.caps.push("deploy".into());
-        assert!(a.authorize_host(&h, "deploy").is_ok());
-        assert_eq!(a.scoped("web/prod"), Err(DENY));
-        a.groups.clear();
-        assert_eq!(a.authorize_host(&h, "deploy"), Err(DENY));
-    }
 }

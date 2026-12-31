@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
-    domain::metrics::accumulate,
-    integration::worker::{Epochs, pages, worker},
+    monitoring::domain::metrics::accumulate,
+    monitoring::integration::worker::{Epochs, pages, worker},
 };
 use std::collections::BTreeMap;
 impl Hub {

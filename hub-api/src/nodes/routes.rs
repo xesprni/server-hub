@@ -188,3 +188,5 @@ async fn stream(hub: Hub, mut socket: WebSocket, auth: NodeIdentity) -> Result<(
         }
     }
 }
+
+use crate::registry::NodeIdentity;

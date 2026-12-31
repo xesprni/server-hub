@@ -2,15 +2,15 @@ use super::*;
 use command_keys as c;
 impl Tx {
     pub async fn audit_list(&self, before: i64) -> Result<V> {
-        Ok(V::Array(audit::Entity::find().filter(audit::Column::Id.lt(before)).order_by_desc(audit::Column::Id).limit(100).all(&self.0).await?.into_iter().map(|r|json!({"id":r.id,"at":r.at,"action":r.action,"result":r.result,"actor":r.actor,"target":r.target,"request_id":r.request_id})).collect()))
+        Ok(V::Array(audit::Entity::find().filter(audit::Column::Id.lt(before)).order_by_desc(audit::Column::Id).limit(100).all(self.connection()).await?.into_iter().map(|r|json!({"id":r.id,"at":r.at,"action":r.action,"result":r.result,"actor":r.actor,"target":r.target,"request_id":r.request_id})).collect()))
     }
     pub async fn audit(&self, v: Audit<'_>) -> Result<()> {
-        write_audit(&self.0, v).await
+        write_audit(self.connection(), v).await
     }
     pub async fn command(&self, key: &CommandKey<'_>) -> Result<Option<(String, String, V)>> {
         let row = c::Entity::find_by_id((key.actor.into(), key.op.into(), key.key_hash.clone()))
             .filter(c::Column::Expires.gt(now()))
-            .one(&self.0)
+            .one(self.connection())
             .await?;
         Ok(row.map(|r| (r.body_hash, r.grant_hash, r.result)))
     }
@@ -35,7 +35,7 @@ impl Tx {
                     ])
                     .to_owned(),
             )
-            .exec_without_returning(&self.0)
+            .exec_without_returning(self.connection())
             .await?;
         Ok(())
     }
@@ -55,6 +55,16 @@ pub(super) async fn write_audit(db: &impl ConnectionTrait, v: Audit<'_>) -> Resu
 }
 impl Store {
     pub async fn audit(&self, entry: Audit<'_>) -> Result<()> {
-        write_audit(&self.0, entry).await
+        write_audit(self.connection(), entry).await
+    }
+}
+
+impl Store {
+    pub async fn prune_commands(&self, at: i64) -> Result<()> {
+        command_keys::Entity::delete_many()
+            .filter(command_keys::Column::Expires.lte(at))
+            .exec(self.connection())
+            .await?;
+        Ok(())
     }
 }

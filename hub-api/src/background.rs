@@ -1,5 +1,5 @@
 //! No database transaction or lock crosses an external call.
-use crate::integration::mail::Sender;
+use crate::monitoring::mail_configured;
 use crate::{config::setting, domain::*, service::Hub};
 use std::{env, time::Duration};
 use tokio::time::sleep;
@@ -14,7 +14,7 @@ impl Hub {
                 sleep(Duration::from_secs(1)).await
             }
         });
-        if Sender::configured() {
+        if mail_configured() {
             let hub = self.clone();
             tokio::spawn(async move {
                 loop {
@@ -64,7 +64,6 @@ impl Hub {
         loop {
             let at = now();
             if let Err(e) = self
-                .store
                 .maintain(
                     at,
                     at - setting("RESULT_TTL", 3600),
@@ -84,26 +83,25 @@ impl Hub {
         tx.commit().await
     }
 
-    async fn mail(&self) -> anyhow::Result<()> {
-        let mailer = Sender::new()?;
-        for item in self.store.claim_mail(now()).await? {
-            let ok = mailer.send(&item).await.is_ok();
-            let sent = if ok {
-                Some(now())
-            } else if i64::from(item.attempt) >= setting("MAIL_ATTEMPTS", 8).min(20) {
-                Some(-1)
-            } else {
-                None
-            };
-            if !ok {
-                eprintln!(
-                    "SMTP delivery failed (attempt {}, terminal {})",
-                    item.attempt,
-                    sent.is_some()
-                )
-            }
-            self.store.mail_results(vec![json!({"id":item.id,"attempt":item.attempt,"sent":sent,"retry_at":now()+2_i64.pow(item.attempt.min(10) as u32)})]).await?;
-        }
-        Ok(())
+    async fn maintain(
+        &self,
+        at: i64,
+        result_cutoff: i64,
+        archive_cutoff: i64,
+        upgrade_cutoff: i64,
+    ) -> Result<()> {
+        self.store.prune_events(at).await?;
+        self.store.prune_commands(at).await?;
+        self.store.prune_sessions(at).await?;
+        self.store
+            .expire_jobs(at, result_cutoff, upgrade_cutoff)
+            .await?;
+        self.store.prune_hours(archive_cutoff).await?;
+        self.store.prune_transfers(at).await
     }
 }
+use crate::{
+    accounts::{AccessEvents, SessionRetention},
+    monitoring::ArchiveRetention,
+    tasks::{FileRetention, JobRetention},
+};

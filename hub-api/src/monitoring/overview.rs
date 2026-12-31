@@ -1,5 +1,5 @@
 use super::*;
-use crate::integration::worker::{Epochs, worker};
+use crate::monitoring::integration::worker::{Epochs, worker};
 use std::collections::HashMap;
 
 pub(crate) async fn visible(tx: &Tx, a: &Actor) -> Result<Vec<Host>> {
@@ -90,7 +90,7 @@ impl Hub {
             if let Some(ids) = &switches {
                 row["switches"] = json!(ids);
             }
-            row["thresholds"] = crate::domain::metrics::thresholds(&h.rules);
+            row["thresholds"] = crate::monitoring::domain::metrics::thresholds(&h.rules);
             row["trafficWarning"] = h.rules["traffic"]["warning"].clone();
             row["grp"] = json!(h.grp);
             row["timeout"] = json!(

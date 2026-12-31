@@ -72,3 +72,20 @@ impl Action for Releases {
 fn reject_unknown_artifact_fields() {
     assert!(Releases::validate("artifact", &json!({"password":"secret"})).is_err());
 }
+
+mod domain;
+use domain::rollout;
+use domain::{Asset, Policy, Release};
+mod interruption;
+pub(crate) use interruption::{dispatch_failed, uncertain};
+mod repository;
+pub(crate) trait ReleaseLedger {
+    async fn release_floor(&self) -> Result<i64>;
+}
+
+use crate::{
+    accounts::Principals,
+    hosts::{Fleet, InstanceLocks, Inventory},
+    registry::NodeCatalog,
+    tasks::{Job, Queue, Task, WriteFence},
+};

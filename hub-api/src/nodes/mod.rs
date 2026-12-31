@@ -9,6 +9,7 @@ use crate::{
     service::{Action, Command},
 };
 pub(crate) use routes::routes;
+mod panel;
 mod service;
 struct Nodes;
 impl Action for Nodes {
@@ -27,3 +28,8 @@ impl Action for Nodes {
         service::manage(tx, a, op, v).await
     }
 }
+
+use crate::{
+    registry::{Contact, Gateway, Node, NodeCatalog, NodeCredentials, NodeIdentity, Server},
+    release::ReleaseLedger,
+};
