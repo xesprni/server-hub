@@ -25,6 +25,12 @@ def verify_portal(root):
                 assert all(isinstance(v, str) and v.strip() for v in data.values())
                 namespaces[package.stem] = set(data)
         assert {"common", "home", "catalog", "auth", "account"} <= namespaces.keys()
+        for key, fields in namespaces.items():
+            if key != "common":
+                assert not fields.intersection(namespaces["common"]), (
+                    key,
+                    fields.intersection(namespaces["common"]),
+                )
         if reference:
             assert reference == namespaces, directory.name
         reference = namespaces

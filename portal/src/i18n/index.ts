@@ -1,5 +1,6 @@
+import { chunk, AssetError } from "../ui/chunks";
 import { IntlMessageFormat } from "intl-messageformat";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState, useEffect } from "react";
 import { cookie } from "../client/http";
 export type Language = {
   tag: string;
@@ -18,20 +19,26 @@ export const languages = Object.values(
   }),
 );
 export function locale(value: string | null | undefined) {
-  const v = value?.toLowerCase();
-  return languages.find(
-    (m) =>
-      m.tag.toLowerCase() === v || m.aliases.some((a) => a.toLowerCase() === v),
-  )?.tag;
+  let tag = value?.toLowerCase();
+  while (tag) {
+    const found = languages.find(
+      (m) =>
+        m.tag.toLowerCase() === tag ||
+        m.aliases.some((a) => a.toLowerCase() === tag),
+    );
+    if (found) return found.tag;
+    const sep = tag.lastIndexOf("-");
+    if (sep < 0) break;
+    tag = tag.slice(0, sep);
+  }
+  return undefined;
 }
 export const initial = () =>
   locale(new URLSearchParams(location.search).get("lang")) ||
   locale(cookie("portal_lang_" + location.port)) ||
-  navigator.languages
-    .map((v) => locale(v) || locale(v.split("-")[0]))
-    .find(Boolean) ||
+  navigator.languages.map(locale).find(Boolean) ||
   "en";
-export const meta = (tag: string) => languages.find((m) => m.tag === tag)!;
+export const meta = (tag: string) => languages.find((m) => m.tag === tag);
 type Messages = Record<string, string>;
 const modules = import.meta.glob<Messages>(
   ["../../locales/*/*.json", "!../../locales/*/meta.json"],
@@ -42,8 +49,37 @@ const modules = import.meta.glob<Messages>(
 const cache = new Map<string, Promise<Messages>>();
 export function pack(lang: string, namespace: string) {
   const key = "../../locales/" + lang + "/" + namespace + ".json";
-  if (!cache.has(key)) cache.set(key, modules[key]());
-  return cache.get(key)!;
+  const load = Object.hasOwn(modules, key) ? modules[key] : undefined;
+  if (!load) return Promise.reject(new AssetError("locale"));
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const pending = chunk("locale", lang + "-" + namespace, load).catch(
+    (error) => {
+      cache.delete(key);
+      throw error;
+    },
+  );
+  cache.set(key, pending);
+  return pending;
+}
+export function usePack(lang: string, namespace: string) {
+  const [result, set] = useState<{ messages?: Messages; error?: AssetError }>();
+  useEffect(() => {
+    let active = true;
+    pack(lang, namespace).then(
+      (messages) => {
+        if (active) set({ messages });
+      },
+      (error) => {
+        if (active) set({ error });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [lang, namespace]);
+  if (result?.error) throw result.error;
+  return result?.messages;
 }
 export function format(lang: string, dict: Messages) {
   const messages = new Map<string, IntlMessageFormat>();

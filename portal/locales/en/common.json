@@ -51,5 +51,7 @@
   "MFA_REQUIRED": "Enter an authenticator or recovery code.",
   "STALE": "Details have changed. Refresh and try again.",
   "PASSWORD_POLICY": "Use 10 to 128 characters for your password.",
-  "SESSION_EXPIRED": "Session expired. Sign in again."
+  "SESSION_EXPIRED": "Session expired. Sign in again.",
+  "tryAgain": "Try again",
+  "renderError": "Unable to display this page. Try again."
 }

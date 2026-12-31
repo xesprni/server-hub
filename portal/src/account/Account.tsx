@@ -1,4 +1,5 @@
-import { useState, lazy } from "react";
+import { page } from "../ui/Boundary";
+import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { BadgeCheck } from "lucide-react";
 import { usePortal } from "../ui/session";
@@ -7,7 +8,7 @@ import { message, change, type Profile } from "../hooks/useData";
 import { Empty } from "../ui/Shell";
 import "./account.css";
 import "../ui/fields.css";
-const Security = lazy(() => import("./Security"));
+const Security = page("Security", () => import("./Security"));
 function Preferences({ p }: { p: Profile }) {
   const { session } = usePortal(),
     { t } = useI18n();
@@ -23,6 +24,7 @@ function Preferences({ p }: { p: Profile }) {
   ];
   return (
     <form
+      key={p.revision}
       className="panel form preferences"
       onSubmit={async (e) => {
         e.preventDefault();

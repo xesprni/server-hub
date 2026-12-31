@@ -198,9 +198,14 @@ export default function Auth() {
             </label>
           )}
           {login && (
-            <Link className="link forgot" to="/auth/recover">
-              {t("forgot")}
-            </Link>
+            <div className="auth-links">
+              <Link className="link" to="/auth/verify">
+                {t("verifyTitle")}
+              </Link>
+              <Link className="link forgot" to="/auth/recover">
+                {t("forgot")}
+              </Link>
+            </div>
           )}
           {error && <p role="alert">{t(error)}</p>}
           {note && <p role="status">{t(note)}</p>}

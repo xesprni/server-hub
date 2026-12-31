@@ -51,5 +51,7 @@
   "MFA_REQUIRED": "請輸入驗證器動態碼或復原碼。",
   "STALE": "資訊已變更，請重新整理後再試。",
   "PASSWORD_POLICY": "密碼需要 10 至 128 個字元。",
-  "SESSION_EXPIRED": "登入已過期，請重新登入。"
+  "SESSION_EXPIRED": "登入已過期，請重新登入。",
+  "tryAgain": "重試",
+  "renderError": "無法顯示此頁面，請重試。"
 }

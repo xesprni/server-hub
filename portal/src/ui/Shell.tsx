@@ -271,7 +271,7 @@ export function Header({ standalone }: { standalone: boolean }) {
             onClick={() => open("language")}
           >
             <Globe2 />
-            <span>{meta(lang).short}</span>
+            <span>{meta(lang)?.short ?? lang}</span>
             <ChevronDown />
           </button>
           <Theme />

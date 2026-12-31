@@ -38,7 +38,7 @@
   "logs": "Security history",
   "login": "Signed in",
   "logout": "Signed out",
-  "failed": "Failed sign-in",
+  "event_failed": "Failed sign-in",
   "verify": "Email verified",
   "reset": "Password reset",
   "enroll": "Authenticator setup started",

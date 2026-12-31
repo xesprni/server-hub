@@ -1,7 +1,5 @@
 import {
-  lazy,
   Suspense,
-  use,
   useEffect,
   useState,
   useMemo,
@@ -18,46 +16,58 @@ import {
   type Profile,
   type Site,
 } from "./hooks/useData";
-import { format, I18n, initial, locale, meta, pack } from "./i18n";
+import { format, I18n, initial, locale, meta, usePack } from "./i18n";
 import { Store } from "./ui/session";
 import { Header, Sheet, Emblem, Empty } from "./ui/Shell";
-import { Namespace, ChunkBoundary, Problem, Loading } from "./ui/Boundary";
+import { saveTheme, favicon } from "./ui/preferences";
+import {
+  page,
+  Namespace,
+  ChunkBoundary,
+  Problem,
+  Loading,
+} from "./ui/Boundary";
 import { Ambient } from "./ui/Ambient";
-const Home = lazy(() => import("./home/Home")),
-  Catalog = lazy(() => import("./catalog/Catalog")),
-  Auth = lazy(() => import("./auth/Auth")),
-  Account = lazy(() => import("./account/Account"));
+const Home = page("Home", () => import("./home/Home")),
+  Catalog = page("Catalog", () => import("./catalog/Catalog")),
+  Auth = page("Auth", () => import("./auth/Auth")),
+  Account = page("Account", () => import("./account/Account"));
 export default function App() {
   const path = useLocation().pathname;
   const [lang, language] = useState(initial),
     [theme, setTheme] = useState(document.documentElement.dataset.theme!);
   const [profile, set] = useState<Profile | null>(),
     [site, brand] = useState<Site>(),
-    [error, fail] = useState(""),
+    [contextError, contextFailure] = useState(""),
+    [siteError, siteFailure] = useState(""),
+    [retry, retryLoad] = useState(0),
     [bag, cart] = useState(path === "/cart");
-  const messages = use(pack(lang, "common"));
-  const t = useMemo(() => format(lang, messages), [lang, messages]);
+  const messages = usePack(lang, "common");
+  const t = useMemo(() => format(lang, messages ?? {}), [lang, messages]);
   const revision = useRef(0);
   const session = (p: Profile | null) => {
     revision.current++;
     bindProfile(p?.id);
+    contextFailure("");
     set(p);
     if (p && locale(p.locale)) startTransition(() => language(p.locale));
   };
   useEffect(() => {
+    let alive = true;
     const sync = () => {
       const n = revision.current;
       context()
         .then((c) => {
-          if (n === revision.current) session(c.profile);
+          if (alive && n === revision.current) session(c.profile);
         })
         .catch((e) => {
-          if (e?.name !== "AbortError" && n === revision.current)
-            fail(message(e));
+          if (alive && e?.name !== "AbortError" && n === revision.current)
+            contextFailure(message(e));
         });
     };
     const ended = () => {
       revision.current++;
+      contextFailure("");
       bindProfile();
       set(null);
     };
@@ -72,33 +82,36 @@ export default function App() {
     window.addEventListener("pageshow", pageshow);
     document.addEventListener("visibilitychange", focus);
     return () => {
+      alive = false;
       window.removeEventListener("session-ended", ended);
       window.removeEventListener("pageshow", pageshow);
       document.removeEventListener("visibilitychange", focus);
     };
-  }, []);
+  }, [retry]);
   useEffect(() => {
     const root = document.documentElement;
     root.lang = lang;
-    root.dir = meta(lang).dir;
+    root.dir = meta(lang)?.dir ?? "ltr";
     document.cookie =
       "portal_lang_" +
       location.port +
       "=" +
       lang +
-      "; Max-Age=31536000; SameSite=Lax; Path=/";
+      "; Max-Age=31536000; SameSite=Lax; Path=/" +
+      (location.protocol === "https:" ? "; Secure" : "");
     let active = true;
     const update = () => {
       if (!document.hidden)
         config(lang)
           .then((s) => {
             if (active) {
+              siteFailure("");
               brand(s);
               document.title = s.name + " · " + s.slogan;
             }
           })
           .catch((e) => {
-            if (active && e?.name !== "AbortError") fail(message(e));
+            if (active && e?.name !== "AbortError") siteFailure(message(e));
           });
     };
     update();
@@ -107,23 +120,11 @@ export default function App() {
       active = false;
       document.removeEventListener("visibilitychange", update);
     };
-  }, [lang]);
+  }, [lang, retry]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem("portal-theme", theme);
-    if (site) {
-      const dark = theme === "dark";
-      const mark =
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30"><rect width="30" height="30" rx="8" fill="' +
-        (dark ? "white" : "black") +
-        '"/><path d="' +
-        site.logo +
-        '" fill="none" stroke="' +
-        (dark ? "black" : "white") +
-        '" stroke-width="2"/></svg>';
-      (document.getElementById("favicon") as HTMLLinkElement).href =
-        "data:image/svg+xml," + encodeURIComponent(mark);
-    }
+    saveTheme(theme);
+    if (site) favicon(site.logo, theme);
   }, [theme, site]);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -145,10 +146,12 @@ export default function App() {
     startTransition(() => language(tag));
   };
   const auth = path.startsWith("/auth");
+  const error = siteError || contextError;
+  if (!messages) return <Loading />;
   return (
     <I18n.Provider value={{ lang, t, messages }}>
       {error ? (
-        <Problem code={error} />
+        <Problem code={error} retry={() => retryLoad((n) => n + 1)} />
       ) : !site || profile === undefined ? (
         <Loading />
       ) : (
@@ -166,7 +169,15 @@ export default function App() {
           <Ambient home={path === "/"} />
           <Header standalone={auth} />
           <main>
-            <ChunkBoundary key={auth ? "auth" : path} fallback={<Problem />}>
+            <ChunkBoundary
+              key={auth ? "auth" : path}
+              fallback={(retry, kind) => (
+                <Problem
+                  retry={retry}
+                  code={kind === "render" ? "renderError" : "failed"}
+                />
+              )}
+            >
               <Suspense fallback={<Loading />}>
                 <Routes>
                   <Route

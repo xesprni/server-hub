@@ -51,5 +51,7 @@
   "MFA_REQUIRED": "请输入验证器动态码或恢复码。",
   "STALE": "信息有变更，请刷新后重试。",
   "PASSWORD_POLICY": "密码需要 10 至 128 个字符。",
-  "SESSION_EXPIRED": "登录已过期，请重新登录。"
+  "SESSION_EXPIRED": "登录已过期，请重新登录。",
+  "tryAgain": "重试",
+  "renderError": "无法显示此页面，请重试。"
 }

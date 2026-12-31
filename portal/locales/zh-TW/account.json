@@ -38,7 +38,7 @@
   "logs": "安全記錄",
   "login": "登入成功",
   "logout": "已登出",
-  "failed": "登入失敗",
+  "event_failed": "登入失敗",
   "verify": "信箱已驗證",
   "reset": "密碼已重設",
   "enroll": "開始綁定驗證器",

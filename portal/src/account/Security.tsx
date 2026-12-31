@@ -58,11 +58,16 @@ export default function Security({ profile: p }: { profile: Profile }) {
     [pending, wait] = useState(false);
   const devices = useData<Session[]>("/me/sessions", version),
     log = useData<Event[]>("/me/security", version);
-  const date = new Intl.DateTimeFormat(lang, {
-    timeZone: p.timezone,
+  const options: Intl.DateTimeFormatOptions = {
     dateStyle: "medium",
     timeStyle: "medium",
-  });
+  };
+  let date: Intl.DateTimeFormat;
+  try {
+    date = new Intl.DateTimeFormat(lang, { ...options, timeZone: p.timezone });
+  } catch {
+    date = new Intl.DateTimeFormat(lang, { ...options, timeZone: "UTC" });
+  }
   const update = () => bump((v) => v + 1);
   const remove = async () => {
     wait(true);
@@ -154,7 +159,9 @@ export default function Security({ profile: p }: { profile: Profile }) {
                     ? "changed"
                     : e.action === "revoke"
                       ? "revoked"
-                      : e.action,
+                      : e.action === "failed"
+                        ? "event_failed"
+                        : e.action,
                 )}
               </span>
               <time dateTime={e.at}>{date.format(new Date(e.at))}</time>

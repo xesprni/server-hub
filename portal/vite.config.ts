@@ -1,5 +1,56 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+
+// Allow retries only for rollup entries produced by this exact build. Never
+// parse an import URL out of an exception, a route param or a server response.
+const recovery: Plugin = {
+  name: "portal-recovery-assets",
+  apply: "build",
+  transformIndexHtml: {
+    order: "post",
+    handler(_, { bundle }) {
+      if (!bundle) return;
+      return Object.values(bundle).flatMap((entry) => {
+        if (entry.type !== "chunk" || !entry.isDynamicEntry) return [];
+        const path = entry.facadeModuleId?.replaceAll("\\", "/") ?? "";
+        const language = path.match(/\/locales\/([\w-]+)\/(\w+)\.json$/);
+        const route = path.match(/\/src\/\w+\/(\w+)\.tsx$/);
+        const id = language ? language[1] + "-" + language[2] : route?.[1];
+        if (!id) return [];
+        const files = [
+          entry.fileName,
+          ...(entry.viteMetadata?.importedCss ?? []),
+        ];
+        return [
+          {
+            tag: "meta",
+            injectTo: "head" as const,
+            attrs: { name: "portal-chunk-" + id, content: files.join(",") },
+          },
+        ];
+      });
+    },
+  },
+};
 export default defineConfig({
+  plugins: [recovery],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "ui-runtime",
+              test: /node_modules\/(?:react(?:-dom|-router|-router-dom)?|scheduler)\//,
+            },
+            {
+              name: "messages",
+              test: /node_modules\/(?:intl-messageformat|@formatjs)\//,
+            },
+          ],
+        },
+      },
+    },
+  },
   server: { host: "127.0.0.1", strictPort: true },
   preview: { host: "127.0.0.1", strictPort: true },
 });

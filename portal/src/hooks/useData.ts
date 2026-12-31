@@ -18,7 +18,8 @@ export function useData<T>(path: string, revision = 0) {
         if (!ctl.signal.aborted) set({ path, data });
       })
       .catch((e) => {
-        if (!ctl.signal.aborted) set({ path, error: message(e) });
+        if (!ctl.signal.aborted && e?.name !== "AbortError")
+          set({ path, error: message(e) });
       });
     return () => ctl.abort();
   }, [path, revision]);

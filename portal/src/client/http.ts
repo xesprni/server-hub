@@ -3,7 +3,7 @@ export function cookie(name: string) {
   return document.cookie
     .split("; ")
     .find((p) => p.startsWith(name + "="))
-    ?.split("=")[1];
+    ?.slice(name.length + 1);
 }
 export class ApiError extends Error {}
 let actor: string | undefined;

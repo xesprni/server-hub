@@ -15,14 +15,22 @@ pub(crate) fn supported(lang: &str) -> bool {
     PACKS.iter().any(|m| m.tag == lang)
 }
 pub(crate) fn resolve(locale: &str, content: &V) -> Result<(String, V)> {
-    let package = PACKS
-        .iter()
-        .find(|m| {
-            m.tag.eq_ignore_ascii_case(locale)
-                || m.aliases.iter().any(|a| a.eq_ignore_ascii_case(locale))
-        })
-        .or_else(|| PACKS.iter().find(|m| m.tag == "en"))
-        .ok_or(Error::Unavailable)?;
+    let packages = &*PACKS;
+    let mut tag = locale;
+    let package = loop {
+        if let Some(found) = packages.iter().find(|m| {
+            m.tag.eq_ignore_ascii_case(tag) || m.aliases.iter().any(|a| a.eq_ignore_ascii_case(tag))
+        }) {
+            break found;
+        }
+        let Some((prefix, _)) = tag.rsplit_once('-') else {
+            break packages
+                .iter()
+                .find(|m| m.tag == "en")
+                .ok_or(Error::Unavailable)?;
+        };
+        tag = prefix;
+    };
     std::iter::once(&package.tag)
         .chain(&package.fallback)
         .find_map(|t| {
@@ -52,6 +60,12 @@ mod tests {
     #[test]
     fn falls_back_as_a_group() {
         let content = json!({"zh-CN":{"title":"甲"},"en":{"title":"A","details":"text"}});
+        assert_eq!(
+            resolve("zh-Hant-HK", &json!({"zh-TW":"A","en":"B"}))
+                .unwrap()
+                .0,
+            "zh-TW"
+        );
         let (locale, fields) = resolve("zh-HK", &content).unwrap();
         assert_eq!(locale, "zh-CN");
         assert!(fields["details"].is_null());
