@@ -206,9 +206,7 @@ pub(super) async fn list(tx: &Tx, a: &Actor) -> Result<V> {
         } else {
             review::blocked(&p)
         };
-        if p.spec.proxy_groups.is_some() && row["health"]["authorized"] != true {
-            outlets::redact(&mut row);
-        }
+        outlets::protect_references(tx, a, &p, &mut row).await?;
         out.push(row);
     }
     Ok(V::Array(out))

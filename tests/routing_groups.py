@@ -282,7 +282,17 @@ def run(client):
     verify(fetch(url), mi, True)
     fetch(dep, 404)
     save(saved, stale, 409)
+
+    def reopened():
+        return next(
+            x for x in req("/routing/plans", key=writer) if x["id"] == saved["id"]
+        )
+
     update(nodes=nodes[1:])
+    hidden = reopened()
+    assert hidden["spec"]["proxyGroups"][2]["members"][0]["nodeId"] == 0
+    assert not check(hidden)["valid"]
+    save(hidden, stale, 409)
     fetch(url, 404)
     fetch(plain, 404)
     update(nodes=nodes[:4])
@@ -306,9 +316,19 @@ def run(client):
         {"nodes": [foreign, *nodes[:4]]},
     ]:
         update(**changes)
+        row = reopened()
+        assert row["health"]["state"] == "blocked" and not check(row)["valid"]
+        if "nodes" in changes:
+            assert row["spec"]["groupSubscription"] is None
+            assert row["spec"]["proxyGroups"][2]["members"][0]["nodeId"] == 0
+        else:
+            assert row["spec"]["groupSubscription"] == sid
+            assert row["spec"]["proxyGroups"] == result["spec"]["proxyGroups"]
+        save(row, check(row), 409)
         for u in (url, dep):
             fetch(u, 404)
         update(enabled=True, expires=0, nodes=nodes[:4])
+        assert reopened()["spec"] == result["spec"] and check(reopened())["valid"]
         fetch(url)
         fetch(dep)
     req(
@@ -318,6 +338,7 @@ def run(client):
     for u in (url, dep):
         fetch(u, 404)
     assert not check(result)["valid"]
+    assert reopened()["spec"]["groupSubscription"] is None
     req(
         "/roles",
         {
@@ -420,5 +441,55 @@ def run(client):
     print("PASS", client, "16 blocked cases, no invalid save")
 
 
+def group_limits(client):
+    for count in (60, 61, 64, 65):
+        spec = example(client)
+        ids = [f"g{i}" for i in range(count)]
+        spec["proxyGroups"] = [entry(k, "select", static(nodes[0])) for k in ids]
+        spec["terminal"] = spec["sources"][0]["items"][0]["target"] = ids[0]
+        spec["rules"] = [
+            {
+                "id": k,
+                "type": "DOMAIN",
+                "value": k + ".example.test",
+                "target": k,
+                "enabled": True,
+            }
+            for k in ids
+        ]
+        draft = {"spec": spec, "name": prefix + client + str(count), "group": group}
+        result = check(draft)
+        if count == 65:
+            assert not result["valid"]
+            save(draft, result, 400)
+            continue
+        assert result["valid"] and result["health"]["groupCount"] == count
+        saved = save(draft, result)
+        row = next(
+            x for x in req("/routing/plans", key=writer) if x["id"] == saved["id"]
+        )
+        assert row["spec"]["proxyGroups"] == saved["spec"]["proxyGroups"]
+        body = fetch(issue(row, True))
+        assert all("," + k + " group" in body for k in ids)
+
+    spec = example(client)
+    graph = spec["proxyGroups"]
+    graph[0]["members"] = [ref("entry")]
+    graph[1]["members"] = [ref("manual")]
+    graph[2]["members"] = [ref("unknown")]
+    draft = {"spec": spec, "name": prefix + "invalid", "group": group}
+    result = check(draft)
+    assert not result["valid"]
+    assert {"cycle", "missing-child"} <= {
+        e["code"] for e in result["groupResolution"]["errors"]
+    }
+    assert len({e["group"] for e in result["groupResolution"]["errors"]}) >= 3
+    save(draft, result, 409)
+    print(
+        "PASS", client, "60, 61, 64, 65 referenced groups and independent graph errors"
+    )
+
+
 for client in ("mihomo", "shadowrocket"):
     run(client)
+    group_limits(client)

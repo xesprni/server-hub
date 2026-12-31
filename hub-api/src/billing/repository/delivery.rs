@@ -2,6 +2,15 @@ use super::*;
 use crate::billing::{Entitlements, Grant};
 use balances::{Column as B, Entity};
 impl Entitlements for Tx {
+    async fn assignment(&self, id: i64) -> Result<Option<(Vec<i64>, Vec<String>)>> {
+        Entity::find_by_id(id)
+            .select_only()
+            .columns([B::Nodes, B::Groups])
+            .into_tuple::<(Vec<i64>, Vec<String>)>()
+            .one(self.connection())
+            .await
+            .map_err(Into::into)
+    }
     async fn active_grants(&self, subscription: Option<i64>) -> Result<Vec<Grant>> {
         let mut q = Entity::find().filter(B::Active.eq(true));
         if let Some(id) = subscription {

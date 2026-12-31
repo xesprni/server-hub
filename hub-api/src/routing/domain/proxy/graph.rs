@@ -24,32 +24,45 @@ fn depth<'a>(
     id: &'a str,
     all: &BTreeMap<&'a str, &'a Group>,
     trail: &mut Vec<&'a str>,
-    done: &mut BTreeMap<&'a str, usize>,
-) -> std::result::Result<usize, V> {
+    done: &mut BTreeMap<&'a str, Option<usize>>,
+    errors: &mut Vec<V>,
+) -> Option<usize> {
+    if let Some(&d) = done.get(id) {
+        return d;
+    }
+    if errors.len() >= 128 {
+        return None;
+    }
     if let Some(i) = trail.iter().position(|s| *s == id) {
         let mut cycle = trail[i..].to_vec();
         cycle.push(id);
-        return Err(json!({"code":"cycle","group":id,"path":cycle}));
-    }
-    if let Some(&d) = done.get(id) {
-        return Ok(d);
+        errors.push(json!({"code":"cycle","group":id,"path":cycle}));
+        return None;
     }
     let Some(g) = all.get(id) else {
-        return Err(json!({"code":"missing-child","group":trail.last(),"reference":id}));
+        errors.push(json!({"code":"missing-child","group":trail.last(),"reference":id}));
+        return None;
     };
     trail.push(id);
-    let mut d = 1;
+    let mut d = Some(1);
     for m in &g.members {
         if let Member::Group { group_id } = m {
-            d = d.max(1 + depth(group_id, all, trail, done)?);
+            let child = depth(group_id, all, trail, done, errors);
+            d = d.zip(child).map(|(a, b)| a.max(1 + b));
         }
     }
-    if d > 8 {
-        return Err(json!({"code":"too-deep","group":id,"depth":d}));
+    if let Some(n) = d
+        && n > 8
+    {
+        if errors.len() < 128 {
+            errors.push(json!({"code":"too-deep","group":id,"depth":n}));
+        }
+        d = None;
     }
     trail.pop();
+    // Cache invalid subgraphs as well, so a shared subtree is walked once.
     done.insert(id, d);
-    Ok(d)
+    d
 }
 pub(super) fn check<'a>(
     spec: &Spec,
@@ -108,13 +121,11 @@ pub(super) fn check<'a>(
     }
     let mut done = BTreeMap::new();
     for key in all.keys() {
-        match depth(key, &all, &mut vec![], &mut done) {
-            Ok(d) => out.depth = out.depth.max(d),
-            Err(problem) => {
-                out.errors.push(problem);
-                break;
-            }
+        if let Some(d) = depth(key, &all, &mut vec![], &mut done, &mut out.errors) {
+            out.depth = out.depth.max(d);
         }
     }
-    done
+    done.into_iter()
+        .filter_map(|(id, depth)| depth.map(|d| (id, d)))
+        .collect()
 }

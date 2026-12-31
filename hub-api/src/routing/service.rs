@@ -243,7 +243,12 @@ async fn present(tx: &Tx, plans: Vec<Plan>, links: Vec<Link>, a: &Actor) -> Resu
         } else {
             "revoked"
         };
-        out.push(json!({"id":l.id,"plan":l.plan,"revision":l.revision,"name":l.name,"group":p.group,"client":p.spec.client,"kind":l.kind,"subscription":l.subscription.filter(|_|a.can("subscriptions")),"format":l.path,"enabled":l.enabled,"expires":l.expires,"state":status,"health":health,"canEdit":a.can("routing")&&(a.unrestricted()||a.name==l.owner)}));
+        let subscription = l.subscription.filter(|id| {
+            a.can("subscriptions")
+                && (p.spec.proxy_groups.is_none()
+                    || (Some(*id) == p.spec.group_subscription && health["authorized"] == true))
+        });
+        out.push(json!({"id":l.id,"plan":l.plan,"revision":l.revision,"name":l.name,"group":p.group,"client":p.spec.client,"kind":l.kind,"subscription":subscription,"format":l.path,"enabled":l.enabled,"expires":l.expires,"state":status,"health":health,"canEdit":a.can("routing")&&(a.unrestricted()||a.name==l.owner)}));
     }
     Ok(V::Array(out))
 }

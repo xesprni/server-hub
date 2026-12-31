@@ -139,17 +139,37 @@ pub async fn live(tx: &Tx, a: &Actor, p: &Plan, s: &[Source], health: V) -> Resu
     }
     Ok(status)
 }
-pub fn redact(row: &mut V) {
-    row["spec"]["groupSubscription"] = V::Null;
+pub async fn protect_references(tx: &Tx, a: &Actor, p: &Plan, row: &mut V) -> Result<()> {
+    if p.spec.proxy_groups.is_none()
+        || (row["health"]["authorized"] == true && row["health"]["groupErrors"] == 0)
+    {
+        return Ok(());
+    }
+    let allowed = if let Some(id) = p.spec.group_subscription
+        && a.can("routing")
+        && a.can("subscriptions")
+    {
+        crate::billing::editable_members(tx, a, &p.group, id).await?
+    } else {
+        None
+    };
+    if allowed.is_none() {
+        row["spec"]["groupSubscription"] = V::Null;
+    }
     if let Some(groups) = row["spec"]["proxyGroups"].as_array_mut() {
         for group in groups {
             if let Some(members) = group["members"].as_array_mut() {
                 for m in members {
-                    if m["kind"] == "node" {
+                    if m["kind"] == "node"
+                        && !allowed.as_ref().is_some_and(|ids| {
+                            m["nodeId"].as_i64().is_some_and(|id| ids.contains(&id))
+                        })
+                    {
                         m["nodeId"] = json!(0);
                     }
                 }
             }
         }
     }
+    Ok(())
 }

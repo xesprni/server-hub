@@ -40,4 +40,4 @@ use crate::registry::{NodeCatalog, Server};
 
 mod delivery;
 use delivery::{Entitlements, Grant};
-pub(crate) use delivery::{Selection, select};
+pub(crate) use delivery::{Selection, editable_members, select};

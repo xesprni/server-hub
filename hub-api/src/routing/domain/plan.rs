@@ -293,8 +293,15 @@ impl Spec {
             p.validate()?;
         }
         let names = spec.policies();
+        // Custom groups have their own cap below. The four legacy selectors
+        // are always present in policies(), even if no custom group uses them.
+        let reserved = if spec.proxy_groups.is_some() {
+            POLICIES.len()
+        } else {
+            0
+        };
         ensure(
-            names.len() <= 64
+            names.len() - reserved <= 64
                 && names
                     .iter()
                     .map(|n| n.to_lowercase())
