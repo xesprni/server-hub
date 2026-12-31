@@ -1,5 +1,6 @@
 //! HTTP transport: route table and response translation. No persistence dependencies.
 mod agent;
+pub mod display;
 mod download;
 mod formats;
 mod input;
@@ -24,6 +25,9 @@ struct Op(&'static str);
 pub fn routes() -> Router<Hub> {
     let mut router = Router::new();
     for (method, path, op) in [
+        ("get", "/display-grants", "displays"),
+        ("post", "/display-grants", "grantDisplay"),
+        ("post", "/display-grants/{name}/revoke", "revokeDisplay"),
         ("get", "/me", "me"),
         ("post", "/sessions", "login"),
         ("post", "/logout", "logout"),

@@ -1,7 +1,10 @@
+import { parseMonitor } from "./rules";
 import { request } from "../api";
 import type { Row } from "../models";
 import type { Form } from "../forms-model";
 export function submit(form: Form, fd: FormData) {
+  if (form.editor && form.send)
+    return form.send(parseMonitor(fd, form.editor, form.values));
   const data: Row = {};
   for (const [k, v] of Object.entries(form.values)) {
     const val = String(fd.get(k) ?? "").trim();

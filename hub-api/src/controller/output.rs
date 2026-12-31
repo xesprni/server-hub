@@ -6,7 +6,9 @@ pub(super) fn admin(operation: &str, mut value: V) -> V {
     let issued = match operation {
         "login" => Some("session"),
         "enroll" => Some("enrollment"),
-        "grant" | "node" | "machine" | "rotateNode" | "rotateMachine" => Some("key"),
+        "grantDisplay" | "grant" | "node" | "machine" | "rotateNode" | "rotateMachine" => {
+            Some("key")
+        }
         "subscription" | "rotate" => Some("link"),
         _ => None,
     };

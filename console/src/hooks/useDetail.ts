@@ -72,40 +72,28 @@ export function useDetail(
         fail("无法读取当前流量设置，请检查授权。");
       }
     },
-    async editRules(edit: (v: Form) => void) {
+    async editRules(
+      edit: (v: Form) => void,
+      editor: "rules" | "asset" = "rules",
+    ) {
       fail("");
       if (!can("rules")) return;
       try {
         const { rules, revision } = await monitoring.rules(id);
-        const defaults = {
-          idle: 60,
-          fast: 2,
-          offline: 180,
-          failures: 3,
-          recipient: "default",
-          priority: "warning",
-          targets: {},
-          probes: [],
-          resources: [],
-          channels: ["webhook", "smtp", "telegram"],
-          recovery: true,
-          muteUntil: 0,
-        };
-        const values = Object.fromEntries(
-          Object.entries(defaults).map(([key, value]) => [
-            key,
-            rules[key] ?? value,
-          ]),
-        );
-        if (typeof rules.max === "number") values.max = rules.max;
         edit({
-          title: "配置监控规则",
+          editor,
+          title: editor === "asset" ? "保存地区与续费" : "配置监控规则",
           path: "/alert-rules",
-          values,
-          send: (v) => monitoring.save(id, { ...rules, ...v }, revision),
+          values: rules,
+          send: (v) =>
+            monitoring.save(
+              id,
+              editor === "asset" ? { ...rules, asset: v } : v,
+              revision,
+            ),
         });
       } catch {
-        fail("无法读取当前规则，未打开编辑器。请检查授权或重试。");
+        fail("无法读取当前规则，请检查授权或重试。");
       }
     },
     subscription,

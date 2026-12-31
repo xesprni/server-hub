@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Server Hub · 状态屏</title>
+  <link rel="stylesheet" href="board.css" />
+  <main>
+    <h1>Server Hub <span>状态屏</span></h1>
+    <form>
+      <label
+        >展示授权码
+        <input
+          autocomplete="off"
+          type="password"
+          minlength="32"
+          maxlength="256"
+          required /></label
+      ><button>查看状态</button>
+    </form>
+    <p role="status"></p>
+    <section></section>
+    <button id="leave" hidden>退出展示</button>
+  </main>
+  <script src="board.js"></script>
+</html>

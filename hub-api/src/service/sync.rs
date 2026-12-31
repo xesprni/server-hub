@@ -30,7 +30,17 @@ impl Hub {
                     } else {
                         json!([])
                     };
-                    values.push(json!({"host":h.id,"region":h.grp,"digest":digest,"rules":h.rules,"probes":probes,"revision":h.monitor_rev,"generation":h.generation}));
+                    let mut rules = h.rules.clone();
+                    if let Some(obj) = rules.as_object_mut() {
+                        obj.remove("renewal");
+                        if let Some(asset) = obj.remove("asset") {
+                            obj.insert(
+                                "renewal".into(),
+                                json!({"expires":asset["expires"],"lead":asset["lead"]}),
+                            );
+                        }
+                    }
+                    values.push(json!({"host":h.id,"region":h.grp,"digest":digest,"rules":rules,"probes":probes,"revision":h.monitor_rev,"generation":h.generation}));
                 }
                 // Always deliver tombstones separately. A malformed neighbour cannot delay revocation.
                 let (disable, enable) = values.into_iter().partition(|v| v["digest"].is_null());

@@ -20,6 +20,12 @@ pub fn validate_rule(v: &V) -> Result<()> {
             key(v, k)?;
         }
     }
+    if v.get("muteUntil").is_some() {
+        ensure(num(v, "muteUntil")? <= 4_102_444_800, BAD)?;
+    }
+    if let Some(value) = v.get("recovery") {
+        ensure(value.is_boolean(), BAD)?;
+    }
     if let Some(value) = v.get("max") {
         ensure(value.is_number(), BAD)?;
     }
@@ -107,6 +113,68 @@ pub fn summarize(source: &str, from: i64, until: i64, rows: V) -> Result<V> {
     )
 }
 
+pub fn validate_asset(asset: &V) -> Result<()> {
+    ensure(
+        asset.is_object()
+            && asset.as_object().is_some_and(|obj| {
+                obj.keys().all(|k| {
+                    matches!(
+                        k.as_str(),
+                        "region"
+                            | "lat"
+                            | "lon"
+                            | "tags"
+                            | "price"
+                            | "currency"
+                            | "cycle"
+                            | "expires"
+                            | "lead"
+                    )
+                })
+            }),
+        BAD,
+    )?;
+    let region = asset["region"].as_str().ok_or(BAD)?;
+    ensure(
+        region.chars().count() <= 40 && !region.chars().any(char::is_control),
+        BAD,
+    )?;
+    if !region.is_empty() {
+        for (key, bound) in [("lat", 90.), ("lon", 180.)] {
+            ensure(asset[key].as_f64().is_some_and(|n| n.abs() <= bound), BAD)?;
+        }
+    } else {
+        ensure(asset["lat"].is_null() && asset["lon"].is_null(), BAD)?;
+    }
+    let tags = asset["tags"].as_array().ok_or(BAD)?;
+    ensure(
+        tags.len() <= 12
+            && tags.iter().all(|s| {
+                s.as_str().is_some_and(|v| {
+                    !v.trim().is_empty()
+                        && v.chars().count() <= 20
+                        && !v.chars().any(char::is_control)
+                })
+            }),
+        BAD,
+    )?;
+    ensure(
+        asset["price"]
+            .as_f64()
+            .is_some_and(|n| (0.0..=1e10).contains(&n))
+            && matches!(
+                asset["currency"].as_str(),
+                Some("USD" | "CNY" | "HKD" | "EUR" | "JPY" | "GBP" | "TWD")
+            )
+            && matches!(
+                asset["cycle"].as_str(),
+                Some("month" | "quarter" | "year" | "once" | "day")
+            )
+            && num(asset, "lead")? <= 365
+            && num(asset, "expires")? <= 4_102_444_800,
+        BAD,
+    )
+}
 #[cfg(test)]
 mod tests {
     use super::*;

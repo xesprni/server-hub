@@ -1,4 +1,5 @@
 import { remember, snapshot } from "../domain/snapshot.js";
+import { renewal } from "../domain/expiry.js";
 import { enrich, estimate } from "../domain/resources.js";
 import { collect, decide, sources } from "../domain/checkpoint.js";
 import { core, time, windowFor } from "../domain/metrics.js";
@@ -282,6 +283,9 @@ export class Monitor {
         );
         await this.state.saveSample(host, cfg, cfg.stats || {}, events);
       }
+      const reminder = renewal(cfg, at);
+      if (reminder)
+        await this.state.saveSample(host, cfg, cfg.stats || {}, [reminder]);
       for (const f of Object.values(cfg.frames || {}))
         if (f.at + f.step + 120 < at) frames.push(f);
     }

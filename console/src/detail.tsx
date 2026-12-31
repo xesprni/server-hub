@@ -61,6 +61,14 @@ export function Detail({
                 月流量设置
               </Button>
             )}
+            {can("rules") && (
+              <Button
+                variant="outline"
+                onClick={() => editRules(edit, "asset")}
+              >
+                地区与续费
+              </Button>
+            )}
             <Button variant="outline" onClick={() => run(events)}>
               告警事件
             </Button>

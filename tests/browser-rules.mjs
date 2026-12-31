@@ -73,7 +73,14 @@ try {
   await page.getByRole("button", { name: "告警规则", exact: true }).click();
   const dialog = page.getByRole("dialog");
   assert.equal(await dialog.locator("[name=offline]").inputValue(), "427");
-  assert.equal(await dialog.locator("[name=muteUntil]").inputValue(), "123");
+  const mute = dialog.locator("[name=muteUntil]");
+  assert.equal(await mute.getAttribute("type"), "datetime-local");
+  assert.equal(
+    await mute.evaluate((el) => new Date(el.value).getTime()),
+    123000,
+  );
+  assert.equal(await dialog.locator("textarea").count(), 0);
+  assert.equal(await dialog.locator('[name="max.site"]').inputValue(), "312");
   await dialog.locator("[name=failures]").fill("6");
   const put = page.waitForResponse(
     (r) => r.url() === hub + "/alert-rules" && r.request().method() === "PUT",

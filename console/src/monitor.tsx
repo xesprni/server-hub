@@ -1,3 +1,4 @@
+import { AssetText } from "./world";
 import { useMemo, useState } from "react";
 import { Expand, X, RefreshCw } from "lucide-react";
 import { useMonitor } from "./hooks/useMonitor";
@@ -151,6 +152,7 @@ export function Monitor({ host }: { host: Snapshot }) {
           </small>
         )}
       </div>
+      <AssetText asset={host.asset} />
       <div className="modes range">
         {ranges.map(([value, label]) => (
           <button
@@ -173,7 +175,18 @@ export function Monitor({ host }: { host: Snapshot }) {
       {!lines.length && <p>尚未选择本机允许探测的线路。</p>}
       <div className="charts lines">
         {lines.map((l) => {
-          const last = l.latency.points.at(-1);
+          const current = host.lines?.find((x) => x.source === l.id);
+          const state =
+            !host.online || !current?.at
+              ? "缺测"
+              : current.ok === false
+                ? "中断"
+                : Number(current.ms) >= 180
+                  ? "偏慢"
+                  : Number(current.loss) > 0
+                    ? "丢包"
+                    : "";
+
           return (
             <section key={l.id}>
               <div className="line-title">
@@ -181,14 +194,8 @@ export function Monitor({ host }: { host: Snapshot }) {
                 <small>
                   {["ct", "cu", "cm", "bgp", l.name].includes(l.id) ? "" : l.id}
                 </small>
-                <b className={last?.value == null ? "hot" : ""}>
-                  {!last
-                    ? "缺测"
-                    : last.value === null
-                      ? "中断"
-                      : last.value >= 180
-                        ? "偏慢"
-                        : ""}
+                <b className="hot" title="最近上报">
+                  {state}
                 </b>
               </div>
               {plot(l.latency, l.name + " " + l.id + " ")}

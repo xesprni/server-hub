@@ -1,3 +1,4 @@
+import { AssetText, World } from "./world";
 import { useState } from "react";
 import {
   ArrowDown,
@@ -6,6 +7,7 @@ import {
   ChartNoAxesColumn,
   ChartPie,
   Rows3,
+  MapPin,
   ChevronRight,
 } from "lucide-react";
 import {
@@ -23,6 +25,7 @@ const modes = [
   ["条形", ChartNoAxesColumn],
   ["环形", ChartPie],
   ["列表", Rows3],
+  ["地图", MapPin],
 ] as const;
 const meters = [
   ["cpu", "CPU"],
@@ -83,7 +86,10 @@ function Machine({ h, mode }: { h: Snapshot; mode: number }) {
         <div>
           <b>{h.id}</b>
           <small>
-            {h.grp}　{h.os}　
+            {h.grp}
+            {" · "}
+            {h.os}
+            {" · "}
             {h.online
               ? uptime(h.uptime)
               : h.at
@@ -94,6 +100,7 @@ function Machine({ h, mode }: { h: Snapshot; mode: number }) {
         <span className="health">{risk(h)}</span>
         <ChevronRight size={16} />
       </div>
+      <AssetText asset={h.asset} />
       <div className="gauges">
         {meters.map(([k, n]) => (
           <Gauge key={k} label={n} value={h[k]} ring={mode === 1} />
@@ -145,6 +152,8 @@ export function Overview({
 }) {
   const [mode, setMode] = useState(0),
     [group, setGroup] = useState(""),
+    [region, setRegion] = useState(""),
+    [tag, setTag] = useState(""),
     [q, setQuery] = useState(""),
     [sort, setSort] = useState("risk"),
     [filter, select] = useState("");
@@ -160,7 +169,9 @@ export function Overview({
   const all = rows.filter(
     (h) =>
       (!group || group === h.grp) &&
-      [h.id, h.grp, h.os]
+      (!region || h.asset?.region === region) &&
+      (!tag || h.asset?.tags.includes(tag)) &&
+      [h.id, h.grp, h.os, h.asset?.region, ...(h.asset?.tags || [])]
         .join(" ")
         .toLowerCase()
         .includes(q.toLowerCase().trim()),
@@ -179,13 +190,15 @@ export function Overview({
   const rank = (h: Snapshot) =>
     sort === "risk"
       ? severity(h)
-      : sort === "cpu"
-        ? (h.cpu ?? -1)
-        : sort === "traffic"
-          ? (h.traffic?.bytes ?? -1)
-          : sort === "latency"
-            ? Math.max(-1, ...(h.lines || []).map((l) => l.ms ?? -1))
-            : 0;
+      : sort === "renew"
+        ? -(h.asset?.expires || Infinity)
+        : sort === "cpu"
+          ? (h.cpu ?? -1)
+          : sort === "traffic"
+            ? (h.traffic?.bytes ?? -1)
+            : sort === "latency"
+              ? Math.max(-1, ...(h.lines || []).map((l) => l.ms ?? -1))
+              : 0;
   const results = [
     ...(filter === "risk" ? affected : filter === "online" ? online : all),
   ].sort((a, b) => rank(b) - rank(a) || a.id.localeCompare(b.id));
@@ -262,11 +275,34 @@ export function Overview({
           ))}
         </select>
         <select
+          aria-label="地区"
+          value={region}
+          onChange={(e) => setRegion(e.target.value)}
+        >
+          <option value="">全部地区</option>
+          {[...new Set(rows.map((h) => h.asset?.region).filter(Boolean))].map(
+            (n) => (
+              <option key={n}>{n}</option>
+            ),
+          )}
+        </select>
+        <select
+          aria-label="标签"
+          value={tag}
+          onChange={(e) => setTag(e.target.value)}
+        >
+          <option value="">全部标签</option>
+          {[...new Set(rows.flatMap((h) => h.asset?.tags || []))].map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+        <select
           aria-label="排序"
           value={sort}
           onChange={(e) => setSort(e.target.value)}
         >
           <option value="risk">异常优先</option>
+          <option value="renew">最近到期</option>
           <option value="name">按名称</option>
           <option value="cpu">CPU 从高到低</option>
           <option value="traffic">流量从高到低</option>
@@ -291,11 +327,15 @@ export function Overview({
         </button>
       )}
       {!results.length && <p>没有匹配的主机，请调整筛选条件。</p>}
-      <div className={"machines mode" + mode}>
-        {results.map((h) => (
-          <Machine h={h} mode={mode} key={h.id} />
-        ))}
-      </div>
+      {mode === 3 ? (
+        <World hosts={results} />
+      ) : (
+        <div className={"machines mode" + mode}>
+          {results.map((h) => (
+            <Machine h={h} mode={mode} key={h.id} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

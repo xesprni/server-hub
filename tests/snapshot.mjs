@@ -42,3 +42,14 @@ assert.equal(snapshot(cfg, at(3, 1)).traffic.start, at(2, 29));
 console.log(
   "PASS UTC billing cycle, signed adjustment, offline, missing, interrupted",
 );
+const { renewal } = await import("../monitor-worker/domain/expiry.js");
+const server = {
+  host: "lab",
+  rules: { renewal: { expires: at(4, 1), lead: 7 }, muteUntil: at(3, 28) },
+};
+assert.equal(renewal(server, at(3, 20)), null);
+assert.equal(renewal(server, at(3, 26)).muted, true);
+assert.equal(renewal(server, at(3, 29)), null);
+assert.equal(renewal(server, at(4, 1)).status, "expired");
+assert.equal(renewal(server, at(4, 2)), null);
+console.log("PASS renewal lead, mute, expiry, deduplication");

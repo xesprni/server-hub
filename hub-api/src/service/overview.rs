@@ -52,6 +52,7 @@ impl Hub {
             let mut row = data.remove(&h.id).unwrap_or_else(|| json!({"id":h.id}));
             row["grp"] = json!(h.grp);
             row["os"] = json!(h.os);
+            row["asset"] = h.rules["asset"].clone();
             row["probes"] = h.rules["probes"].clone();
             rows.push(row);
         }

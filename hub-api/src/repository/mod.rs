@@ -2,6 +2,7 @@
 mod audit_idempotency;
 mod batches;
 mod credentials;
+mod display;
 mod entity;
 mod files;
 mod fleet;

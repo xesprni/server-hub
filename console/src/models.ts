@@ -1,5 +1,6 @@
 export type Row = Record<string, unknown>;
 export interface Account {
+  display?: boolean;
   name: string;
   permissions: string[];
   menus: string[];

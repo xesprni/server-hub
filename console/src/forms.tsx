@@ -1,3 +1,4 @@
+import { RuleFields, AssetFields } from "./ruleFields";
 import { Button } from "./ui/button";
 import { Dialog, Input, NativeSelect } from "./ui/controls";
 import { Fields } from "./ui/fields";
@@ -22,6 +23,7 @@ const fields: Record<string, string> = {
   menus: "可见菜单路径（留空时按权限显示）",
   recipient: "本机接收人别名",
   priority: "告警等级",
+  days: "有效天数（1 至 365）",
   name: "名称",
   role: "角色",
   groups: "组名列表",
@@ -102,40 +104,50 @@ export function Editor({
             <X />
           </Button>
         </h2>
-        {Object.entries(form.values).map(([k, v]) => (
-          <label key={k}>
-            {fields[k] || k}
-            {k === "targets" || k === "routes" ? (
-              <textarea name={k} defaultValue={JSON.stringify(v, null, 2)} />
-            ) : selects[k] ? (
-              <NativeSelect name={k} defaultValue={String(v)}>
-                {selects[k].map((x: string) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </NativeSelect>
-            ) : typeof v === "boolean" ? (
-              <Input name={k} type="checkbox" defaultChecked={v} />
-            ) : (
-              <Input
-                name={k}
-                required={
-                  !Array.isArray(v) &&
-                  k !== "scope" &&
-                  !(
-                    form.path.startsWith("/nodes") &&
-                    ["host", "service", "machine"].includes(k)
-                  )
-                }
-                defaultValue={Array.isArray(v) ? v.join(",") : String(v ?? "")}
-                placeholder={Array.isArray(v) ? "多项用逗号隔开" : ""}
-                step={k.endsWith("GB") ? "any" : undefined}
-                min={k === "reset" ? 1 : k === "limitGB" ? 0 : undefined}
-                max={k === "reset" ? 31 : undefined}
-                type={typeof v === "number" ? "number" : "text"}
-              />
-            )}
-          </label>
-        ))}
+        {form.editor === "asset" ? (
+          <AssetFields
+            asset={form.values.asset as import("./telemetry").Asset}
+          />
+        ) : form.editor === "rules" ? (
+          <RuleFields rules={form.values} />
+        ) : (
+          Object.entries(form.values).map(([k, v]) => (
+            <label key={k}>
+              {fields[k] || k}
+              {k === "targets" || k === "routes" ? (
+                <textarea name={k} defaultValue={JSON.stringify(v, null, 2)} />
+              ) : selects[k] ? (
+                <NativeSelect name={k} defaultValue={String(v)}>
+                  {selects[k].map((x: string) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </NativeSelect>
+              ) : typeof v === "boolean" ? (
+                <Input name={k} type="checkbox" defaultChecked={v} />
+              ) : (
+                <Input
+                  name={k}
+                  required={
+                    !Array.isArray(v) &&
+                    k !== "scope" &&
+                    !(
+                      form.path.startsWith("/nodes") &&
+                      ["host", "service", "machine"].includes(k)
+                    )
+                  }
+                  defaultValue={
+                    Array.isArray(v) ? v.join(",") : String(v ?? "")
+                  }
+                  placeholder={Array.isArray(v) ? "多项用逗号隔开" : ""}
+                  step={k.endsWith("GB") ? "any" : undefined}
+                  min={k === "reset" ? 1 : k === "limitGB" ? 0 : undefined}
+                  max={k === "reset" ? 31 : undefined}
+                  type={typeof v === "number" ? "number" : "text"}
+                />
+              )}
+            </label>
+          ))
+        )}
         {error && <p role="alert">{error}</p>}
         <Button disabled={busy}>{form.title}</Button>
       </form>

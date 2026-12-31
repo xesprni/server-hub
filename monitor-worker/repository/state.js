@@ -105,6 +105,7 @@ export class State {
           stats: init.stats || {},
           latest: init.latest,
           days: init.days,
+          reminded: init.reminded,
         };
         await tx.put(key, cfg);
       }

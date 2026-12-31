@@ -5,6 +5,7 @@ export type Form = {
   path: string;
   values: Row;
   method?: string;
+  editor?: "rules" | "asset";
   send?: (v: Row) => Promise<unknown>;
 };
 export const forms: Record<string, Form> = {
@@ -44,6 +45,11 @@ export const forms: Record<string, Form> = {
       quota: 0,
       period: 0,
     },
+  },
+  "display-grants": {
+    title: "签发或替换展示授权",
+    path: "/display-grants",
+    values: { name: "", groups: [], days: 30 },
   },
   roles: {
     title: "保存角色",

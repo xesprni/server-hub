@@ -24,7 +24,10 @@ export function useConsole() {
     me?.permissions.includes("admin") ||
     p.split(" ").some((k) => me?.permissions.includes(k));
   const pages = nav.filter(
-    ([k, , p]) => can(p) && (!me?.menus?.length || me.menus.includes(k)),
+    ([k, , p]) =>
+      (k !== "display-grants" || me?.display) &&
+      can(p) &&
+      (!me?.menus?.length || me.menus.includes(k)),
   );
   const [page, title, , , columns] =
     pages.find(([k]) => k === route) ?? pages[0] ?? nav[0];

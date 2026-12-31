@@ -65,6 +65,9 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
                 }
                 t.as_object_mut().ok_or(BAD)?.remove("renew");
             }
+            if let Some(asset) = rules.get("asset") {
+                crate::domain::metrics::validate_asset(asset)?;
+            }
             validate_rule(&rules)?;
             if rules.get("resources").is_some() {
                 let resources = names(&rules, "resources")?;

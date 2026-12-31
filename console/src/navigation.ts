@@ -66,6 +66,13 @@ export const nav = [
     ArrowLeftRight,
     "subscription node up down total reports unkeyed",
   ],
+  [
+    "display-grants",
+    "只读展示授权",
+    "admin",
+    RadioTower,
+    "name groups expires",
+  ],
   ["roles", "角色", "admin", ShieldCheck, "name permissions groups"],
   ["grants", "运维账号", "admin", KeyRound, "name role enabled scope"],
   [

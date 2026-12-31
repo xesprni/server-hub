@@ -8,7 +8,31 @@ export type Reading = {
   loss?: number;
   carrier?: string;
 };
+export interface Asset {
+  region: string;
+  lat: number | null;
+  lon: number | null;
+  tags: string[];
+  price: number;
+  currency: string;
+  cycle: string;
+  expires: number;
+  lead: number;
+}
+export const cycles: Record<string, string> = {
+  day: "日",
+  month: "月",
+  quarter: "季",
+  year: "年",
+  once: "一次性",
+};
+export function renewal(a?: Asset) {
+  if (!a?.expires) return "";
+  const days = Math.ceil((a.expires - Date.now() / 1000) / 86400);
+  return days <= 0 ? "已到期" : days <= a.lead ? days + " 天后到期" : "";
+}
 export interface Snapshot extends RecordItem {
+  asset?: Asset;
   id: string;
   grp: string;
   os?: string;
@@ -58,6 +82,7 @@ export function uptime(v?: number) {
   );
 }
 export const resourceNames: Record<string, string> = {
+  renewal: "续费提醒",
   host: "CPU",
   offline: "离线",
   memory: "内存",
@@ -94,6 +119,7 @@ export function risk(h: Snapshot) {
     return "资源紧张";
   if (t?.limit && Number(t.bytes) >= t.limit * 0.85) return "流量预警";
   if (h.lines?.some(slow)) return "线路波动";
+  if (renewal(h.asset)) return renewal(h.asset);
   if (h.alerts?.length) return "告警中";
   if (h.lines?.some((s) => !s.at)) return "线路缺测";
   return "正常";

@@ -47,6 +47,9 @@ async fn main() -> anyhow::Result<()> {
             header::CONTENT_TYPE,
             header::HeaderName::from_static("idempotency-key"),
         ]);
+    if hub_api::config::display_enabled() {
+        controller::display::serve(hub.clone()).await?;
+    }
     tokio::spawn(hub.clone().run_background());
     let limit = std::sync::Arc::new(tokio::sync::Semaphore::new(
         setting("MAX_REQUESTS", 96) as usize

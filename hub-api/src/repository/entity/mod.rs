@@ -4,6 +4,7 @@ pub(super) mod artifacts;
 pub(super) mod audit;
 pub(super) mod balances;
 pub(super) mod command_keys;
+pub(super) mod display_grants;
 pub(super) mod entitlements;
 pub(super) mod file_transfers;
 pub(super) mod hosts;

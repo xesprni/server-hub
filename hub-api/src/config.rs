@@ -12,3 +12,7 @@ pub fn setting(k: &str, default: i64) -> i64 {
         .filter(|n| *n > 0 && *n <= i32::MAX as i64)
         .unwrap_or(default)
 }
+
+pub fn display_enabled() -> bool {
+    std::env::var("DISPLAY_BIND").is_ok_and(|v| !v.is_empty())
+}

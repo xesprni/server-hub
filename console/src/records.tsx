@@ -182,6 +182,20 @@ export function Records({
                   </td>
                 ))}
                 <td>
+                  {page === "display-grants" && (
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        edit({
+                          title: "确认撤销展示授权",
+                          path: "/display-grants/" + r.name + "/revoke",
+                          values: {},
+                        })
+                      }
+                    >
+                      撤销
+                    </Button>
+                  )}
                   {["nodes", "machines"].includes(page) && (
                     <div className="flex gap-2">
                       {["rotate-key", "revoke"].map((action) => (
