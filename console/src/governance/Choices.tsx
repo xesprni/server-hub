@@ -4,7 +4,7 @@ import { nav } from "../navigation";
 import { permissionName } from "../presentation/operations";
 
 const permissions =
-  "admin monitor rules hosts diagnose discover adopt control read write logs upgrade deploy approve exception register policy nodes subscriptions traffic rotate reset routing routing-read routing-sources audit".split(
+  "admin monitor probe rules hosts diagnose discover adopt control read write logs upgrade deploy approve exception register policy nodes subscriptions traffic rotate reset routing routing-read routing-sources audit".split(
     " ",
   );
 export function Choices({

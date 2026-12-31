@@ -18,6 +18,7 @@ import { History } from "./History";
 import { PickSource, Badge } from "./Common";
 import { type Store, type Tab, errorText, n } from "./model";
 import "./routing.css";
+import "./workspace.css";
 import { HistoryNavigation } from "./HistoryNavigation";
 import {
   useHistoryNavigation,

@@ -15,6 +15,7 @@
   flex: 1 1 380px;
 }
 .workbench-identity .quick-switch {
+  overflow: visible;
   position: relative;
   display: block;
   max-width: 100%;

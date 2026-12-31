@@ -37,7 +37,8 @@ import {
   type NodeOption,
 } from "./schema";
 import { Issues } from "./Issues";
-import { Members, Chain } from "./Members";
+import { MemberList } from "./MemberList";
+import { Chain } from "./Members";
 import { ProbeFields } from "./Probe";
 import "./groups.css";
 
@@ -567,7 +568,7 @@ export function Workbench({
               pick={go}
               results={verified ? graph.groups : []}
             />
-            <Members
+            <MemberList
               key={g.id + g.type}
               groups={groups}
               g={g}
