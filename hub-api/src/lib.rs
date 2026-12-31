@@ -1,6 +1,7 @@
 mod accounts;
 mod background;
 mod billing;
+mod commerce;
 pub mod config;
 pub mod controller;
 pub mod display;
@@ -27,4 +28,5 @@ pub fn routes() -> axum::Router<service::Hub> {
         .merge(release::routes())
         .merge(nodes::routes())
         .merge(billing::routes())
+        .merge(commerce::routes())
 }

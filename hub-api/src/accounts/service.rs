@@ -3,7 +3,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V, digest: &str) ->
     match op {
         "me" => {
             return Ok(
-                json!({"name":a.name,"permissions":a.perms,"groups":a.groups,"menus":a.menus,"scope":a.scope,"display":a.can("admin")&&crate::config::display_enabled()}),
+                json!({"name":a.name,"permissions":a.perms,"groups":a.groups,"menus":a.menus,"scope":a.scope,"commerce":crate::config::commerce_enabled(),"display":a.can("admin")&&crate::config::display_enabled()}),
             );
         }
         "login" => {

@@ -909,6 +909,7 @@ dependencies = [
  "tar",
  "tokio",
  "tower-http",
+ "unicode-normalization",
  "url",
  "uuid",
 ]

@@ -26,3 +26,4 @@ GRANT USAGE ON SEQUENCE public.audit_id_seq,public.artifacts_id_seq,public.relea
  public.reports_id_seq,public.resets_id_seq,public.upgrades_id_seq,public.live_events_id_seq,
  public.routing_sources_id_seq,public.routing_history_id_seq,public.routing_plans_id_seq,
  public.routing_links_id_seq TO hub_app;
+GRANT UPDATE(status,sha,details) ON public.routing_history TO hub_app;

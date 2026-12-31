@@ -16,3 +16,7 @@ pub fn setting(k: &str, default: i64) -> i64 {
 pub fn display_enabled() -> bool {
     std::env::var("DISPLAY_BIND").is_ok_and(|v| !v.is_empty())
 }
+
+pub fn commerce_enabled() -> bool {
+    std::env::var("COMMERCE_ENABLED").as_deref() == Ok("1")
+}

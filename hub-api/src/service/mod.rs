@@ -11,6 +11,9 @@ pub(crate) trait Action: Sized + 'static {
     fn execute(hub: &Hub, cmd: Command<'_>) -> impl Future<Output = Result<V>> + Send {
         hub.execute::<Self>(cmd)
     }
+    fn authorize(_: &Actor, _: &Command<'_>) -> Result<()> {
+        Ok(())
+    }
     fn scoped(_: &str) -> bool {
         false
     }
@@ -120,6 +123,7 @@ async fn run_command<A: Action>(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result
     if !a.scope.is_empty() && !A::scoped(op) {
         return Err(DENY);
     }
+    A::authorize(a, cmd)?;
     let Some(k) = cmd.idempotency else {
         return A::run(tx, a, cmd).await;
     };

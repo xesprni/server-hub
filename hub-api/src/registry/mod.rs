@@ -4,6 +4,7 @@ mod domain;
 pub(crate) use domain::{Node, NodeIdentity, Server};
 mod repository;
 pub(crate) trait NodeCatalog {
+    async fn sale_group(&self, a: &Actor, group: &str) -> Result<bool>;
     async fn node(&self, id: i64) -> Result<Node>;
     async fn known_nodes(&self, ids: &[i64]) -> Result<bool>;
     async fn linked_nodes(

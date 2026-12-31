@@ -42,6 +42,13 @@ pub(super) fn request(op: &str, path: Params, query: Params, body: Bytes) -> Res
     Ok(v)
 }
 pub(super) fn target(op: &str, v: &V) -> String {
+    if op.starts_with("commerce.") {
+        return v["resource"]
+            .as_str()
+            .and_then(|s| uuid::Uuid::parse_str(s).ok())
+            .map(|id| id.to_string())
+            .unwrap_or_default();
+    }
     if op.starts_with("routing") || op.starts_with("source") {
         return [
             "expected",
