@@ -22,7 +22,7 @@ type Fields = {
   source?: string;
 };
 type Draft = { dirty: boolean; plan: number; fallback: number };
-type Move = { run: () => void; focus: Element | null };
+type Move = { run: () => void; focus: Element | null; traversal?: boolean };
 function position(): Position {
   return {
     index: Number.isSafeInteger(history.state?.routingIndex)
@@ -59,10 +59,7 @@ function useLocation() {
   const draft = useRef<Draft | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const next = useRef<Move | undefined>(undefined);
-  const allowedIndex = useRef<number | undefined>(undefined);
-  const restoring = useRef(false);
   const leaving = useRef(false);
-  const deferred = useRef<(() => void) | undefined>(undefined);
   const trigger = useRef<Element | null>(null);
   const previous = useRef<Element | null>(null);
   const returnTo = useRef<Element | null>(null);
@@ -93,11 +90,14 @@ function useLocation() {
     next.current = undefined;
     setPending(false);
     if (discard) {
-      if (restoring.current) deferred.current = move.run;
-      else move.run();
+      move.run();
       return;
     }
     returnTo.current = move.focus;
+    if (move.traversal) {
+      const delta = here.current.index - position().index;
+      if (delta) history.go(delta);
+    }
   }
   function apply(p: Position) {
     here.current = p;
@@ -130,34 +130,33 @@ function useLocation() {
       if (scope.aborted) return;
       const dest = position(),
         from = here.current;
-      if (restoring.current && dest.index === from.index) {
-        restoring.current = false;
-        const action = deferred.current;
-        deferred.current = undefined;
-        action?.();
-        return;
-      }
-      if (allowedIndex.current === dest.index) {
-        allowedIndex.current = undefined;
-        apply({ ...dest, popped: true });
-        return;
-      }
-      const delta = dest.index - from.index;
+      // The browser has already traversed. Keep the editor mounted until
+      // the user decides. An immediate bounce can cause embedded browsers
+      // to retry the original URL as a new document, losing the draft.
       if (
-        delta &&
-        (next.current ||
-          leaves(draft.current, new URLSearchParams(dest.search)))
+        dest.index !== from.index &&
+        leaves(draft.current, new URLSearchParams(dest.search))
       ) {
-        restoring.current = true;
-        history.go(-delta);
-        if (!next.current)
-          ask(() => {
-            allowedIndex.current = dest.index;
-            history.go(delta);
-          });
+        const focus = next.current
+          ? next.current.focus
+          : document.activeElement;
+        next.current = {
+          traversal: true,
+          focus,
+          run: () => apply({ ...dest, popped: true }),
+        };
+        setPending(true);
         return;
       }
-      apply({ ...dest, popped: true });
+      // A further Back/Forward can return to the editor before a choice.
+      // Drop the stale destination and never replay an old confirmation.
+      if (next.current) {
+        returnTo.current = next.current.focus;
+        next.current = undefined;
+        setPending(false);
+      }
+      if (dest.index !== from.index || dest.search !== from.search)
+        apply({ ...dest, popped: true });
     };
     const unload = (e: BeforeUnloadEvent) => {
       if (!draft.current?.dirty || scope.aborted || leaving.current) return;
@@ -225,6 +224,7 @@ function useLocation() {
     },
     draft,
     pending,
+    traversing: next.current?.traversal,
     finish,
   };
 }
@@ -252,6 +252,14 @@ export function HistoryNavigation({ children }: { children: ReactNode }) {
                 "Your changes are only on this page. Switching will discard them. Validation does not save your plan.",
               )}
             </p>
+            {nav.traversing && (
+              <p>
+                {t(
+                  "地址栏已指向目标页，继续编辑将返回当前地址。",
+                  "The address bar shows the destination. Keep editing to restore the current address.",
+                )}
+              </p>
+            )}
             <div className="rt-actions">
               <Button autoFocus onClick={() => nav.finish(false)}>
                 {t("继续编辑", "Keep editing")}
