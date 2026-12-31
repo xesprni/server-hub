@@ -380,7 +380,7 @@ export function Workbench({
                 </div>
               )}
               <Issues layout={graph} jump={go} />
-              {!valid && write && (
+              {!valid && write && permitted && (
                 <p>
                   {t(
                     "当前编辑仅保留在本页。无法保存或签发，已生效版本保持不变。",

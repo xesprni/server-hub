@@ -60,8 +60,6 @@ pub fn evaluate(p: &Plan, s: &[Source], health: V, snapshot: Option<Snapshot>) -
     }
     if !g.valid() {
         h["state"] = json!("blocked");
-    }
-    if !g.valid() {
         h["formats"] = json!([]);
     }
     let changed = h["converted"].as_u64().unwrap_or_default() > 0

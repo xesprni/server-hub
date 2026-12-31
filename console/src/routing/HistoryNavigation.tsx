@@ -13,7 +13,7 @@ import { Button } from "../ui/button";
 import { lifetime } from "../client/session";
 import type { Plan, Tab } from "./model";
 
-type Position = { index: number; search: string };
+type Position = { index: number; search: string; popped?: boolean };
 type Fields = {
   tab?: Tab;
   plan?: string;
@@ -139,7 +139,7 @@ function useLocation() {
       }
       if (allowedIndex.current === dest.index) {
         allowedIndex.current = undefined;
-        apply(dest);
+        apply({ ...dest, popped: true });
         return;
       }
       const delta = dest.index - from.index;
@@ -157,7 +157,7 @@ function useLocation() {
           });
         return;
       }
-      apply(dest);
+      apply({ ...dest, popped: true });
     };
     const unload = (e: BeforeUnloadEvent) => {
       if (!draft.current?.dirty || scope.aborted || leaving.current) return;
@@ -274,11 +274,15 @@ export function usePlanLocation(
 ) {
   const { entry, query, navigate, draft } = useHistoryNavigation();
   const [ephemeral, local] = useState<string>();
+  useLayoutEffect(() => {
+    if (entry.popped) local(undefined);
+  }, [entry]);
   const show = query.get("view") === "groups";
   const groups = plan.spec.proxyGroups;
   const active = ephemeral ?? query.get("pg") ?? "";
   const group = groups?.find((g) => g.id === active) ?? groups?.[0];
   const focus = group?.id || active;
+  const savedGroup = stored.spec.proxyGroups?.find((g) => g.id === focus)?.name;
   const token = plan.id ? String(plan.id) : "new";
   useLayoutEffect(() => {
     draft.current = { dirty, plan: plan.id, fallback };
@@ -293,12 +297,12 @@ export function usePlanLocation(
       show
         ? t("策略组", "Policy groups")
         : t("来源组合与规则", "Sources & rules"),
-      show && stored.spec.proxyGroups?.find((g) => g.id === focus)?.name,
+      show && savedGroup,
       "Server Hub",
     ]
       .filter(Boolean)
       .join(" · ");
-  }, [stored.name, show, group?.name, entry]);
+  }, [stored.name, show, savedGroup, entry]);
   function view(open: boolean) {
     if (open === show) return;
     navigate({

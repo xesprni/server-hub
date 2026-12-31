@@ -218,6 +218,8 @@ async fn present(tx: &Tx, plans: Vec<Plan>, links: Vec<Link>, a: &Actor) -> Resu
             "disabled"
         } else if l.expires > 0 && l.expires <= now() {
             "expired"
+        } else if health["access"] == "denied" {
+            "restricted"
         } else if let Ok(owner) = tx.actor(&l.owner).await {
             if !owner.scope.is_empty() || !owner.can("routing") || owner.group(&p.group).is_err() {
                 "revoked"

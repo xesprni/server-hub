@@ -430,7 +430,8 @@ export function Links({
     expired: t("已过期", "Expired"),
     unavailable: t("暂无授权节点", "No eligible nodes"),
     revoked: t("已撤权", "Access revoked"),
-    conflict: t("来源受限", "Source unavailable"),
+    restricted: t("无权核验成员", "Member access required"),
+    conflict: t("方案或来源受限", "Plan or source unavailable"),
   };
   function change(l: Share, rotate: boolean) {
     return run(async () => {

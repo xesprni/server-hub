@@ -301,7 +301,20 @@ function Workbench({
       edit({ ...updated, conflicts: [] });
       message(t("方案已保存", "Plan saved"));
       store.reload();
-      if (!plan.id) select(updated.id);
+      if (show && updated.spec.proxyGroups) {
+        const pg =
+          updated.spec.proxyGroups.find((g) => g.id === focus) ??
+          updated.spec.proxyGroups[0];
+        browser.navigate(
+          {
+            tab: "plans",
+            plan: String(updated.id),
+            view: "groups",
+            pg: pg?.id || "",
+          },
+          true,
+        );
+      } else if (!plan.id) select(updated.id);
     });
   return (
     <>
