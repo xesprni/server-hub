@@ -56,7 +56,7 @@ export function useConsole() {
     } catch (e) {
       if (generation.current !== id) return;
       if (page === "monitor") setRows([]);
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
       if (!account.active()) setMe(undefined);
     }
   };
@@ -77,7 +77,7 @@ export function useConsole() {
       if (r) show(result(r));
       await refresh();
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -87,7 +87,7 @@ export function useConsole() {
       account
         .current()
         .then(setMe)
-        .catch((e) => setError(String(e)));
+        .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
   useEffect(() => {
     if (me) {
@@ -116,7 +116,7 @@ export function useConsole() {
     try {
       setMe(await account.login(key));
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }

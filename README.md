@@ -4,6 +4,8 @@
 
 分层目录、真实请求链、实体映射和批量查询证据见[分层与持久化](docs/layers.md)。生产使用前请阅读[逐项验收与限制](docs/verification.md)、[接口与权限](docs/api.md)和[安装与恢复手册](docs/operations.md)。外部节点使用[定版客户端构建](docs/node.md)，Hub 只接受无版本路径。当前互通协议限定为 Shadowsocks AES-128-GCM。
 
+监控排查、独立展示授权、主题与桌面小组件见[监控控制台](docs/monitor-console.md)。仅需单向采集的 Windows、OpenWrt 和 NAS 设备可参考[轻量采集器](deploy/reader/README.md)。
+
 ## 本机快速启动
 
 需要 Rust stable（已测 1.100）、Node.js 24 或 26、npm 和 Docker Compose。所有命令从项目根执行。首次生成独立本机环境文件，已有文件时停止。命令不会输出密钥。
@@ -56,14 +58,14 @@ target/debug/hub-api
 
 构建控制台时设置 VITE_HUB 和 VITE_MONITOR。静态 Worker 的 HUB_ORIGIN 和 MONITOR_ORIGIN 须分别与其完全相同，不带路径或末尾斜杠。仓库里的 .invalid 是占位符。生产只配置 HTTPS。监控 Worker 的 CONSOLE_ORIGIN 与主控一致。生成的 monitor-worker/build 由 worker-build 产生，不纳入版本管理。
 
-升级前请看[迁移与恢复](docs/operations.md)。升级时保留原迁移，确认已应用至 0015。核对主机身份代次、事件游标、通道故障状态和只读任务核验记录。监控端先应用追加式 schema.sql。先在恢复制品上验证旧数据，遇到不完整归属、空值或冲突中的发布锁应先核对事实，不要自动授予权限或删除锁。
+升级前请看[迁移与恢复](docs/operations.md)。升级时保留原迁移，确认已应用至 0016。核对主机身份代次、事件游标、通道故障状态和只读任务核验记录。监控端先应用追加式 schema.sql。先在恢复制品上验证旧数据，遇到不完整归属、空值或冲突中的发布锁应先核对事实，不要自动授予权限或删除锁。
 
 ## 组件与依赖
 
 | 目录 | 边界 |
 | --- | --- |
 | shared | 无数据库或 HTTP 依赖的任务协议、能力映射、摘要与时钟 |
-| hub-api | Axum 路由、身份与主机、发布、监控归档、节点、订阅格式及流量模块。SeaORM 管理业务实体与读写，由 SQLx 管理 15 个顺序迁移，沿用现有 PostgreSQL 库 |
+| hub-api | Axum 路由、身份与主机、发布、监控归档、节点、订阅格式及流量模块。SeaORM 管理业务实体与读写，由 SQLx 管理 16 个顺序迁移，沿用现有 PostgreSQL 库 |
 | agent | 本地策略、文件、服务适配、采集与探测。只依赖共享协议与系统工具 |
 | monitor-worker | workers-rs 负责请求入口、限长、认证、分桶与告警状态。JavaScript 对接 Durable Objects、实时连接与独立通知，Drizzle 封装 D1 |
 | console | React、TypeScript、Tailwind 和 shadcn 风格的本地 Button 组件（Radix Slot、CVA）。仅依赖公开 HTTP 和 WebSocket 契约 |
@@ -80,6 +82,8 @@ cargo build --workspace --locked
 cargo build -p monitor-worker --release --target wasm32-unknown-unknown --locked
 (cd console && npm ci && npm run build)
 (cd monitor-worker && npm ci --ignore-scripts && worker-build --release --no-opt && node --check index.js)
+node tests/graph.mjs
+node tests/snapshot.mjs
 python3 tests/layers.py
 python3 tests/capacity.py
 sh tests/upgrade.sh

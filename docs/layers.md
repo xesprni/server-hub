@@ -2,7 +2,7 @@
 
 ## 代码边界
 
-Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接池、连接选项与现有迁移账本。SeaORM 直接接入同一个异步池，支持本项目实际使用的复合主键、数组、JSONB、事务、行锁、冲突处理和批量插入。保留前 12 个 SQL 迁移，新增 0013 至 0015，记录监控游标、通道状态和核验约束。通用实体不派生对外序列化。通过显式字段投影提供领域数据，不自动重建表。
+Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接池、连接选项与现有迁移账本。SeaORM 直接接入同一个异步池，支持本项目实际使用的复合主键、数组、JSONB、事务、行锁、冲突处理和批量插入。保留前 12 个 SQL 迁移，新增 0013 至 0016，记录监控游标、通道状态、核验约束和独立展示授权。通用实体不派生对外序列化。通过显式字段投影提供领域数据，不自动重建表。
 
 | 层 | 位置与责任 |
 | --- | --- |
@@ -10,7 +10,7 @@ Hub 用 Axum、SeaORM 1.1.20 和 PostgreSQL 18。SQLx 0.8.6 负责底层连接�
 | HTTP 和 WS | hub-api/src/controller/mod.rs 装配路由。input.rs 解析路径、查询、请求体和凭据。agent.rs 处理消息协议，node.rs 处理握手和帧，download.rs 与 formats.rs 转换客户端配置。output.rs 保护管理端响应 |
 | 应用服务 | hub-api/src/service/mod.rs 的 Hub::execute 负责鉴权、命令幂等、审计和提交或回滚。accounts、hosts、agent、nodes、subscriptions、traffic、transfers、upgrades、monitoring 和 release 目录按业务执行。inspection.rs 核验未知任务，sync.rs 组织按主机代次分批归档。background.rs 编排调度、重试与保留期 |
 | 领域 | hub-api/src/domain 下的 identity、subscription、rollout、metrics、rate、models 定义权限求交、部分更新、审批状态、逐机失败策略、加权归档、限流状态与领域记录。没有 Axum、ORM 和网络依赖 |
-| 仓储 | hub-api/src/repository 的 Store 和 Tx 封装连接与事务句柄。entity 内 27 张表和两个只读视图由 DeriveEntityModel 映射。仓储按模块实现查询、持久化和到领域记录的映射。只有该目录导入 SeaORM 或 SQLx |
+| 仓储 | hub-api/src/repository 的 Store 和 Tx 封装连接与事务句柄。entity 内 28 张表和两个只读视图由 DeriveEntityModel 映射。仓储按模块实现查询、持久化和到领域记录的映射。只有该目录导入 SeaORM 或 SQLx |
 | 外部适配 | hub-api/src/integration/worker.rs 与 mail.rs 分别处理监控 HTTP 和 SMTP。后台任务在调用外部接口时不持有批量写入事务，时间与接收人来自配置 |
 | 管理界面 | console/src 的 TSX 只渲染和处理交互。hooks 管理页面、文件与监控状态，client/actions.ts 和 client/forms.ts 组织请求，api.ts 和 transfer.ts 执行通信与分片。菜单不作为安全边界 |
 | Agent | agent/src/main.rs 负责进程生命周期。client.rs 处理出站消息，policy.rs 校验本地配置与上限，tasks.rs 调度操作，journal.rs 维护身份、回执和崩溃标记。原有文件、监控、制品和驱动适配器继续独立 |

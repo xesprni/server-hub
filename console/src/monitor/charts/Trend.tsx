@@ -36,6 +36,7 @@ export function Trend({
   const current = readingAt(points, cursor);
   const date = (v: number, timestamp = false) =>
     new Date(v * 1000).toLocaleString(english ? "en-GB" : "zh-CN", {
+      ...(span > 180 * 86400 ? { year: "2-digit" } : {}),
       ...(span >= 86400 || timestamp
         ? { month: "numeric", day: "numeric" }
         : {}),

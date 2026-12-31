@@ -3,8 +3,7 @@ import { monitoring } from "../api";
 import type { RecordItem } from "../../models";
 import type { Snapshot } from "../../telemetry";
 
-// One stream per visible dashboard. Coalesce bursts without touching focus
-// or reordering the card that is being operated by keyboard.
+// Reuse one stream while membership stays unchanged. Collapse bursts by host.
 export function useFleetFeed(
   enabled: string,
   update: Dispatch<SetStateAction<RecordItem[]>>,

@@ -48,7 +48,7 @@ export function Overview({
     all,
     sum,
   } = useFleet(rows);
-  if (error) return <p>{phrase("无法读取监控，请检查连接与权限后刷新。")}</p>;
+  if (error) return null;
   if (!rows.length)
     return (
       <p>
