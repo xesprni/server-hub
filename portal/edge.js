@@ -86,7 +86,6 @@ export default {
         "x-portal-csrf",
         "content-type",
         "user-agent",
-        "if-none-match",
       ]) {
         const v = request.headers.get(k);
         if (v) headers.set(k, v);
@@ -104,7 +103,10 @@ export default {
           init,
         );
         // Reject the entire 3xx range before copying any upstream headers or body.
-        if (upstream.status >= 300 && upstream.status < 400) return fail(502);
+        if (upstream.status >= 300 && upstream.status < 400) {
+          upstream.body?.cancel().catch(() => {});
+          return fail(502);
+        }
         return secure(upstream);
       } catch {
         return fail(503);

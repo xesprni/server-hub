@@ -26,6 +26,7 @@ for (const [name, method, path] of manifest) {
       assert.equal(target, upstream + url);
       assert.equal(init.method, method);
       assert.equal(init.redirect, "manual");
+      assert.equal(init.headers.has("if-none-match"), false);
       assert.equal(init.headers.has("authorization"), false);
       assert.equal(init.headers.has("x-forwarded-for"), false);
       assert.equal(init.headers.get("cookie"), "__Host-portal=fixture");
@@ -36,6 +37,7 @@ for (const [name, method, path] of manifest) {
         method,
         headers: {
           origin,
+          "If-None-Match": '"old"',
           authorization: "must not pass",
           cookie: "unrelated=one; __Host-portal=fixture",
           "x-forwarded-for": "invalid",
@@ -145,3 +147,36 @@ test("default deny, version guards, origin and document routes", async () => {
     );
   }
 });
+
+for (const rejects of [false, true]) {
+  test(
+    "cancel rejected redirect body even if cancellation fails: " + rejects,
+    async (t) => {
+      let cancellations = 0;
+      const fetch = t.mock.method(
+        globalThis,
+        "fetch",
+        async () =>
+          new Response(
+            new ReadableStream({
+              cancel() {
+                cancellations++;
+                if (rejects) return Promise.reject(Error("closed"));
+              },
+            }),
+            { status: 307, headers: { location: "/blocked" } },
+          ),
+      );
+      const result = await edge.fetch(
+        new Request(origin + "/api/products"),
+        env,
+      );
+      assert.equal(fetch.mock.callCount(), 1);
+      assert.equal(fetch.mock.calls[0].arguments[1].redirect, "manual");
+      assert.equal(cancellations, 1);
+      assert.equal(result.status, 502);
+      assert.equal(result.headers.has("location"), false);
+      assert.equal(await result.text(), "");
+    },
+  );
+}
