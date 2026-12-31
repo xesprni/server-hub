@@ -135,9 +135,11 @@ export default function Auth() {
         <form className="panel form" onSubmit={submit} key={mode}>
           <h2>{t(mode + "Title")}</h2>
           <p>
-            {verify || reset
-              ? t("sent", { email })
-              : t(login ? "intro" : register ? "new" : "recoverText")}
+            {verify && !email
+              ? t("resume")
+              : verify || reset
+                ? t("sent", { email })
+                : t(login ? "intro" : register ? "new" : "recoverText")}
           </p>
           <label>
             {t("email")}
