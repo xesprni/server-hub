@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Plus,
@@ -71,6 +71,14 @@ function Detail({
     [tick, set] = useState(0),
     [confirm, prompt] = useState(false);
   const { data: o, error } = useData<Order>("/orders/" + id, tick);
+  useEffect(() => {
+    if (o?.payment !== "canceling") return;
+    const timer = setTimeout(() => {
+      set((t) => t + 1);
+      refresh();
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [o]);
   const cancel = async () => {
     if (await write.run("/orders/" + id + "/cancel")) {
       prompt(false);

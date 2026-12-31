@@ -196,6 +196,15 @@ try {
   await wait(p, "pending");
   await sim(p, "timeout");
   await wait(p, "expired");
+  await fund("3.17");
+  const cancelId = await order(p, "stripe");
+  await p.locator("[data-scenario=success]").waitFor();
+  await p.goto(portal + "/finance");
+  await by(p, "data-order", cancelId).click();
+  await button(p, "取消订单").click();
+  await button(p, "确认取消").click();
+  await p.locator(".sheet [data-status=canceled]").waitFor();
+  await p.keyboard.press("Escape");
   await fund("2.01");
   await order(p, "stripe");
   await sim(p, "failure");
@@ -204,7 +213,7 @@ try {
   adminCheck();
   check();
   console.log(
-    "PASS resume, timeout and failure with no unexpected browser errors",
+    "PASS resume, cancellation, timeout and failure with no unexpected browser errors",
   );
 } finally {
   await b.close();
