@@ -160,6 +160,8 @@ def contracts(env):
                 ) as hub:
                     env["TEST_HUB"] = hub
                     check(env, "commerce", "on" if enabled == "1" else "off")
+                    if enabled == "1":
+                        check(env, "commerce_groups")
 
 
 if __name__ == "__main__":

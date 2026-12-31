@@ -3,8 +3,11 @@ use crate::domain::*;
 mod domain;
 pub(crate) use domain::{Node, NodeIdentity, Server};
 mod repository;
-pub(crate) trait NodeCatalog {
+pub(crate) trait SaleGroups {
     async fn sale_group(&self, a: &Actor, group: &str) -> Result<bool>;
+    async fn sale_groups(&self, a: &Actor) -> Result<Vec<String>>;
+}
+pub(crate) trait NodeCatalog {
     async fn node(&self, id: i64) -> Result<Node>;
     async fn known_nodes(&self, ids: &[i64]) -> Result<bool>;
     async fn linked_nodes(

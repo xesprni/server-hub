@@ -32,20 +32,6 @@ impl Tx {
 }
 
 impl NodeCatalog for Tx {
-    async fn sale_group(&self, a: &Actor, group: &str) -> Result<bool> {
-        Ok(Self::visible_nodes(a)
-            .select_only()
-            .column(N::Id)
-            .filter(N::Grp.eq(group))
-            .filter(N::Enabled.eq(true))
-            .filter(N::Revoked.eq(false))
-            .order_by_asc(N::Id)
-            .lock_shared()
-            .into_tuple::<i64>()
-            .one(self.connection())
-            .await?
-            .is_some())
-    }
     async fn node(&self, id: i64) -> Result<Node> {
         Ok(Nodes::find_by_id(id)
             .lock_exclusive()

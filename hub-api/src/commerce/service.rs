@@ -2,7 +2,7 @@ use super::{
     domain::{Brand, Product},
     repository as db,
 };
-use crate::{domain::*, registry::NodeCatalog, repository::Tx, routing, service::Command};
+use crate::{domain::*, registry::SaleGroups, repository::Tx, routing, service::Command};
 use uuid::Uuid;
 fn resource(v: &V) -> Result<Uuid> {
     string(v, "resource")?.parse().map_err(|_| BAD)
@@ -24,7 +24,7 @@ pub(super) async fn execute(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> 
         "commerce.brand.read" => return db::brand(tx).await,
         "commerce.products.read" => {
             return Ok(
-                json!({"items":db::list(tx,a).await?,"groups":tx.groups_of_nodes(a,"").await?,"plans":routing::sale_options(tx,a).await?}),
+                json!({"items":db::list(tx,a).await?,"groups":tx.sale_groups(a).await?,"plans":routing::sale_options(tx,a).await?}),
             );
         }
         "commerce.customers.read" => {

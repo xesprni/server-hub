@@ -5,6 +5,7 @@ mod entity;
 use entity::*;
 
 mod credentials;
+mod sales;
 mod servers;
 use crate::hosts::scope;
 
