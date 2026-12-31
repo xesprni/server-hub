@@ -124,6 +124,20 @@ try {
       await p.locator(sel).first().waitFor();
       assert(await clean(p));
     }
+    await p.goto(site + "/hosts");
+    await p.locator(".record-table tbody td:last-child > a").first().waitFor();
+    assert(await clean(p));
+    assert(
+      await p
+        .locator(".record-table tbody td:last-child > a")
+        .evaluateAll((nodes) =>
+          nodes.every((n) => {
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            return range.getClientRects().length === 1;
+          }),
+        ),
+    );
     await p.goto(site + "/monitor/regional-gateway-with-an-extended-host-id");
     await p.locator(".chart-stage").first().waitFor();
     assert(await clean(p));

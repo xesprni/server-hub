@@ -58,6 +58,15 @@
 .record-table .data-table td:last-child {
   text-align: end;
 }
+.record-table .data-table td:last-child > a,
+.record-table.hosts .data-table td:nth-child(3),
+.record-table.hosts .data-table td:nth-child(4) {
+  white-space: nowrap;
+}
+.record-table .data-table td:last-child > a {
+  display: inline-block;
+  padding-block: 4px;
+}
 .record-table .data-table .status-pill.missing {
   white-space: normal;
 }
