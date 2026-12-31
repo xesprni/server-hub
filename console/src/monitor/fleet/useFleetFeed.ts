@@ -1,4 +1,5 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { isSnapshot } from "../frames";
 import { monitoring } from "../api";
 import { useSocket } from "../useSocket";
 import type { RecordItem } from "../../models";
@@ -21,6 +22,7 @@ export function useFleetFeed(
   return useSocket<Snapshot>({
     identity,
     ticket: monitoring.fleetTicket,
+    valid: isSnapshot,
     restore: refresh,
     clear,
     revoked() {

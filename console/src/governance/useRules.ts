@@ -11,12 +11,13 @@ export function useRules(host: string, revision: number) {
   const [version, retry] = useState(0);
   useEffect(() => {
     let stopped = false;
+    const controller = new AbortController();
     set(undefined);
     fail("");
     notice(false);
     if (host)
       monitoring
-        .rules(host)
+        .rules(host, controller.signal)
         .then((v) => {
           if (!stopped) set(v);
         })
@@ -31,6 +32,7 @@ export function useRules(host: string, revision: number) {
         });
     return () => {
       stopped = true;
+      controller.abort();
     };
   }, [host, version, revision]);
   async function save(fd: FormData) {

@@ -1,5 +1,5 @@
 import { phrase } from "../locale";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { base } from "../api";
 import { submit } from "../client/forms";
 import { releases } from "../client/actions";
@@ -8,11 +8,19 @@ import { type Row, output } from "../models";
 export function useEditor(form: Form, done: (r: Row) => void) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   async function save(fd: FormData) {
     if (busy) return;
     setBusy(true);
     try {
-      done(output(await submit(form, fd)));
+      const result = await submit(form, fd);
+      if (active.current) done(output(result));
     } catch (e) {
       setError(String(e));
     } finally {

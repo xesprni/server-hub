@@ -45,6 +45,7 @@ export interface Snapshot extends RecordItem {
   asset?: Asset;
   id: string;
   grp: string;
+  switches?: string[];
   os?: string;
   online?: boolean | null;
   timeout?: number;

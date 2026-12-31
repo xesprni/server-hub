@@ -27,12 +27,10 @@ const ranges = [
 ].map(([key, node]) => ({ key, node }));
 export function Monitor({
   host,
-  fleet,
   children,
   calibrate,
 }: {
   host: Snapshot;
-  fleet: Snapshot[];
   children: ReactNode;
   calibrate?: () => void;
 }) {
@@ -85,7 +83,7 @@ export function Monitor({
   return (
     <>
       <div className="detail-header-card">
-        <HostHeader host={host} fleet={fleet} />
+        <HostHeader host={host} />
         {children}
         <div className="range-bar">
           <div className="range-scroll">

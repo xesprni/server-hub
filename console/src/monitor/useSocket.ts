@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { backoff, retryLimit } from "./retry";
+import { lifetime } from "../client/session";
 export type Stage =
-  "idle" | "connecting" | "waiting" | "live" | "retry" | "revoked";
-export const backoff = (n: number) =>
-  Math.min(30000, 2000 * 2 ** Math.min(n, 4));
+  "idle" | "connecting" | "waiting" | "live" | "retry" | "revoked" | "paused";
 type Options<T> = {
   identity: string;
-  ticket: () => Promise<string | null>;
+  ticket: (signal: AbortSignal) => Promise<string | null>;
   receive: (data: T) => void;
+  valid: (value: unknown) => value is T;
   clear: () => void;
   revoked: () => void;
   restore?: () => Promise<void>;
@@ -27,6 +28,9 @@ export function useSocket<T>(options: Options<T>) {
       at(0);
       return;
     }
+    const scope = lifetime();
+    if (scope.aborted) return;
+    let ticket: AbortController | undefined;
     let ws: WebSocket | undefined,
       attempt = 0,
       timeout = 0,
@@ -37,6 +41,7 @@ export function useSocket<T>(options: Options<T>) {
       ended = false;
     const cancel = () => {
       epoch++;
+      ticket?.abort();
       clearTimeout(timeout);
       clearTimeout(clock);
       clearTimeout(notice);
@@ -60,6 +65,12 @@ export function useSocket<T>(options: Options<T>) {
         latest.current.revoked();
         return;
       }
+      if (attempt >= retryLimit) {
+        ended = true;
+        set("paused");
+        at(0);
+        return;
+      }
       const ms = backoff(attempt++);
       at(Date.now() + ms);
       set("retry");
@@ -79,7 +90,8 @@ export function useSocket<T>(options: Options<T>) {
         at(0);
       }
       try {
-        const url = await latest.current.ticket();
+        ticket = new AbortController();
+        const url = await latest.current.ticket(ticket.signal);
         if (stopped || mine !== epoch) return;
         if (!url) {
           set("idle");
@@ -89,22 +101,37 @@ export function useSocket<T>(options: Options<T>) {
         timeout = window.setTimeout(() => fail(), 16000);
         ws.onopen = async () => {
           resetClock();
-          if (attempt && latest.current.restore) await latest.current.restore();
+          if (attempt && latest.current.restore) {
+            try {
+              await latest.current.restore();
+            } catch {
+              if (!stopped && mine === epoch) fail();
+              return;
+            }
+          }
           if (stopped || mine !== epoch) return;
           at(0);
           if (attempt) {
             toast(true);
             notice = window.setTimeout(() => toast(false), 2500);
           }
-          if (!latest.current.deadline) attempt = 0;
+
           set(latest.current.deadline ? "waiting" : "live");
         };
         ws.onmessage = (e) => {
           if (stopped || mine !== epoch) return;
+          try {
+            const data: unknown = JSON.parse(e.data);
+            const opts = latest.current;
+            if (!opts.valid(data)) return fail();
+            opts.receive(data);
+          } catch {
+            fail();
+            return;
+          }
           attempt = 0;
           resetClock();
           set("live");
-          latest.current.receive(JSON.parse(e.data));
         };
         ws.onclose = (e) => fail(e.code === 1008);
       } catch (e) {
@@ -121,12 +148,17 @@ export function useSocket<T>(options: Options<T>) {
         latest.current.clear();
       } else void open();
     }
-    void open();
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
+    const stop = () => {
       stopped = true;
       cancel();
       document.removeEventListener("visibilitychange", visibility);
+    };
+    scope.addEventListener("abort", stop, { once: true });
+    void open();
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      stop();
+      scope.removeEventListener("abort", stop);
     };
   }, [options.identity, revision]);
   return {

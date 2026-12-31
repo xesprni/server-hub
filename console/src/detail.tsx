@@ -9,7 +9,6 @@ import { Host } from "./host";
 import { useConfirmation } from "./ui/confirmation";
 import { Monitor } from "./monitor";
 export function Detail({
-  fleet,
   actor,
   page,
   detail,
@@ -20,7 +19,6 @@ export function Detail({
   edit,
   path,
 }: {
-  fleet: import("./telemetry").Snapshot[];
   actor: string;
   page: string;
   detail: string;
@@ -54,7 +52,6 @@ export function Detail({
         />
       ) : page === "monitor" ? (
         <Monitor
-          fleet={fleet}
           host={current as import("./telemetry").Snapshot}
           calibrate={can("rules") ? () => editTraffic(edit) : undefined}
         >

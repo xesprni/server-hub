@@ -3,22 +3,9 @@ import { localTime } from "../../presentation/terms";
 import { Server } from "lucide-react";
 import { txt, phrase } from "../../locale";
 import { type Snapshot, uptime, risk } from "../../telemetry";
-import {
-  regionCode,
-  price,
-  expiry,
-  osName,
-  tone,
-  priority,
-} from "../fleet/metrics";
+import { regionCode, price, expiry, osName, tone } from "../fleet/metrics";
 import { Pill } from "../../ui/status";
-export function HostHeader({
-  host: h,
-  fleet,
-}: {
-  host: Snapshot;
-  fleet: Snapshot[];
-}) {
+export function HostHeader({ host: h }: { host: Snapshot }) {
   const a = h.asset;
   return (
     <>
@@ -28,22 +15,15 @@ export function HostHeader({
           {txt("快速切换主机", "Quick switch")}
         </span>
         <div className="chip-group">
-          {[
-            h,
-            ...fleet
-              .filter((item) => item.id !== h.id)
-              .sort((a, b) => priority(b) - priority(a)),
-          ]
-            .slice(0, 8)
-            .map((n) => (
-              <a
-                key={n.id}
-                className={"chip-toggle " + (h.id === n.id ? "is-active" : "")}
-                href={"/monitor/" + n.id}
-              >
-                {n.id}
-              </a>
-            ))}
+          {[h.id, ...(h.switches ?? [])].slice(0, 8).map((n) => (
+            <a
+              key={n}
+              className={"chip-toggle " + (h.id === n ? "is-active" : "")}
+              href={"/monitor/" + n}
+            >
+              {n}
+            </a>
+          ))}
         </div>
       </section>
       <section className="detail-identity">

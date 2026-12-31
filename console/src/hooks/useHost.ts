@@ -41,8 +41,9 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
   useEffect(() => {
     setError("");
     let active = true;
+    const controller = new AbortController();
     hosts
-      .instances(host)
+      .instances(host, controller.signal)
       .then((rows) => {
         if (active) setItems(rows);
       })
@@ -54,6 +55,7 @@ export function useHost(h: Host, ask: (message: string) => Promise<boolean>) {
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [h]);
   const transfer = async (op: string, generation: number) => {

@@ -1,37 +1,66 @@
 import type { Account, RecordItem, Instance } from "../models";
-import { request, type Row } from "../api";
+import { lifetime, token, enter, invalidate } from "./session";
+import { base, request, type Row } from "../api";
 export const account = {
-  active: () => !!sessionStorage.getItem("session"),
-  current: () => request<Account>("/me"),
+  active: () => !!token(),
+  current: (signal?: AbortSignal) =>
+    request<Account>("/me", undefined, "GET", undefined, signal),
   async login(key: string) {
+    const scope = lifetime();
     const session = await request<{ session: string }>(
       "/sessions",
       {},
       "POST",
       key,
     );
-    sessionStorage.setItem("session", session.session);
-    return this.current();
+    enter(session.session, scope);
   },
-  async logout() {
-    try {
-      await request("/logout", {});
-    } finally {
-      sessionStorage.clear();
-      location.assign("/");
-    }
+  logout() {
+    const old = token();
+    invalidate(lifetime());
+    // Revocation cannot race with a later login or clear its credentials.
+    if (old)
+      void fetch(base + "/logout", {
+        method: "POST",
+        body: "{}",
+        headers: {
+          Authorization: "Bearer " + old,
+          "Content-Type": "application/json",
+        },
+        redirect: "error",
+        keepalive: true,
+        signal: AbortSignal.timeout(16000),
+      }).catch(() => {});
   },
 };
-export function resource(path: string, detail: string, query: string) {
+export function resource(
+  path: string,
+  detail: string,
+  query: string,
+  signal?: AbortSignal,
+) {
   return detail
-    ? request<RecordItem>(path + "/" + detail).then((r) => [r])
-    : request<RecordItem[]>(path + query);
+    ? request<RecordItem>(
+        path + "/" + detail,
+        undefined,
+        "GET",
+        undefined,
+        signal,
+      ).then((r) => [r])
+    : request<RecordItem[]>(path + query, undefined, "GET", undefined, signal);
 }
 export const hosts = {
   inspect: (id: string) =>
     request<{ url: string }>("/tasks/" + id + "/inspect", {}),
   result: (id: string) => request("/tasks/" + id),
-  instances: (id: string) => request<Instance[]>("/hosts/" + id + "/instances"),
+  instances: (id: string, signal?: AbortSignal) =>
+    request<Instance[]>(
+      "/hosts/" + id + "/instances",
+      undefined,
+      "GET",
+      undefined,
+      signal,
+    ),
   revoke: (id: string) => request("/hosts/" + id + "/revoke", {}),
   preview: (host: string, id: string) =>
     request<{ instance: Instance & { nodes: string[] }; fingerprint: string }>(

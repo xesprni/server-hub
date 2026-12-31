@@ -1,3 +1,4 @@
+import { lifetime } from "./client/session";
 import { phrase } from "./locale";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -38,7 +39,9 @@ export async function upload(
 ) {
   if (file.size > 32 * 1024 * 1024)
     throw Error(phrase("单个文件不能超过 32 MiB"));
-  const hash = await checksum(file, signal);
+  const session = lifetime();
+  const hash = await checksum(file, AbortSignal.any([session, signal]));
+  session.throwIfAborted();
   signal.throwIfAborted();
   const key = "upload:" + JSON.stringify([host, service, path, hash, version]);
   let info: Transfer | undefined;
@@ -83,6 +86,7 @@ export async function upload(
   const url = "/transfers/" + info!.transfer;
   let cancellation: Promise<boolean> | undefined;
   const cancel = () => {
+    if (session.aborted) return;
     progress(phrase("正在确认取消"));
     cancellation ??= request(url + "/cancel", {})
       .then((r) => {
@@ -125,6 +129,7 @@ export async function upload(
   } finally {
     signal.removeEventListener("abort", cancel);
   }
+  session.throwIfAborted();
   if (cancellation) {
     if (!(await cancellation)) throw Error(phrase("取消未确认"));
     throw new DOMException(phrase("上传已取消"), "AbortError");
@@ -141,6 +146,7 @@ export async function download(
   path: string,
   progress: (s: string) => void,
 ) {
+  const session = lifetime();
   const task = await request<Task>("/transfers", {
     host,
     service,
@@ -154,6 +160,7 @@ export async function download(
   let i = 0;
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
+      session.throwIfAborted();
       if (i === parts) {
         if (bytesToHex(hasher.digest()) !== meta.version)
           throw Error(phrase("文件校验失败"));
@@ -171,13 +178,19 @@ export async function download(
   });
   try {
     const blob = await new Response(stream).blob();
+    session.throwIfAborted();
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = path.split("/").at(-1)!;
     link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    const release = () => {
+      URL.revokeObjectURL(link.href);
+      session.removeEventListener("abort", release);
+    };
+    session.addEventListener("abort", release, { once: true });
+    setTimeout(release, 30000);
     return meta.version;
   } finally {
-    await request(url + "/cancel", {}).catch(() => {});
+    if (!session.aborted) await request(url + "/cancel", {}).catch(() => {});
   }
 }

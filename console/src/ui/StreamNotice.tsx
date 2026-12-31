@@ -10,6 +10,18 @@ export function StreamNotice({ feed }: { feed: ReturnType<typeof useSocket> }) {
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
   }, [feed.next]);
+  if (feed.phase === "paused")
+    return (
+      <div className="system-banner warn" role="alert">
+        {txt(
+          "自动重连已暂停，请检查网络。",
+          "Automatic retries paused. Check your connection.",
+        )}
+        <button className="btn btn-secondary" onClick={feed.reconnect}>
+          {txt("重新连接", "Reconnect")}
+        </button>
+      </div>
+    );
   if (feed.phase === "retry")
     return (
       <div className="system-banner warn" role="status">

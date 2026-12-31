@@ -2,6 +2,7 @@ import { phrase, txt } from "../locale";
 import { useState, useEffect } from "react";
 import { monitoring, type Observation } from "../monitor/api";
 import { useSocket } from "../monitor/useSocket";
+import { isFrame } from "../monitor/frames";
 import type { Frame } from "../models";
 export function useMonitor(host: string, timeout: number, hasReading: boolean) {
   const [range, choose] = useState("24"),
@@ -13,7 +14,8 @@ export function useMonitor(host: string, timeout: number, hasReading: boolean) {
   const live = range === "live";
   const feed = useSocket<Frame>({
     identity: live ? host + "#" + revision : "",
-    ticket: () => monitoring.ticket(host),
+    ticket: (signal) => monitoring.ticket(host, signal),
+    valid: isFrame,
     deadline: 1000 * Math.max(5, timeout),
     clear: () => draw([]),
     revoked: () => fail(403),
@@ -29,6 +31,7 @@ export function useMonitor(host: string, timeout: number, hasReading: boolean) {
   });
   useEffect(() => {
     let stopped = false;
+    const controller = new AbortController();
     const hours = Number(range),
       now = Math.floor(Date.now() / 1000);
     draw([]);
@@ -42,7 +45,7 @@ export function useMonitor(host: string, timeout: number, hasReading: boolean) {
     bounds([from, until]);
     notify(phrase("正在读取历史…"));
     monitoring
-      .trends(host, from, until)
+      .trends(host, from, until, controller.signal)
       .then((rows) => {
         if (stopped) return;
         draw(rows);
@@ -72,6 +75,7 @@ export function useMonitor(host: string, timeout: number, hasReading: boolean) {
       });
     return () => {
       stopped = true;
+      controller.abort();
     };
   }, [host, range, revision, live, hasReading]);
   const change = (value: string) => {

@@ -71,12 +71,25 @@ impl Hub {
             .iter()
             .map(|h| (&h.id, h.generation))
             .collect::<HashMap<_, _>>();
+        // A single host request never loads peers from the worker. Send only
+        // currently authorized navigation IDs, without their metrics or rules.
+        let switches = c.body["host"].as_str().map(|id| {
+            permitted
+                .iter()
+                .filter(|h| h.id != id)
+                .take(7)
+                .map(|h| h.id.clone())
+                .collect::<Vec<_>>()
+        });
         let mut rows = Vec::new();
         for h in permitted {
             if versions.get(&h.id) != Some(&h.generation) {
                 continue;
             }
             let mut row = data.remove(&h.id).unwrap_or_else(|| json!({"id":h.id}));
+            if let Some(ids) = &switches {
+                row["switches"] = json!(ids);
+            }
             row["grp"] = json!(h.grp);
             row["timeout"] = json!(
                 h.rules["offline"]

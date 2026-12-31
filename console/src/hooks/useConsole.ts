@@ -1,7 +1,14 @@
+import {
+  sessionMessage,
+  lifetime,
+  sessionRevision,
+  subscribe,
+} from "../client/session";
+import { backoff, retryLimit } from "../monitor/retry";
 import { monitoring } from "../monitor/api";
 import { useFleetFeed } from "../monitor/fleet/useFleetFeed";
 import { phrase } from "../locale";
-import { useState, useEffect, useRef } from "react";
+import { useSyncExternalStore, useState, useEffect, useRef } from "react";
 import {
   output as result,
   type Account,
@@ -12,10 +19,12 @@ import { account, resource } from "../client/actions";
 import { nav } from "../navigation";
 import { type Run } from "../forms-model";
 import { type Form } from "../forms-model";
+export const useSessionVersion = () =>
+  useSyncExternalStore(subscribe, sessionRevision);
 export function useConsole() {
   const [me, setMe] = useState<Account>(),
     [statusCode, recordStatus] = useState<number>(),
-    [error, setError] = useState(""),
+    [error, setError] = useState(sessionMessage),
     [busy, setBusy] = useState(false),
     [rows, setRows] = useState<RecordItem[]>([]),
     [q, filter] = useState(""),
@@ -47,44 +56,74 @@ export function useConsole() {
       ? rows.find((r) => r.id === detail)
       : rows[0];
   const generation = useRef(0);
+  const scope = lifetime();
+  const loading = useRef<AbortController | undefined>(undefined);
+  const [fleetKey, setFleetKey] = useState("");
+
+  const retry = useRef(0),
+    timer = useRef(0);
   const refresh = async () => {
+    clearTimeout(timer.current);
+    if (scope.aborted) return;
+    loading.current?.abort();
+    const controller = new AbortController();
+    loading.current = controller;
+    const signal = controller.signal;
     const id = ++generation.current;
     setError("");
     if (!pages.length) return;
     try {
       const data = overview
-        ? await monitoring.snapshot()
-        : await resource(path, selected ? detail : "", location.search);
+        ? await monitoring.snapshot(
+            page === "monitor" && selected ? detail : undefined,
+            signal,
+          )
+        : await resource(path, selected ? detail : "", location.search, signal);
       if (generation.current !== id) return;
       if (page === "monitor" && selected && !data.some((r) => r.id === detail))
         throw Object.assign(new Error("Forbidden"), { status: 403 });
+      if (page === "monitor" && !selected)
+        setFleetKey(
+          data
+            .map((r) => r.id)
+            .sort()
+            .join("|"),
+        );
+      retry.current = 0;
       setRows(data);
+      recordStatus(undefined);
       setLast(Date.now());
     } catch (e) {
-      if (generation.current !== id) return;
-      if (overview) {
-        setRows([]);
-        recordStatus((e as { status?: number }).status);
-        setLast(0);
-      }
+      if (generation.current !== id || scope.aborted || signal.aborted) return;
+      setRows([]);
+      edit(undefined);
+      show(undefined);
+      setLast(0);
+      const status = (e as { status?: number }).status;
+      recordStatus(status);
+      if (status === 401 || status === 403) {
+        setFleetKey("");
+        filter("");
+      } else if (overview && retry.current < retryLimit)
+        timer.current = window.setTimeout(() => {
+          if (!document.hidden) void refresh();
+        }, backoff(retry.current++));
       setError(e instanceof Error ? e.message : String(e));
-      if (!account.active()) setMe(undefined);
     }
   };
   const feed = useFleetFeed(
-    me && page === "monitor" && !selected
-      ? rows.map((row) => row.id).join("|")
-      : "",
+    me && page === "monitor" && !selected ? fleetKey : "",
     setRows,
     setLast,
     refresh,
   );
   const run: Run = async (fn) => {
-    if (busy) return;
+    if (busy || scope.aborted) return;
     setBusy(true);
     setError("");
     try {
       const r = await fn();
+      if (scope.aborted) return;
       if (r) show(result(r));
       await refresh();
     } catch (e) {
@@ -94,11 +133,18 @@ export function useConsole() {
     }
   };
   useEffect(() => {
+    const identity = new AbortController();
     if (account.active())
       account
-        .current()
+        .current(identity.signal)
         .then(setMe)
         .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      clearTimeout(timer.current);
+      identity.abort();
+      generation.current++;
+      loading.current?.abort();
+    };
   }, []);
   useEffect(() => {
     if (me) {
@@ -106,16 +152,17 @@ export function useConsole() {
         setError(phrase("页面不存在"));
         return;
       }
-      refresh();
+      void refresh();
     }
   }, [me]);
 
   useEffect(() => {
-    if (!me || page !== "monitor") return;
+    if (!me) return;
     const update = () => {
       if (!document.hidden) refresh();
     };
-    const timer = window.setInterval(update, 60000);
+    const timer =
+      page === "monitor" ? window.setInterval(update, 60000) : undefined;
     document.addEventListener("visibilitychange", update);
     return () => {
       clearInterval(timer);
@@ -125,7 +172,7 @@ export function useConsole() {
   const login = async (key: string) => {
     setBusy(true);
     try {
-      setMe(await account.login(key));
+      await account.login(key);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -141,6 +188,7 @@ export function useConsole() {
     error,
     busy,
     rows,
+
     q,
     filter,
     form,

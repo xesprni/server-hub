@@ -8,7 +8,7 @@ import { createRoot } from "react-dom/client";
 import { Plus } from "lucide-react";
 import { Layout } from "./shell/Layout";
 import { StatePanel } from "./ui/status";
-import { useConsole } from "./hooks/useConsole";
+import { useConsole, useSessionVersion } from "./hooks/useConsole";
 import { Editor, Output } from "./forms";
 import { forms } from "./forms-model";
 import { Detail } from "./detail";
@@ -121,7 +121,6 @@ function App() {
           />
         ) : selected && current ? (
           <Detail
-            fleet={rows as Snapshot[]}
             actor={me.name}
             {...{ page, detail, current, busy, can, run, edit, path }}
           />
@@ -184,4 +183,8 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+function SessionRoot() {
+  const generation = useSessionVersion();
+  return <App key={generation} />;
+}
+createRoot(document.getElementById("root")!).render(<SessionRoot />);

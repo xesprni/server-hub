@@ -1,3 +1,4 @@
+import { invalidate, lifetime, token as activeToken } from "./client/session";
 import { phrase } from "./locale";
 import type { Row, Receipt } from "./models";
 export type { Row } from "./models";
@@ -7,8 +8,15 @@ export async function request<T = Row>(
   path: string,
   body?: Row,
   method = body ? "POST" : "GET",
-  token = sessionStorage.getItem("session"),
+  token = activeToken(),
+  signal?: AbortSignal,
 ): Promise<T> {
+  const session = lifetime();
+  const guard = AbortSignal.any([
+    session,
+    AbortSignal.timeout(16000),
+    ...(signal ? [signal] : []),
+  ]);
   const response = await fetch(base + path, {
     method,
     headers: {
@@ -16,21 +24,21 @@ export async function request<T = Row>(
       "Content-Type": "application/json",
     },
     redirect: "error",
-    signal: AbortSignal.timeout(16000),
+    signal: guard,
     body: body ? JSON.stringify(body) : undefined,
   }).catch(() => {
     throw Error(phrase("暂时无法连接，请稍后刷新"));
   });
-  if (response.status === 401) {
-    sessionStorage.clear();
-    throw Object.assign(Error(phrase("凭据无效或会话已过期，请重新登录")), {
-      status: 401,
-    });
+  guard.throwIfAborted();
+  if (response.status === 401 || response.status === 403) {
+    const message =
+      response.status === 401
+        ? phrase("凭据无效或会话已过期，请重新登录")
+        : phrase("当前角色或主机策略不允许此操作");
+    if (path !== "/sessions" && token === activeToken())
+      invalidate(session, message);
+    throw Object.assign(Error(message), { status: response.status });
   }
-  if (response.status === 403)
-    throw Object.assign(Error(phrase("当前角色或主机策略不允许此操作")), {
-      status: 403,
-    });
   if (!response.ok)
     throw Object.assign(
       Error(
@@ -39,10 +47,15 @@ export async function request<T = Row>(
       ),
       { status: response.status },
     );
-  return response.json();
+  const result = await response.json();
+  guard.throwIfAborted();
+  return result;
 }
-export const sleep = (ms: number) =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+export async function sleep(ms: number) {
+  const signal = lifetime();
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  signal.throwIfAborted();
+}
 export function checkUncertain(state: string, url: string) {
   if (state === "unknown")
     throw Error(
