@@ -12,6 +12,8 @@ import {
   Waypoints,
   ArrowLeftRight,
   Workflow,
+  Route,
+  GitBranch,
   ScrollText,
 } from "lucide-react";
 export const nav = [
@@ -87,6 +89,20 @@ export const nav = [
     "subscriptions",
     RadioTower,
     "id name active expires up down quota",
+  ],
+  [
+    "routing",
+    txt("分流规则", "Proxy routing"),
+    "routing routing-read routing-sources",
+    Route,
+    "",
+  ],
+  [
+    "routing/sources",
+    txt("上游管理", "Rule sources"),
+    "routing routing-read routing-sources",
+    GitBranch,
+    "",
   ],
   [
     "traffic",

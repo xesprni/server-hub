@@ -110,6 +110,8 @@ export function present(
       return plain(txt("未选邮件", "Email not selected"));
   }
   if (value == null || value === "") return plain("—");
+  if (key === "changed" && "quota" in row && "nodes" in row)
+    return plain(localTime(value));
   if (dates.has(key)) return plain(localTime(value));
   if (typeof value === "boolean") {
     const text = value ? phrase("是") : phrase("否");

@@ -1,5 +1,6 @@
 import {
   sessionMessage,
+  revalidate,
   lifetime,
   sessionRevision,
   subscribe,
@@ -32,7 +33,9 @@ export function useConsole() {
     [output, show] = useState<Row>(),
     [mobile, menu] = useState(false),
     [last, setLast] = useState(0);
-  const [, route = "", detail = ""] = location.pathname.split("/");
+  const [, first = "", detail = ""] = location.pathname.split("/");
+  const route =
+    first === "routing" && detail === "sources" ? "routing/sources" : first;
   const can = (p: string) =>
     me?.permissions.includes("admin") ||
     p.split(" ").some((k) => me?.permissions.includes(k));
@@ -40,11 +43,20 @@ export function useConsole() {
     ([k, , p]) =>
       (k !== "alerts" || can("monitor")) &&
       (k !== "display-grants" || me?.display) &&
+      (!(k === "subscriptions" || k.startsWith("routing")) || !me?.scope) &&
       can(p) &&
-      (!me?.menus?.length || me.menus.includes(k)),
+      (!me?.menus?.length ||
+        me.menus.includes(k) ||
+        (k === "routing/sources" && me.menus.includes("routing"))),
   );
+  const requested = nav.find(([key]) => key === route);
+  const permitted = pages.find(([key]) => key === route);
+  // Do not resolve a known but denied deep link to an unrelated default page.
+  const denied = !!route && !permitted;
   const [page, title, , , columns] =
-    pages.find(([k]) => k === route) ?? pages[0] ?? nav[0];
+    permitted ?? requested ?? pages[0] ?? nav[0];
+  const canOpen = (key: string) => !me?.scope && pages.some(([k]) => k === key);
+
   const overview = ["monitor", "alerts", "billing"].includes(page);
   const path = "/" + page;
   const selected =
@@ -71,14 +83,21 @@ export function useConsole() {
     const signal = controller.signal;
     const id = ++generation.current;
     setError("");
-    if (!pages.length) return;
+    if (!pages.length || denied) return;
     try {
-      const data = overview
-        ? await monitoring.snapshot(
-            page === "monitor" && selected ? detail : undefined,
-            signal,
-          )
-        : await resource(path, selected ? detail : "", location.search, signal);
+      const data = page.startsWith("routing")
+        ? []
+        : overview
+          ? await monitoring.snapshot(
+              page === "monitor" && selected ? detail : undefined,
+              signal,
+            )
+          : await resource(
+              path,
+              selected ? detail : "",
+              location.search,
+              signal,
+            );
       if (generation.current !== id) return;
       if (page === "monitor" && selected && !data.some((r) => r.id === detail))
         throw Object.assign(new Error("Forbidden"), { status: 403 });
@@ -112,7 +131,7 @@ export function useConsole() {
     }
   };
   const feed = useFleetFeed(
-    me && page === "monitor" && !selected ? fleetKey : "",
+    me && !denied && page === "monitor" && !selected ? fleetKey : "",
     setRows,
     setLast,
     refresh,
@@ -169,6 +188,48 @@ export function useConsole() {
       document.removeEventListener("visibilitychange", update);
     };
   }, [me, page]);
+  // A long-lived routing editor must not retain eligible subscriptions or a
+  // preview after a session loses its menu, role or group membership.
+  useEffect(() => {
+    if (!me || !(page.startsWith("routing") || page === "subscriptions"))
+      return;
+    const controller = new AbortController();
+    let ticket = 0;
+    const verify = async () => {
+      if (document.hidden || scope.aborted) return;
+      const n = ++ticket;
+      try {
+        const current = await account.current(controller.signal);
+        if (
+          n !== ticket ||
+          controller.signal.aborted ||
+          scope.aborted ||
+          JSON.stringify(current) === JSON.stringify(me)
+        )
+          return;
+        generation.current++;
+        loading.current?.abort();
+        setRows([]);
+        edit(undefined);
+        show(undefined);
+        setFleetKey("");
+        setLast(0);
+        setMe(current);
+      } catch {
+        if (!controller.signal.aborted && !scope.aborted && n === ticket)
+          revalidate(scope);
+      }
+    };
+    const interval = window.setInterval(verify, 10000);
+    window.addEventListener("focus", verify);
+    document.addEventListener("visibilitychange", verify);
+    return () => {
+      clearInterval(interval);
+      controller.abort();
+      window.removeEventListener("focus", verify);
+      document.removeEventListener("visibilitychange", verify);
+    };
+  }, [me, page, scope]);
   const login = async (key: string) => {
     setBusy(true);
     try {
@@ -182,6 +243,8 @@ export function useConsole() {
   return {
     me,
     statusCode,
+    denied,
+    canOpen,
     overview,
     feed,
     connected: feed.phase === "live",

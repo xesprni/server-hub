@@ -58,14 +58,14 @@ target/debug/hub-api
 
 构建控制台时设置 VITE_HUB 和 VITE_MONITOR。静态 Worker 的 HUB_ORIGIN 和 MONITOR_ORIGIN 须分别与其完全相同，不带路径或末尾斜杠。仓库里的 .invalid 是占位符。生产只配置 HTTPS。监控 Worker 的 CONSOLE_ORIGIN 与主控一致。生成的 monitor-worker/build 由 worker-build 产生，不纳入版本管理。
 
-升级前请看[迁移与恢复](docs/operations.md)。升级时保留原迁移，确认已应用至 0016。核对主机身份代次、事件游标、通道故障状态和只读任务核验记录。监控端先应用追加式 schema.sql。先在恢复制品上验证旧数据，遇到不完整归属、空值或冲突中的发布锁应先核对事实，不要自动授予权限或删除锁。
+升级前请看[迁移与恢复](docs/operations.md)。升级时保留原迁移，确认已应用至 0017。核对主机身份代次、事件游标、通道故障状态和只读任务核验记录。监控端先应用追加式 schema.sql。先在恢复制品上验证旧数据，遇到不完整归属、空值或冲突中的发布锁应先核对事实，不要自动授予权限或删除锁。
 
 ## 组件与依赖
 
 | 目录 | 边界 |
 | --- | --- |
 | shared | 无数据库或 HTTP 依赖的任务协议、能力映射、摘要与时钟 |
-| hub-api | Axum 路由、身份与主机、发布、监控归档、节点、订阅格式及流量模块。SeaORM 管理业务实体与读写，由 SQLx 管理 16 个顺序迁移，沿用现有 PostgreSQL 库 |
+| hub-api | Axum 路由、身份与主机、发布、监控归档、节点、订阅格式及流量模块。SeaORM 管理业务实体与读写，由 SQLx 管理 17 个顺序迁移，沿用现有 PostgreSQL 库 |
 | agent | 本地策略、文件、服务适配、采集与探测。只依赖共享协议与系统工具 |
 | monitor-worker | workers-rs 负责请求入口、限长、认证、分桶与告警状态。JavaScript 对接 Durable Objects、实时连接与独立通知，Drizzle 封装 D1 |
 | console | React、TypeScript、Tailwind 和 shadcn 风格的本地 Button 组件（Radix Slot、CVA）。仅依赖公开 HTTP 和 WebSocket 契约 |
@@ -103,3 +103,5 @@ python3 tests/native.py
 ```
 
 监控端采用每主机每窗合并写入，告警投递独立于 D1 历史归档。容量约束和故障边界见[预算与恢复说明](docs/monitoring-budget.md)。更多命令与验证边界见[实测记录](docs/verification.md)。
+
+分流来源、外部模板的显式导入、受限格式与依赖签名见[分流说明](docs/routing.md)。数据来源及协议边界见[第三方声明](THIRD_PARTY_NOTICES.md)。

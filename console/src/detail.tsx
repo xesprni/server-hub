@@ -1,5 +1,5 @@
 import { operationName } from "./presentation/operations";
-import { phrase } from "./locale";
+import { phrase, txt } from "./locale";
 import type { Host as HostData, RecordItem } from "./models";
 import { useDetail } from "./hooks/useDetail";
 import { forms, type Form, type Run } from "./forms-model";
@@ -10,6 +10,7 @@ import { useConfirmation } from "./ui/confirmation";
 import { Monitor } from "./monitor";
 export function Detail({
   actor,
+  canRoute,
   page,
   detail,
   current,
@@ -20,6 +21,7 @@ export function Detail({
   path,
 }: {
   actor: string;
+  canRoute: boolean;
   page: string;
   detail: string;
   current: RecordItem;
@@ -146,6 +148,15 @@ export function Detail({
                 >
                   {phrase("修改订阅")}
                 </Button>
+                {canRoute &&
+                  current.active === true &&
+                  /^\d+$/.test(detail) && (
+                    <Button variant="outline" asChild>
+                      <a href={"/routing?subscription=" + detail}>
+                        {txt("合并下发", "Combine with rules")}
+                      </a>
+                    </Button>
+                  )}
                 {can("rotate") && (
                   <Button
                     variant="outline"

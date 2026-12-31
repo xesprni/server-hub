@@ -15,6 +15,7 @@ import { Detail } from "./detail";
 import { Records } from "./records";
 import { Button } from "./ui/button";
 import "./style.css";
+import { Routing } from "./routing/Routing";
 
 import { Loading } from "./ui/loading";
 import { Login } from "./shell/Login";
@@ -49,13 +50,32 @@ function App() {
     login,
   } = state;
   if (!me) return <Login {...{ busy, error, login }} />;
+  if (state.denied)
+    return (
+      <Layout state={state}>
+        <section className="panel" role="alert">
+          <h1>{txt("无权访问此页面", "Access denied")}</h1>
+          <p>
+            {txt(
+              "当前账号没有此菜单或所需权限。",
+              "This account does not have the required menu or permission.",
+            )}
+          </p>
+          {pages[0] && (
+            <a href={"/" + pages[0][0]}>
+              {txt("前往", "Open")} {pages[0][1]}
+            </a>
+          )}
+        </section>
+      </Layout>
+    );
   const visible = rows.filter((r) => matches(r, q, page));
   const add = forms[page];
   return (
     <>
       <Layout state={state}>
         <StreamNotice feed={state.feed} />
-        {!state.overview && (
+        {!state.overview && !page.startsWith("routing") && (
           <div className="line">
             <h1>
               {selected
@@ -108,6 +128,13 @@ function App() {
           <Loading />
         ) : state.overview && !rows.length ? (
           <StatePanel kind="empty" retry={refresh} />
+        ) : page.startsWith("routing") ? (
+          <Routing
+            sourcesOnly={page === "routing/sources"}
+            refreshAt={last}
+            key={JSON.stringify(me)}
+            canSubscribe={state.canOpen("subscriptions")}
+          />
         ) : page === "billing" ? (
           <Billing hosts={rows as Snapshot[]} />
         ) : page === "alerts" ? (
@@ -122,6 +149,7 @@ function App() {
         ) : selected && current ? (
           <Detail
             actor={me.name}
+            canRoute={state.canOpen("routing") && !!can("routing")}
             {...{ page, detail, current, busy, can, run, edit, path }}
           />
         ) : (

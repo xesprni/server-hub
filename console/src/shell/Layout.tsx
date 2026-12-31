@@ -26,6 +26,8 @@ const groups = [
     "nodes",
     "machines",
     "subscriptions",
+    "routing",
+    "routing/sources",
   ],
   ["display-grants", "roles", "grants", "audit-events"],
 ];
