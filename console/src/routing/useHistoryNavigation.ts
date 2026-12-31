@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { txt as t } from "../locale";
+import { guardLanguageChange } from "../hooks/useAppearance";
 import { lifetime } from "../client/session";
 import type { Plan, Tab } from "./model";
 
@@ -190,7 +191,17 @@ export function useRoutingLocation() {
         location.assign(a.href);
       });
     };
+    const releaseLanguage = guardLanguageChange((commit) => {
+      if (scope.aborted) return;
+      if (!draft.current?.dirty) commit();
+      else
+        ask(() => {
+          leaving.current = true;
+          commit();
+        });
+    });
     const clear = () => {
+      releaseLanguage();
       draft.current = undefined;
       next.current = undefined;
     };
@@ -200,6 +211,7 @@ export function useRoutingLocation() {
     document.addEventListener("click", link, true);
     document.addEventListener("pointerdown", pointer, true);
     return () => {
+      releaseLanguage();
       scope.removeEventListener("abort", clear);
       window.removeEventListener("popstate", pop);
       window.removeEventListener("beforeunload", unload);

@@ -1,3 +1,5 @@
+import { txt } from "../locale";
+
 // The lifetime owns requests, polling, sockets and every component in the
 // authenticated tree. A delayed completion must never touch a later login.
 let current = new AbortController();
@@ -13,15 +15,34 @@ export const subscribe = (fn: () => void) => {
 };
 export const sessionMessage = () => message;
 export const lifetime = () => current.signal;
-export const token = () => sessionStorage.getItem("session");
+let storageFailed = false;
+export function token() {
+  if (storageFailed) return null;
+  try {
+    return sessionStorage.getItem("session");
+  } catch {
+    return null;
+  }
+}
 function replace(value: string | null, reason: string) {
   const old = current;
   current = new AbortController();
   message = reason;
-  sessionStorage.removeItem("session");
-  for (const k of Object.keys(sessionStorage))
-    if (k.startsWith("upload:")) sessionStorage.removeItem(k);
-  if (value) sessionStorage.setItem("session", value);
+  try {
+    sessionStorage.removeItem("session");
+    for (const k of Object.keys(sessionStorage))
+      if (k.startsWith("upload:")) sessionStorage.removeItem(k);
+    if (value) sessionStorage.setItem("session", value);
+    storageFailed = sessionStorage.getItem("session") !== value;
+  } catch {
+    storageFailed = true;
+  }
+  // Always tear down the old authenticated tree, including on storage errors.
+  if (value && storageFailed)
+    message = txt(
+      "浏览器无法保存会话，请启用会话存储后重新登录。",
+      "Session storage unavailable. Enable it and sign in again.",
+    );
   version++;
   old.abort();
   for (const listener of listeners) listener();
@@ -30,6 +51,7 @@ export function enter(value: string, signal: AbortSignal) {
   signal.throwIfAborted();
   lastCheck = -Infinity;
   replace(value, "");
+  return !storageFailed;
 }
 export function invalidate(signal: AbortSignal, reason = "") {
   if (signal !== current.signal) return;

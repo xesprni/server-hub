@@ -118,6 +118,42 @@ try {
     await p.close();
     console.log("PASS", mode);
   }
+  for (const mode of ["denied", "ignored", "quota"]) {
+    const p = await b.newPage();
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.name));
+    await p.addInitScript((mode) => {
+      if (mode === "denied") {
+        for (const key of ["localStorage", "sessionStorage"])
+          Object.defineProperty(window, key, {
+            get() {
+              throw new DOMException("Blocked", "SecurityError");
+            },
+          });
+      } else {
+        const original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (this !== sessionStorage) return original.call(this, key, value);
+          if (mode === "quota")
+            throw new DOMException("Full", "QuotaExceededError");
+        };
+      }
+    }, mode);
+    await p.goto(base + "/monitor");
+    await p.locator("[name=key]").fill(reader);
+    const revoked = p.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === "/logout" &&
+        r.request().method() === "POST",
+    );
+    await p.locator(".gate .btn-primary").click();
+    await p.locator(".gate [role=alert]").waitFor();
+    assert((await revoked).ok());
+    assert.equal(await p.locator(".app-shell").count(), 0);
+    assert.deepEqual(errors, []);
+    console.log("PASS login storage", mode);
+    await p.close();
+  }
 } finally {
   await b.close();
 }

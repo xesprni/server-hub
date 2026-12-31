@@ -1,6 +1,21 @@
 import type { Account, RecordItem, Instance } from "../models";
 import { lifetime, token, enter, invalidate } from "./session";
 import { base, request, type Row } from "../api";
+function revoke(old: string | null) {
+  // Revocation cannot race with a later login or clear its credentials.
+  if (old)
+    void fetch(base + "/logout", {
+      method: "POST",
+      body: "{}",
+      headers: {
+        Authorization: "Bearer " + old,
+        "Content-Type": "application/json",
+      },
+      redirect: "error",
+      keepalive: true,
+      signal: AbortSignal.timeout(16000),
+    }).catch(() => {});
+}
 export const account = {
   active: () => !!token(),
   current: (signal?: AbortSignal) =>
@@ -13,24 +28,13 @@ export const account = {
       "POST",
       key,
     );
-    enter(session.session, scope);
+    if (scope.aborted || !enter(session.session, scope))
+      revoke(session.session);
   },
   logout() {
     const old = token();
     invalidate(lifetime());
-    // Revocation cannot race with a later login or clear its credentials.
-    if (old)
-      void fetch(base + "/logout", {
-        method: "POST",
-        body: "{}",
-        headers: {
-          Authorization: "Bearer " + old,
-          "Content-Type": "application/json",
-        },
-        redirect: "error",
-        keepalive: true,
-        signal: AbortSignal.timeout(16000),
-      }).catch(() => {});
+    revoke(old);
   },
 };
 export function resource(
