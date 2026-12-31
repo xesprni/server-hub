@@ -7,6 +7,7 @@ from boundaries import AGENT, HUB, PORTAL, negative_checks, rust_graph, worker_g
 from boundary_cases import exercise
 from routes import inventory, manifest
 from rust_layers import check_sql, check_worker
+from portal_layers import verify_portal
 
 assert __debug__, "assertions are required"
 root = Path(__file__).resolve().parents[1]
@@ -115,6 +116,7 @@ rust_graph(portal, PORTAL)
 rust_graph(root / "agent/src", AGENT)
 worker_graph(root / "monitor-worker")
 check_worker(root / "monitor-worker/src")
+verify_portal(root)
 negative_checks()
 exercise(root)
 assert manifest(root) == (root / "tests/routes.tsv").read_text()
