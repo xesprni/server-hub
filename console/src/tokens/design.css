@@ -74,12 +74,6 @@
   --outage-stripe: rgba(200, 35, 51, 0.26);
   --threshold-line: rgba(180, 90, 0, 0.55);
 
-  --map-bg: #eef2f7;
-  --map-land: #d5dde8;
-  --map-land-stroke: #c1ccd9;
-  --map-grid: rgba(16, 24, 40, 0.055);
-  --map-arc: rgba(31, 94, 255, 0.34);
-
   --font-sans:
     "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC",
     -apple-system, BlinkMacSystemFont, sans-serif;
@@ -199,12 +193,6 @@
   --outage-band: rgba(248, 113, 113, 0.14);
   --outage-stripe: rgba(248, 113, 113, 0.3);
   --threshold-line: rgba(251, 191, 36, 0.55);
-
-  --map-bg: #111620;
-  --map-land: #232c3d;
-  --map-land-stroke: #323e54;
-  --map-grid: rgba(255, 255, 255, 0.045);
-  --map-arc: rgba(96, 165, 250, 0.42);
 }
 
 :root,

@@ -1,15 +1,29 @@
+import { coordinates } from "../map/coordinates";
+import { txt } from "../../locale";
 import { groupName, regionName, tagName } from "./locations";
 import { flags, priority } from "./metrics";
 import { useState } from "react";
 import { type Snapshot, bytes, finite, severity } from "../../telemetry";
 export function useFleet(rows: Snapshot[]) {
-  const [mode, setMode] = useState(0),
+  const [mode, changeMode] = useState(() =>
+      new URLSearchParams(location.search).get("mode") === "map" ? 3 : 0,
+    ),
     [group, setGroup] = useState(""),
     [region, setRegion] = useState(""),
     [tag, setTag] = useState(""),
     [q, setQuery] = useState(""),
     [sort, setSort] = useState("risk"),
     [filter, select] = useState("all");
+  const setMode = (v: number) => {
+    const url = new URL(location.href);
+    if (v === 3) url.searchParams.set("mode", "map");
+    else {
+      url.searchParams.delete("mode");
+      if (url.hash === "#map") url.hash = "";
+    }
+    history.replaceState(history.state, "", url);
+    changeMode(v);
+  };
   const all = rows.filter(
     (h) =>
       (!group || group === h.grp) &&
@@ -21,6 +35,9 @@ export function useFleet(rows: Snapshot[]) {
         groupName(h.grp),
         h.os,
         h.asset?.region,
+        !coordinates(h.asset?.lon, h.asset?.lat)
+          ? txt("未定位", "Unlocated")
+          : "",
         regionName(h.asset?.region ?? ""),
         ...(h.asset?.tags || []),
         ...(h.asset?.tags || []).map(tagName),

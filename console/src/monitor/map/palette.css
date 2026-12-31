@@ -1,0 +1,125 @@
+.atlas {
+  --map-bg: #eef3f9;
+  --map-sea-top: #e6eff9;
+  --map-sea-bottom: #d9e6f4;
+  --map-shelf: rgba(31, 94, 255, 0.085);
+  --map-land: #f8fafd;
+  --map-land-stroke: #94aac4;
+  --map-border: rgba(71, 85, 105, 0.3);
+  --map-lake: #dce8f5;
+  --map-grid: rgba(16, 24, 40, 0.055);
+  --map-equator: rgba(16, 24, 40, 0.11);
+  --map-arc: rgba(31, 94, 255, 0.36);
+  --map-leader: rgba(30, 41, 59, 0.42);
+  --map-pill-bg: rgba(255, 255, 255, 0.94);
+  --map-pill-border: rgba(16, 24, 40, 0.16);
+  --map-badge-ink: #ffffff;
+  --map-probe: #1f5eff;
+  --map-probe-bg: rgba(31, 94, 255, 0.11);
+  --map-probe-border: rgba(31, 94, 255, 0.42);
+}
+[data-theme="dark"] .atlas {
+  --status-crit: #fa7474;
+  --map-bg: #0c121d;
+  --map-sea-top: #0c1320;
+  --map-sea-bottom: #080d17;
+  --map-shelf: rgba(96, 165, 250, 0.11);
+  --map-land: #1d283a;
+  --map-land-stroke: #3f5373;
+  --map-border: rgba(148, 163, 184, 0.24);
+  --map-lake: #0b121e;
+  --map-grid: rgba(148, 163, 184, 0.065);
+  --map-equator: rgba(148, 163, 184, 0.14);
+  --map-arc: rgba(96, 165, 250, 0.44);
+  --map-leader: rgba(203, 213, 225, 0.45);
+  --map-pill-bg: rgba(17, 24, 39, 0.92);
+  --map-pill-border: rgba(148, 163, 184, 0.28);
+  --map-badge-ink: #0b0e14;
+  --map-probe: #60a5fa;
+  --map-probe-bg: rgba(76, 130, 255, 0.18);
+  --map-probe-border: rgba(96, 165, 250, 0.55);
+}
+[data-accent="alpine"] .atlas {
+  --map-bg: #eaf3f2;
+  --map-sea-top: #e2efed;
+  --map-sea-bottom: #d3e7e4;
+  --map-shelf: rgba(15, 118, 110, 0.09);
+  --map-land: #f7fbfa;
+  --map-land-stroke: #88aba5;
+  --map-border: rgba(58, 94, 90, 0.28);
+  --map-lake: #d7e9e6;
+  --map-arc: rgba(15, 118, 110, 0.38);
+  --map-probe: #0f766e;
+  --map-probe-bg: rgba(15, 118, 110, 0.11);
+  --map-probe-border: rgba(15, 118, 110, 0.45);
+}
+[data-theme="dark"][data-accent="alpine"] .atlas {
+  --map-bg: #091314;
+  --map-sea-top: #0b1718;
+  --map-sea-bottom: #071011;
+  --map-shelf: rgba(45, 212, 191, 0.1);
+  --map-land: #192b2d;
+  --map-land-stroke: #365c60;
+  --map-border: rgba(130, 178, 174, 0.22);
+  --map-lake: #091416;
+  --map-arc: rgba(45, 212, 191, 0.44);
+  --map-probe: #2dd4bf;
+  --map-probe-bg: rgba(45, 212, 191, 0.16);
+  --map-probe-border: rgba(45, 212, 191, 0.52);
+}
+[data-accent="titanium"] .atlas {
+  --map-bg: #eef0f3;
+  --map-sea-top: #e8ebef;
+  --map-sea-bottom: #dde2e8;
+  --map-shelf: rgba(24, 31, 44, 0.07);
+  --map-land: #fafbfc;
+  --map-land-stroke: #9aa3b2;
+  --map-border: rgba(71, 85, 105, 0.28);
+  --map-lake: #e0e5eb;
+  --map-arc: rgba(51, 65, 85, 0.4);
+  --map-probe: #2563eb;
+  --map-probe-bg: rgba(37, 99, 235, 0.1);
+  --map-probe-border: rgba(37, 99, 235, 0.42);
+}
+[data-theme="dark"][data-accent="titanium"] .atlas {
+  --map-bg: #0c0e12;
+  --map-sea-top: #101319;
+  --map-sea-bottom: #090b0f;
+  --map-shelf: rgba(226, 232, 240, 0.08);
+  --map-land: #222630;
+  --map-land-stroke: #485164;
+  --map-border: rgba(148, 163, 184, 0.24);
+  --map-lake: #0d1015;
+  --map-arc: rgba(203, 213, 225, 0.42);
+  --map-probe: #60a5fa;
+  --map-probe-bg: rgba(96, 165, 250, 0.16);
+  --map-probe-border: rgba(96, 165, 250, 0.5);
+}
+[data-accent="amber"] .atlas {
+  --map-bg: #f3eee7;
+  --map-sea-top: #eee8df;
+  --map-sea-bottom: #e4dcd0;
+  --map-shelf: rgba(180, 83, 9, 0.08);
+  --map-land: #fbf9f6;
+  --map-land-stroke: #aea18f;
+  --map-border: rgba(112, 97, 78, 0.28);
+  --map-lake: #e6dfd4;
+  --map-arc: rgba(180, 83, 9, 0.4);
+  --map-probe: #0369a1;
+  --map-probe-bg: rgba(3, 105, 161, 0.1);
+  --map-probe-border: rgba(3, 105, 161, 0.44);
+}
+[data-theme="dark"][data-accent="amber"] .atlas {
+  --map-bg: #110e0a;
+  --map-sea-top: #16120d;
+  --map-sea-bottom: #0d0a07;
+  --map-shelf: rgba(245, 158, 11, 0.1);
+  --map-land: #28221b;
+  --map-land-stroke: #564838;
+  --map-border: rgba(186, 164, 138, 0.22);
+  --map-lake: #130f0b;
+  --map-arc: rgba(245, 158, 11, 0.46);
+  --map-probe: #38bdf8;
+  --map-probe-bg: rgba(56, 189, 248, 0.16);
+  --map-probe-border: rgba(56, 189, 248, 0.52);
+}

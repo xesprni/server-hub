@@ -104,42 +104,6 @@
   }
 }
 
-.map-shell {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.map-canvas-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-xs);
-  overflow: hidden;
-}
-.map-stage {
-  position: relative;
-  background: var(--map-bg);
-  padding: 14px;
-}
-.map-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.map-node-btn {
-  cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease-spring);
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.map-node-btn:hover {
-  transform: scale(1.14);
-}
-.map-node-btn:focus-visible {
-  outline: none;
-}
-
 .sync-readout-bar {
   display: flex;
   align-items: center;
@@ -173,10 +137,4 @@
 .sync-kv .v {
   color: var(--ink-primary);
   font-weight: 600;
-}
-
-@media (max-width: 1024px) {
-  .map-shell {
-    grid-template-columns: 1fr;
-  }
 }

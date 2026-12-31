@@ -13,8 +13,8 @@ export function parseMonitor(
     const region = val("region");
     return {
       region,
-      lat: region ? num("lat") : null,
-      lon: region ? num("lon") : null,
+      lat: region && val("lat") ? num("lat") : null,
+      lon: region && val("lon") ? num("lon") : null,
       tags: list(val("tags")),
       cycle: val("cycle"),
       price: num("price"),

@@ -8,7 +8,7 @@ import {
   Rows3,
   MapPin,
 } from "lucide-react";
-import { World } from "./world";
+import { MapView } from "./monitor/map/MapView";
 import { Machine } from "./monitor/fleet/Machine";
 import { List } from "./monitor/fleet/List";
 import { Summary } from "./monitor/fleet/Summary";
@@ -229,7 +229,7 @@ export function Overview({
             {!results.length ? (
               <StatePanel kind="filtered" retry={reset} />
             ) : mode === 3 ? (
-              <World hosts={results} />
+              <MapView hosts={results} />
             ) : mode === 2 ? (
               <List rows={results} />
             ) : (
