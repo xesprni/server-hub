@@ -15,6 +15,8 @@ import {
   Route,
   GitBranch,
   ScrollText,
+  PackageOpen,
+  ContactRound,
 } from "lucide-react";
 export const nav = [
   ["monitor", phrase("监控总览"), "monitor", Activity, "id grp os seen"],
@@ -126,5 +128,19 @@ export const nav = [
     "audit",
     ScrollText,
     "at actor action target result",
+  ],
+  [
+    "commerce/plans",
+    txt("商品与套餐", "Products & plans"),
+    "commerce.products.read commerce.brand.read",
+    PackageOpen,
+    "",
+  ],
+  [
+    "commerce/customers",
+    txt("客户管理", "Customers"),
+    "commerce.customers.read",
+    ContactRound,
+    "",
   ],
 ] as const;

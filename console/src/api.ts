@@ -42,6 +42,9 @@ async function send<T>(
     method,
     headers: {
       Authorization: "Bearer " + token,
+      ...(body && path.startsWith("/commerce/")
+        ? { "Idempotency-Key": crypto.randomUUID() }
+        : {}),
       "Content-Type": "application/json",
     },
     redirect: "error",

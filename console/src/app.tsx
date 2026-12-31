@@ -19,6 +19,16 @@ import { Loading } from "./ui/loading";
 import { Login } from "./shell/Login";
 
 import type { Snapshot } from "./telemetry";
+const Products = lazyChunk(
+  "Products",
+  () => import("./commerce/Products"),
+  (m) => m.default,
+);
+const Customers = lazyChunk(
+  "Customers",
+  () => import("./commerce/Customers"),
+  (m) => m.default,
+);
 const Workbench = lazyChunk(
   "HostWorkbench",
   () => import("./operations/HostWorkbench"),
@@ -198,6 +208,10 @@ function App() {
           />
         ) : !pages.length ? (
           <p>{phrase("此账号尚未分配菜单权限。")}</p>
+        ) : page === "commerce/plans" ? (
+          <Products key={JSON.stringify(me)} refreshAt={last} />
+        ) : page === "commerce/customers" ? (
+          <Customers key={JSON.stringify(me)} refreshAt={last} />
         ) : !rows.length && !error && !last && !page.startsWith("routing") ? (
           <Loading />
         ) : state.overview && !rows.length ? (

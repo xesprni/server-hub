@@ -1,0 +1,181 @@
+import { useState } from "react";
+import { txt } from "../locale";
+import { useAccess } from "../shell/Access";
+import { Button } from "../ui/button";
+import { Pill } from "../ui/status";
+import { Drawer, Save, Status } from "./Shared";
+import { useList, useWrite, type Customer } from "./useCommerce";
+function Detail({
+  id,
+  close,
+  done,
+  refreshAt,
+}: {
+  id: string;
+  close: () => void;
+  done: () => void;
+  refreshAt: number;
+}) {
+  const { can } = useAccess();
+  const { data, error } = useList<{
+    customer: Customer;
+    events: { action: string; at: string }[];
+  }>("customers/" + id, refreshAt);
+  const [action, choose] = useState("");
+  const save = useWrite(done);
+  const user = data?.customer;
+  const ops: Record<string, string> = {
+    freeze: txt("冻结并撤销会话", "Freeze and revoke sessions"),
+    unfreeze: txt("解冻客户", "Unfreeze customer"),
+    revoke: txt("撤销全部会话", "Revoke all sessions"),
+  };
+  return (
+    <Drawer title={txt("客户详情", "Customer details")} close={close}>
+      {!user ? (
+        <Status error={error} />
+      ) : (
+        <>
+          <h3>{user.nickname || user.email}</h3>
+          <p>
+            {user.email} · {user.locale} · {user.timezone}
+          </p>
+          <small>{user.id}</small>
+          <div className="actions">
+            {user.frozen ? (
+              can("commerce.customers.review") && (
+                <Button onClick={() => choose("unfreeze")}>
+                  {ops.unfreeze}
+                </Button>
+              )
+            ) : (
+              <>
+                {can("commerce.customers.restrict") && (
+                  <Button variant="outline" onClick={() => choose("freeze")}>
+                    {ops.freeze}
+                  </Button>
+                )}
+                {can("commerce.sessions.revoke") && (
+                  <Button variant="outline" onClick={() => choose("revoke")}>
+                    {ops.revoke}
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+          {action && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save.submit(
+                  e.currentTarget,
+                  "customers/" + id + "/" + action,
+                  () => ({ expected: user.revision }),
+                );
+              }}
+            >
+              <Save
+                label={txt("确认", "Confirm") + " · " + ops[action]}
+                danger={action !== "unfreeze"}
+                {...save}
+              />
+            </form>
+          )}
+          <h3>{txt("安全记录", "Security history")}</h3>
+          {data?.events.map((e, i) => (
+            <div className="line" key={i}>
+              <span>{e.action}</span>
+              <small>{new Date(e.at).toLocaleString()}</small>
+            </div>
+          ))}
+        </>
+      )}
+    </Drawer>
+  );
+}
+export default function Customers({ refreshAt }: { refreshAt: number }) {
+  const [id, open] = useState(""),
+    [version, refresh] = useState(0),
+    [cursors, page] = useState<string[]>([]),
+    [query, search] = useState("");
+  const { data, error } = useList<Customer[]>(
+    "customers" + (cursors.length ? "?after=" + cursors.at(-1) : ""),
+    refreshAt + version,
+  );
+  if (!data) return <Status error={error} />;
+  const rows = data.filter((r) =>
+    [r.nickname, r.email, r.id]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.toLowerCase()),
+  );
+  return (
+    <section className="commerce">
+      <div className="line">
+        <h2>{txt("客户目录", "Directory")}</h2>
+        <input
+          type="search"
+          value={query}
+          placeholder={txt("筛选本页客户", "Filter this page")}
+          onChange={(e) => search(e.target.value)}
+        />
+      </div>
+      <div className="table-card">
+        {!rows.length && (
+          <p className="commerce-empty">
+            {txt("暂无匹配的客户", "No matching customers")}
+          </p>
+        )}
+        {rows.map((r) => (
+          <button
+            key={r.id}
+            className="commerce-row"
+            onClick={() => open(r.id)}
+          >
+            <span>
+              <strong>{r.nickname || r.email}</strong>
+              <small>{r.nickname ? r.email : r.id.slice(0, 8)}</small>
+            </span>
+            <span>
+              {r.locale} · {r.timezone}
+            </span>
+            <small>
+              {r.enrolled ? "TOTP · " : ""}
+              {r.verified
+                ? txt("已验证", "Verified")
+                : txt("待验证", "Pending")}
+            </small>
+            <Pill tone={r.frozen ? "warn" : "ok"}>
+              {r.frozen ? txt("已冻结", "Frozen") : txt("正常", "Active")}
+            </Pill>
+          </button>
+        ))}
+      </div>
+      <div className="actions">
+        {!!cursors.length && (
+          <Button variant="outline" onClick={() => page(cursors.slice(0, -1))}>
+            {txt("上一页", "Previous")}
+          </Button>
+        )}
+        {data.length === 100 && (
+          <Button
+            variant="outline"
+            onClick={() => page([...cursors, data.at(-1)!.id])}
+          >
+            {txt("下一页", "Next")}
+          </Button>
+        )}
+      </div>
+      {id && (
+        <Detail
+          id={id}
+          refreshAt={refreshAt}
+          close={() => open("")}
+          done={() => {
+            open("");
+            refresh((x) => x + 1);
+          }}
+        />
+      )}
+    </section>
+  );
+}

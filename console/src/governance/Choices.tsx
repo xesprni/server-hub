@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { txt } from "../locale";
+import { useAccess } from "../shell/Access";
 import { nav } from "../navigation";
 import { permissionName } from "../presentation/operations";
 
@@ -18,10 +19,33 @@ export function Choices({
   label: string;
   caps?: string[];
 }) {
+  const { me } = useAccess();
+  const commerce = me?.commerce;
   const menus = name === "menus";
   const options = menus
-    ? nav.map(([k]) => String(k)).filter((k) => !k.includes("/"))
-    : (caps ?? permissions);
+    ? [
+        ...nav.map(([k]) => String(k)).filter((k) => !k.includes("/")),
+        ...(commerce ? ["commerce.products", "commerce.customers"] : []),
+      ]
+    : (caps ?? [
+        ...permissions,
+        ...(commerce
+          ? [
+              "commerce.brand.read",
+              "commerce.brand.write",
+              "commerce.brand.publish",
+              "commerce.products.read",
+              "commerce.products.write",
+              "commerce.products.publish",
+              "commerce.pricing.write",
+              "commerce.customers.read",
+              "commerce.customers.pii",
+              "commerce.customers.restrict",
+              "commerce.customers.review",
+              "commerce.sessions.revoke",
+            ]
+          : []),
+      ]);
   const [selected, change] = useState(
     values.filter((k) => !caps || caps.includes(k)),
   );
@@ -52,7 +76,7 @@ export function Choices({
               }
             />
             {menus
-              ? (nav.find(([id]) => id === k)?.[1] ?? k)
+              ? (nav.find(([id]) => id === k)?.[1] ?? permissionName(k))
               : permissionName(k)}
           </label>
         ))}

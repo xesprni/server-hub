@@ -1,0 +1,120 @@
+import { useState } from "react";
+import { Plus, Package, Stamp } from "lucide-react";
+import { txt } from "../locale";
+import { useAccess } from "../shell/Access";
+import { Button } from "../ui/button";
+import { Pill } from "../ui/status";
+import { useList, dollars, type Shelf, type Item } from "./useCommerce";
+import { Status } from "./Shared";
+import { ProductDrawer } from "./ProductDrawer";
+import { Branding } from "./Branding";
+export default function Products({ refreshAt }: { refreshAt: number }) {
+  const { can } = useAccess();
+  const [brand, showBrand] = useState(!can("commerce.products.read"));
+  return (
+    <section className="commerce">
+      <nav className="context-tabs">
+        {can("commerce.products.read") && (
+          <Button
+            variant={brand ? "ghost" : "outline"}
+            aria-pressed={!brand}
+            onClick={() => showBrand(false)}
+          >
+            <Package />
+            {txt("套餐货架", "Plans")}
+          </Button>
+        )}
+        {can("commerce.brand.read") && (
+          <Button
+            variant={brand ? "outline" : "ghost"}
+            aria-pressed={brand}
+            onClick={() => showBrand(true)}
+          >
+            <Stamp />
+            {txt("站点品牌", "Branding")}
+          </Button>
+        )}
+      </nav>
+      {brand ? (
+        <Branding refreshAt={refreshAt} />
+      ) : (
+        <Catalog refreshAt={refreshAt} />
+      )}
+    </section>
+  );
+}
+function Catalog({ refreshAt }: { refreshAt: number }) {
+  const [revision, reload] = useState(0);
+  const { data, error } = useList<Shelf>("products", refreshAt + revision);
+  const [drawer, open] = useState<{ item?: Item }>();
+  const { can } = useAccess();
+  if (!data) return <Status error={error} />;
+  return (
+    <>
+      <div className="line">
+        <h2>
+          {txt("全部套餐", "All plans")} · {data.items.length}
+        </h2>
+        {can("commerce.products.write") && can("commerce.pricing.write") && (
+          <Button onClick={() => open({})}>
+            <Plus />
+            {txt("新增套餐", "New plan")}
+          </Button>
+        )}
+      </div>
+      <div className="table-card">
+        {!data.items.length && (
+          <p className="commerce-empty">
+            {txt(
+              "尚无套餐。创建前请先配置节点组。",
+              "No plans yet. Configure a node group first.",
+            )}
+          </p>
+        )}
+        {data.items.map((i) => (
+          <button
+            key={i.id}
+            className="commerce-row"
+            onClick={() => open({ item: i })}
+          >
+            <span>
+              <strong>
+                {i.product.translations[txt("zh-CN", "en")]?.title}
+              </strong>
+              <small>
+                {i.product.slug} · {i.product.group_code}
+              </small>
+            </span>
+            <span>
+              {i.product.quota_gb} GB
+              <small>
+                {i.product.devices} {txt("台设备", "devices")}
+              </small>
+            </span>
+            <span>
+              {i.product.prices.map((p) => (
+                <small key={p.months}>
+                  {p.months} {txt("个月", "mo")} · USD {dollars(p.minor)}
+                </small>
+              ))}
+            </span>
+            <Pill tone={i.listed ? "ok" : "missing"}>
+              {i.listed ? txt("在售", "Live") : txt("未上架", "Unlisted")}
+            </Pill>
+          </button>
+        ))}
+      </div>
+      {drawer && (
+        <ProductDrawer
+          item={drawer.item}
+          shelf={data}
+          close={() => open(undefined)}
+          done={() => {
+            open(undefined);
+            reload((n) => n + 1);
+          }}
+        />
+      )}
+    </>
+  );
+}

@@ -74,6 +74,13 @@ const domains = [
       ),
     ],
   },
+  {
+    name: txt("商业运营", "Commerce"),
+    entries: [
+      entry(txt("商品与套餐", "Products & plans"), tab("commerce/plans")),
+      entry(txt("客户管理", "Customers"), tab("commerce/customers")),
+    ],
+  },
 ];
 
 export function capability(me: Account | undefined, permission: string) {
@@ -86,6 +93,15 @@ export function capability(me: Account | undefined, permission: string) {
 export function canVisit(me: Account | undefined, key: string) {
   const item = nav.find(([id]) => id === key);
   if (!me || !item || !capability(me, item[2])) return false;
+  if (key.startsWith("commerce/"))
+    return (
+      me.commerce === true &&
+      !me.scope &&
+      (!me.menus?.length ||
+        me.menus.includes(
+          key === "commerce/plans" ? "commerce.products" : "commerce.customers",
+        ))
+    );
   if (key === "alerts" && !capability(me, "monitor")) return false;
   if (key === "display-grants" && me.display !== true) return false;
   if (me.scope && (key === "subscriptions" || key.startsWith("routing")))

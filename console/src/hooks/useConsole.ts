@@ -36,7 +36,11 @@ export function useConsole() {
   const [, render] = useState(0);
   const [, first = "", detail = ""] = location.pathname.split("/");
   const route =
-    first === "routing" && detail === "sources" ? "routing/sources" : first;
+    first === "commerce"
+      ? first + "/" + detail
+      : first === "routing" && detail === "sources"
+        ? "routing/sources"
+        : first;
   const can = (p: string) => capability(me, p);
   const pages = nav.filter(([key]) => canVisit(me, key));
   const requested = nav.find(([key]) => key === route);
@@ -80,7 +84,9 @@ export function useConsole() {
     if (!pages.length || denied) return;
     try {
       const data =
-        page.startsWith("routing") || view === "reports"
+        page.startsWith("commerce/") ||
+        page.startsWith("routing") ||
+        view === "reports"
           ? []
           : overview || view === "channels"
             ? await monitoring.snapshot(
@@ -202,7 +208,14 @@ export function useConsole() {
   // A long-lived routing editor must not retain eligible subscriptions or a
   // preview after a session loses its menu, role or group membership.
   useEffect(() => {
-    if (!me || !(page.startsWith("routing") || page === "subscriptions"))
+    if (
+      !me ||
+      !(
+        page.startsWith("commerce/") ||
+        page.startsWith("routing") ||
+        page === "subscriptions"
+      )
+    )
       return;
     const controller = new AbortController();
     let ticket = 0;
