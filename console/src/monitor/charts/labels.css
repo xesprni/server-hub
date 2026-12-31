@@ -68,13 +68,6 @@
 .chart-stage:not(.is-live) :is(.wave, .impulses) {
   transition: d var(--dur-fast) var(--ease-standard);
 }
-.carrier-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.carrier-head-left {
-  flex-wrap: wrap;
-}
 .traffic-quota-grid .panel {
   min-width: 0;
 }

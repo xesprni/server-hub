@@ -117,10 +117,19 @@ export function Canvas({
     (cursor != null && items.length === 1 && controls.read(items[0])
       ? highlightAt(items[0].points, cursor)
       : cursor);
-  const label = (n: number) =>
-    inspector || unit.startsWith("B")
-      ? show(n, unit)
-      : format(n, unit === "%" ? "%" : "");
+  const label = (n: number) => {
+    if (inspector || unit.startsWith("B")) return show(n, unit);
+    // Keep the latency axis inside its gutter without moving the plot.
+    if (unit.trim() === "ms" && (n >= 1e5 || (n > 0 && n < 0.1))) {
+      const tick = n.toExponential(1).replace(".0e", "e").replace("e+", "e");
+      return tick.length > 5 ? (
+        <tspan textLength={box.left - 6} lengthAdjust="spacingAndGlyphs">
+          {tick}
+        </tspan>
+      ) : tick;
+    }
+    return format(n, unit === "%" ? "%" : "");
+  };
   return (
     <div
       ref={ref}

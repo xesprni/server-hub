@@ -110,19 +110,20 @@ export function Paths({
                 >
                   <div className="carrier-card-head">
                     <div className="carrier-head-left">
-                      <span
-                        className="carrier-swatch"
-                        style={{ background: l.latency.color }}
-                      />
-                      <span className="carrier-title">{l.name}</span>
+                      <span className="carrier-identity">
+                        <span
+                          className="carrier-swatch"
+                          style={{ background: l.latency.color }}
+                        />
+                        <span className="carrier-title">{l.name}</span>
+                        {l.id.toLowerCase() !== l.name.toLowerCase() && (
+                          <span className="carrier-code">{lineCode(l.id)}</span>
+                        )}
+                      </span>
                       {l.latency.threshold != null && (
                         <span className="header-note">
-                          {txt("阈值", "Limit")} {l.latency.threshold} ms
-                        </span>
-                      )}
-                      {l.id.toLowerCase() !== l.name.toLowerCase() && (
-                        <span className="carrier-code truncate">
-                          {lineCode(l.id)}
+                          {txt("阈值", "Limit")}{" "}
+                          <span>{l.latency.threshold}</span> ms
                         </span>
                       )}
                       <Pill

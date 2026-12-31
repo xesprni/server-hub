@@ -33,11 +33,61 @@
   background: var(--bg-well);
   border-bottom: 1px solid var(--border-subtle);
 }
+/* Share the heading and both plot rows, even for a long custom path name. */
+.carrier-card {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+.carrier-card > .carrier-card-head {
+  container-type: inline-size;
+  padding-block: 8px;
+}
 .carrier-head-left {
+  flex: 1;
+  align-self: stretch;
+  display: grid;
+  /* Keep status and limit changes independent of the name track. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 5rem;
+  align-items: center;
+  gap: 2px 5px;
+  min-width: 0;
+}
+.carrier-identity {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.carrier-head-left .status-pill {
+  grid-area: 1 / -2;
+  justify-self: end;
+}
+.carrier-head-left .header-note {
+  font-size: var(--text-2xs);
+  line-height: 1.3;
+  min-height: 2lh;
+  align-content: center;
+  text-align: center;
+  text-wrap: balance;
+}
+.carrier-head-left .header-note span {
+  word-break: break-all;
+}
+@container (width < 17.75rem) {
+  .carrier-head-left {
+    grid-template-columns: minmax(0, 1fr) 5rem;
+  }
+  .carriers-grid:has(.header-note) .carrier-head-left {
+    grid-template-rows: 1fr minmax(calc(1.3 * var(--text-2xs)), auto);
+  }
+  .carrier-head-left .header-note {
+    grid-column: 1 / -1;
+    min-height: 0;
+    text-align: left;
+    padding-inline-start: clamp(0px, 100cqi - 12.5rem, 14px);
+  }
 }
 .carrier-swatch {
   width: 9px;
@@ -49,7 +99,6 @@
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--ink-primary);
-  white-space: nowrap;
 }
 .carrier-code {
   font-family: var(--font-mono);
