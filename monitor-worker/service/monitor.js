@@ -265,7 +265,7 @@ export class Monitor {
       return this.draining;
     }
     this.draining = (async () => {
-      let left = 2;
+      let left = 4;
       try {
         do {
           this.more = false;

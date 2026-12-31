@@ -78,13 +78,24 @@ export async function runQueue(m) {
     prev = await m.state.archiveRetry();
   const gate = { closed: prev?.retry > at, failed: false };
   const process = async (jobs, cold) => {
+    // A single target's initial deliveries preserve failure / recovery order.
+    // Independent targets can still send in parallel. Retries retain their own deadlines.
+    const groups = new Map();
+    for (const entry of jobs) {
+      const source = entry[1].event.source;
+      if (!groups.has(source)) groups.set(source, []);
+      groups.get(source).push(entry);
+    }
+    const pending = Array.from(groups.values());
     const work = async () => {
-      while (jobs.length && (!cold || !gate.closed)) {
-        const [key, job] = jobs.shift();
-        try {
-          await deliver(m, key, job, gate, cold);
-        } catch {
-          console.warn("delivery checkpoint pending");
+      while (pending.length && (!cold || !gate.closed)) {
+        for (const [key, job] of pending.shift()) {
+          if (cold && gate.closed) break;
+          try {
+            await deliver(m, key, job, gate, cold);
+          } catch {
+            console.warn("delivery checkpoint pending");
+          }
         }
       }
     };

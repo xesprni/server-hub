@@ -176,15 +176,22 @@ export class State {
   async saveSample(host, cfg, stats, events, related = []) {
     const writes = { ["host:" + host]: { ...cfg, stats } };
     for (const [peer, value] of related) writes["host:" + peer] = value;
-    for (const event of events)
-      writes[queueKey(event.at, event.id)] = {
-        event,
-        channels: {},
-        attempt: 0,
-      };
     if (events.length) {
-      const size = (await this.store.get("queued")) || 0;
+      // Same-second UUID order can put a recovery before its initial alert.
+      // The DO ingress gate serializes this read with the next checkpoint.
+      const meta = await this.store.get(["queued", "notificationSequence"]);
+      const size = meta.get("queued") || 0;
       if (size + events.length > 2048) return false;
+      let sequence = meta.get("notificationSequence") || 0;
+      for (const event of events) {
+        const ordered = String(++sequence).padStart(16, "0") + ":" + event.id;
+        writes[queueKey(event.at, ordered)] = {
+          event,
+          channels: {},
+          attempt: 0,
+        };
+      }
+      writes.notificationSequence = sequence;
       writes.queued = size + events.length;
     }
     const keys = Object.keys(writes);
