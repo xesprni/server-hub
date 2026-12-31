@@ -90,7 +90,7 @@
     opacity: 0;
   }
 }
-@media (max-width: 767px) {
+@media (width < 768px) {
   .hub-drawer {
     top: auto;
     max-height: 90dvh;

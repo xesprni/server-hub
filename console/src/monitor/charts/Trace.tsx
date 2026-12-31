@@ -1,6 +1,6 @@
 import { memo, useId } from "react";
 import type { Plot } from "../../series";
-import { geometry, plottedAt } from "../../chart";
+import { geometry, plottedAt, readingAt } from "../../chart";
 import { missing } from "./model";
 export type Box = {
   w: number;
@@ -34,7 +34,7 @@ export const Trace = memo(function Trace({
     { points, color, threshold, loss } = plot,
     { x, y } = scale(b);
   const { path, dots } = geometry(points, b.from, b.to, b.max);
-  const last = points.at(-1);
+  const last = readingAt(points);
   const stroke = (v: number) =>
     v >= 100
       ? "var(--status-crit)"

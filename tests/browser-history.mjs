@@ -71,6 +71,7 @@ try {
   const live = p.locator(".range-scroll .segmented-btn").first();
   await live.click();
   await p.waitForFunction(() => window.socket?.readyState === 1);
+  await checkLiveGuides(p);
   const push = async (gpu) =>
     p.evaluate((gpu) => {
       const frame = {
@@ -215,4 +216,118 @@ try {
   console.log("PASS invalid dates never reach the query string");
 } finally {
   await b.close();
+}
+
+// Use a 30-second cadence so 12 CSS pixels lie in a single sample bucket.
+async function checkLiveGuides(p) {
+  await p.setViewportSize({ width: 1440, height: 1000 });
+  await p.locator(".wide-chart-toggle").click();
+  const link = p.getByRole("switch");
+  const stages = p.locator(".carriers-grid .chart-stage");
+  const a = stages.first(),
+    b = stages.nth(2);
+  const epoch = Math.floor(Date.now() / 1000) - 6000;
+  const feed = async (start, end = start) =>
+    p.evaluate(
+      ({ start, end, epoch }) => {
+        for (let i = start; i <= end; i++) {
+          const sources = i >= 111 && i < 119 ? ["cu"] : ["ct", "cu"];
+          const samples = sources.map((source) => ({
+            source,
+            value: i + 10,
+            detail: { loss: 0 },
+          }));
+          window.socket.dispatchEvent(
+            new MessageEvent("message", {
+              data: JSON.stringify({ at: epoch + 30 * i, samples }),
+            }),
+          );
+        }
+      },
+      { start, end, epoch },
+    );
+  await feed(0, 30);
+  await a.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const plot = async (el) =>
+    el.evaluate((n) => {
+      const r = n.querySelector(".chart-zero-line").getBoundingClientRect();
+      return { left: r.left, right: r.right, width: r.width, y: r.y - 10 };
+    });
+  const guide = (x) =>
+    p.waitForFunction(
+      ({ x }) => {
+        const line = document.querySelector(
+          ".carriers-grid .carrier-card:first-child .chart-crosshair-line",
+        );
+        return line && Math.abs(line.getBoundingClientRect().x - x) < 0.1;
+      },
+      { x },
+    );
+  const box = await plot(a),
+    x = Math.round(box.left + box.width / 2);
+  assert(box.width / 30 > 13);
+  for (const i of [0, 2]) {
+    if (i) await link.click();
+    await p.mouse.move(x - 6, box.y);
+    await guide(x - 6);
+    const time = async () =>
+      Number(await a.locator(".cross-tip").getAttribute("data-at"));
+    const start = await time();
+    await p.mouse.move(x + 6, box.y);
+    await guide(x + 6);
+    assert.equal(await time(), start);
+    for (const n of [1, 2]) {
+      await feed(30 + i + n);
+      await a
+        .locator('.cross-tip[data-at="' + (start + 30 * n) + '"]')
+        .waitFor();
+      await guide(x + 6);
+    }
+    assert.equal(await b.locator(".cross-tip").count(), i ? 1 : 0);
+  }
+  await link.click();
+  await p.mouse.move(box.left + (box.width * 4) / 30, box.y);
+  await p.mouse.down();
+  await p.mouse.move(box.left + (box.width * 14) / 30, box.y, { steps: 5 });
+  await p.mouse.up();
+  await link.click();
+  const other = await plot(b);
+  for (const [index, bound] of [
+    [3.8, box.left],
+    [14.2, box.right],
+  ]) {
+    await p.mouse.move(other.left + (other.width * index) / 30, other.y);
+    await guide(bound);
+  }
+  await p.mouse.move(other.left + other.width / 2, other.y);
+  await a.locator(".cross-tip").waitFor({ state: "hidden" });
+  await link.click();
+  await p.getByRole("button", { name: "重置缩放" }).click();
+  // End both a local and a linked zoom in a synthetic gap on CT.
+  await feed(100, 130);
+  for (const source of [a, b]) {
+    if (source === b) await link.click();
+    const r = await plot(source);
+    await p.mouse.move(r.left + (r.width * 4) / 30, r.y);
+    await p.mouse.down();
+    await p.mouse.move(r.left + (r.width * 14) / 30, r.y, { steps: 5 });
+    await p.mouse.up();
+    await p.mouse.move(2, 2);
+    const latest = a.locator('circle[r="2.9"]');
+    await latest.waitFor();
+    const dot = await latest.boundingBox();
+    assert(Math.abs(dot.x + dot.width / 2 - box.left - box.width * 0.6) < 3);
+    const value = a.locator("xpath=..").locator(".chart-pane-value");
+    assert.equal(await value.innerText(), "120 ms");
+    await p.mouse.move(box.right - 5, box.y);
+    await a.locator(".cross-tip").waitFor();
+    assert.equal(await value.innerText(), "—");
+    await p.getByRole("button", { name: "重置缩放" }).click();
+  }
+  await link.click();
+  await p.locator(".wide-chart-toggle").click();
+  await p.setViewportSize({ width: 984, height: 1027 });
+  console.log(
+    "PASS same-bucket motion, rolling time, linked bounds and gap endpoints",
+  );
 }

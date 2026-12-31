@@ -83,6 +83,14 @@ try {
     for (const width of [1240, 1239, 768, 984]) {
       await resize(width);
       await check(width >= 1240);
+      assert.equal(
+        await p
+          .locator(".carriers-grid")
+          .evaluate(
+            (el) => getComputedStyle(el).gridTemplateColumns.split(" ").length,
+          ),
+        width >= 1240 ? 4 : 2,
+      );
     }
     const b = await trigger.boundingBox();
     await p.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
@@ -120,12 +128,26 @@ try {
       await resize(width);
       await check(false);
       const close = p.locator(".brand-row button");
-      for (const method of ["escape", "backdrop", "button"]) {
+      for (const method of ["escape", "blur", "nested", "backdrop", "button"]) {
         await trigger.tap();
         await p.locator('.nav-rail[role="dialog"]').waitFor();
         assert.equal(await trigger.getAttribute("aria-expanded"), "true");
         assert(await close.evaluate((el) => el === document.activeElement));
-        if (method === "escape") await p.keyboard.press("Escape");
+        if (method === "blur") {
+          await close.evaluate((el) => el.blur());
+          assert(
+            await p.evaluate(() => document.activeElement === document.body),
+          );
+        }
+        if (method === "nested") {
+          await p.locator(".nav-footer .nav-item").first().click();
+          await p.locator("dialog[open]").waitFor();
+          await p.keyboard.press("Escape");
+          await p.locator("dialog[open]").waitFor({ state: "hidden" });
+          assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+        }
+        if (["escape", "blur", "nested"].includes(method))
+          await p.keyboard.press("Escape");
         if (method === "backdrop") await p.touchscreen.tap(width - 10, 300);
         if (method === "button") await close.tap();
         await check(false);

@@ -1,3 +1,4 @@
+import { readPreference, savePreference } from "../../preferences";
 import { useEffect, useMemo, useState } from "react";
 import type { Plot } from "../../series";
 import { locate, timeline, type Marker } from "./timeline";
@@ -14,7 +15,7 @@ export function useCharts(
   waiting: boolean,
 ) {
   const [linked, setLinked] = useState(
-    () => localStorage.getItem(preference) === "true",
+    () => readPreference(preference) === "true",
   );
   const [windows, setWindows] = useState<Record<string, number[]>>({});
   const [selection, select] = useState<Selection>();
@@ -62,7 +63,11 @@ export function useCharts(
       cursor: current?.at,
       read: (item: Plot) =>
         sampleAt(item.points, current?.at, current?.observed),
-      guide: current?.guide,
+      // A linked sample may be inside this zoom while its pointer is just outside.
+      guide:
+        current?.guide == null
+          ? undefined
+          : Math.max(view.axis[0], Math.min(view.axis[1], current.guide)),
       brush: local ? selection.brush : undefined,
       move(marker?: Marker, brush?: Brush) {
         if (
@@ -74,7 +79,11 @@ export function useCharts(
           "fraction" in selection.marker
         ) {
           const next = locate(view, marker, live);
-          if (next.at === current?.at && current.observed === next.observed)
+          if (
+            next.at === current?.at &&
+            current.observed === next.observed &&
+            current.guide === next.guide
+          )
             return;
         }
         select((old) =>
@@ -113,7 +122,7 @@ export function useCharts(
     toggle() {
       select(undefined);
       setLinked(!linked);
-      localStorage.setItem(preference, String(!linked));
+      savePreference(preference, String(!linked));
     },
   };
 }

@@ -101,16 +101,6 @@ export function Layout({
         role={mobile ? "dialog" : undefined}
         aria-modal={mobile || undefined}
         inert={phone && !mobile}
-        onKeyDown={(e) => {
-          if (
-            mobile &&
-            e.key === "Escape" &&
-            !document.querySelector("dialog[open]")
-          ) {
-            e.preventDefault();
-            close();
-          }
-        }}
       >
         <div className="brand-row">
           <a href="/" aria-label={txt("主页", "Home")}>

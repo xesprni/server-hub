@@ -1,14 +1,15 @@
+import { readPreference, savePreference } from "../preferences";
 import { useSyncExternalStore } from "react";
 import { english } from "../locale";
 export const accents = ["cobalt", "alpine", "titanium", "amber"] as const;
 const root = document.documentElement,
   system = matchMedia("(prefers-color-scheme: dark)");
 function read() {
-  const saved = localStorage.getItem("hub.theme");
+  const saved = readPreference("hub.theme");
   const theme = accents.find((n) => n === saved) ?? "cobalt",
-    mode = localStorage.getItem("hub.mode") || "light",
+    mode = readPreference("hub.mode") || "light",
     dark = mode === "dark" || (mode === "system" && system.matches);
-  const reduced = localStorage.getItem("hub.reduced") === "true";
+  const reduced = readPreference("hub.reduced") === "true";
   Object.assign(root.dataset, {
     theme: dark ? "dark" : "light",
     accent: theme,
@@ -32,7 +33,7 @@ function apply() {
 }
 system.addEventListener("change", apply);
 export function setPreference(k: string, v: string) {
-  localStorage.setItem("hub." + k, v);
+  savePreference("hub." + k, v);
   if (k === "language") location.reload();
   else apply();
 }

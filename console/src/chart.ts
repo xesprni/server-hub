@@ -72,7 +72,12 @@ export function geometry(
 }
 
 export function readingAt<T extends Point>(data: T[], at?: number) {
-  if (at == null) return data.at(-1);
+  if (at == null) {
+    // A zoom may end within a synthetic gap. Keep real null observations.
+    for (let i = data.length - 1; i >= 0; i--)
+      if (!data[i].placeholder) return data[i];
+    return;
+  }
   let lo = 0,
     hi = data.length;
   while (lo < hi) {

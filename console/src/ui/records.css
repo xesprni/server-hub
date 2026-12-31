@@ -74,7 +74,7 @@
     white-space: normal;
   }
 }
-@media (max-width: 767px) {
+@media (width < 768px) {
   .record-table:is(.notifications, .audit-events) {
     max-height: none;
     background: none;
@@ -179,7 +179,7 @@
   color: var(--ink-primary);
 }
 
-@media (max-width: 767px) {
+@media (width < 768px) {
   .workspace form.traffic-filter {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

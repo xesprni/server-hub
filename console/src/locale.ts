@@ -1,7 +1,7 @@
+import { readPreference } from "./preferences.ts";
 // Only translate static UI strings. Host names, labels and API payloads stay verbatim.
 export const english =
-  typeof window !== "undefined" &&
-  localStorage.getItem("hub.language") === "en";
+  typeof window !== "undefined" && readPreference("hub.language") === "en";
 const translations = {
   长周期抽样: "Long-range samples",
   "凭据无效或会话已过期，请重新登录":

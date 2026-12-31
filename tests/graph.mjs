@@ -84,3 +84,19 @@ assert.equal(ceiling(199.9), 200);
 console.log(
   "PASS rolling cursor, exact links, sparse windows, independent zoom and stable live ticks",
 );
+
+const gap = timeline([item], [0, 70], [10, 50]).items[0].points;
+assert(gap.at(-1).placeholder);
+assert.equal(sampleAt(gap)?.at, 20);
+assert.equal(readingAt(gap)?.value, 20);
+assert.equal(sampleAt(gap, 40), undefined);
+assert.equal(
+  sampleAt(timeline([item], [0, 70], [25, 50]).items[0].points),
+  undefined,
+);
+const missingSample = { at: 24, value: null };
+assert.equal(
+  sampleAt([...gap.slice(0, -1), missingSample, gap.at(-1)]),
+  missingSample,
+);
+console.log("PASS zoomed gap edges, real missing samples and empty windows");

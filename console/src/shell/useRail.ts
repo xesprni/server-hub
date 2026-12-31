@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { readPreference, savePreference } from "../preferences";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 const desktop = matchMedia("(min-width: 768px)");
 const wide = matchMedia("(min-width: 1240px)");
@@ -16,20 +23,22 @@ type Preference = "open" | "compact";
 type Preferences = Partial<Record<"medium" | "desktop", Preference>>;
 const storage = "server-hub:rail-pref";
 function preferences(): Preferences {
-  // Carry the former single preference forward until a size is customized.
-  const legacy = localStorage.getItem("hub.rail");
-  const defaults: Preferences =
-    legacy === "compact" || legacy === "open"
-      ? { medium: legacy, desktop: legacy }
-      : {};
+  // The old control could only express a desktop choice.
+  const legacy = readPreference("hub.rail");
+  const result: Preferences = {};
+  if (legacy === "compact" || legacy === "open") result.desktop = legacy;
   try {
-    return {
-      ...defaults,
-      ...JSON.parse(localStorage.getItem(storage) ?? "{}"),
-    };
+    const values = JSON.parse(readPreference(storage) ?? "{}");
+    if (values && typeof values === "object" && !Array.isArray(values)) {
+      for (const tier of ["desktop", "medium"] as const) {
+        const value = values[tier];
+        if (value === "compact" || value === "open") result[tier] = value;
+      }
+    }
   } catch {
-    return defaults;
+    // Retain the legacy choice if the new preference is corrupt.
   }
+  return result;
 }
 
 export function useRail() {
@@ -52,11 +61,28 @@ export function useRail() {
     wasOpen.current = mobile;
   }, [mobile, phone]);
 
+  useEffect(() => {
+    if (!mobile) return;
+    const escape = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        event.repeat ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      event.preventDefault();
+      show(false);
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [mobile]);
+
   function toggle() {
     if (phone) return show(!drawer);
     const next: Preferences = { ...pref, [size]: compact ? "open" : "compact" };
     choose(next);
-    localStorage.setItem(storage, JSON.stringify(next));
+    savePreference(storage, JSON.stringify(next));
   }
   return {
     compact,
