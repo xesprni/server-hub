@@ -127,9 +127,8 @@ function App() {
               <div className="line">
                 <h1>
                   {selected
-                    ? (page === "hosts"
-                        ? txt("主机运维", "Host operations") + " · "
-                        : "") + (current?.name || current?.id || detail)
+                    ? (page === "releases" ? txt("发布 #", "Release #") : "") +
+                      (current?.name || current?.id || detail)
                     : state.view === "reports"
                       ? txt("原始报告明细", "Raw reports")
                       : state.view === "channels"

@@ -161,7 +161,8 @@ button.fleet-kpi {
   margin: 0;
   overflow-wrap: anywhere;
 }
-.attention {
+.attention,
+.data-table td.attention {
   color: var(--status-warn);
 }
 .interactive {
@@ -234,4 +235,33 @@ button.fleet-kpi {
 }
 .template-file:focus-within {
   outline: 2px solid var(--accent);
+}
+
+.release-record dl:not(.record-fields) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: 18px 32px;
+  padding: 10px 0 22px;
+  border-bottom: 1px solid var(--rule);
+}
+.release-record dt {
+  font-size: var(--text-xs);
+  color: var(--ink-tertiary);
+}
+.release-record dd {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.release-record .snapshot-details {
+  margin: 20px 0;
+  padding-block: 14px;
+  border-block: 1px solid var(--rule);
+}
+.release-record table summary,
+.snapshot-details > summary {
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+.release-record .scroll {
+  max-width: 100%;
 }

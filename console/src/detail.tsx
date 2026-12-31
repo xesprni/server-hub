@@ -1,3 +1,4 @@
+import { ReleaseSnapshot } from "./operations/ReleaseSnapshot";
 import { ReleaseActions } from "./operations/ReleaseActions";
 import { phrase, txt } from "./locale";
 import type { RecordItem } from "./models";
@@ -111,10 +112,14 @@ export function Detail({
                 )}
               </div>
             </details>
-          )}{" "}
+          )}
         </>
       )}
-      <Fields value={current} />
+      {page === "releases" ? (
+        <ReleaseSnapshot release={current} />
+      ) : (
+        <Fields value={current} />
+      )}
     </article>
   );
 }
