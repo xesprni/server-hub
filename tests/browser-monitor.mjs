@@ -45,7 +45,22 @@ try {
     });
     await p.goto(base + "/monitor");
     await p.locator("input[type=password]").fill(reader);
-    await click(label("登录"));
+    // Cards become visible before the fleet socket ticket is necessarily
+    // ready. Count starts as well, so a duplicate in flight cannot pass.
+    const isTicket = (r) =>
+      r.method() === "POST" &&
+      r.url() === hub + "/monitor-fleet-ticket" &&
+      r.frame() === p.mainFrame();
+    let started = 0;
+    p.on("request", (r) => {
+      if (isTicket(r)) started++;
+    });
+    const [ticket] = await Promise.all([
+      p.waitForResponse((r) => isTicket(r.request())),
+      click(label("登录")),
+    ]);
+    assert.equal(await ticket.finished(), null);
+    assert(ticket.ok());
     const cards = p.locator(".machine");
     await cards.first().waitFor();
     const n = await cards.count();
@@ -93,6 +108,7 @@ try {
     await p.getByLabel("搜索主机", { exact: true }).fill("");
     assert.equal(await cards.count(), n);
     assert.equal(requests.filter((x) => x === "/monitor-overview").length, 1);
+    assert.equal(started, 1);
     assert.equal(
       requests.filter((x) => x === "/monitor-fleet-ticket").length,
       1,
@@ -107,6 +123,12 @@ try {
     await p.getByRole("dialog").waitFor();
     await p.keyboard.press("Escape");
     await p.getByRole("dialog").waitFor({ state: "hidden" });
+    // The overview has now unmounted. Include requests started during exit.
+    assert.equal(started, 1);
+    assert.equal(
+      requests.filter((x) => x === "/monitor-fleet-ticket").length,
+      1,
+    );
     assert.equal(requests.filter((x) => x === "/metrics/trends").length, 1);
     if (width === 984) {
       const rects = await p
