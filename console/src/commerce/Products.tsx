@@ -45,7 +45,7 @@ export default function Products({ refreshAt }: { refreshAt: number }) {
 }
 function Catalog({ refreshAt }: { refreshAt: number }) {
   const [revision, reload] = useState(0);
-  const { data, error } = useList<Shelf>("products", refreshAt + revision);
+  const { data, error } = useList<Shelf>("products", refreshAt, revision);
   const [drawer, open] = useState<{ item?: Item }>();
   const { can } = useAccess();
   if (!data) return <Status error={error} />;

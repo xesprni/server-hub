@@ -61,23 +61,29 @@ export type Customer = {
   revision: number;
   at: string;
 };
-export function useList<T>(path: string, refresh: number) {
-  const [data, setData] = useState<T>();
-  const [error, setError] = useState("");
+export function useList<T>(path: string, refresh: number, mutation = 0) {
+  // Invalidate a committed mutation synchronously during render. A background
+  // revalidation of the same generation keeps an open operator draft intact.
+  const [result, set] = useState<{
+    path: string;
+    mutation: number;
+    data?: T;
+    error: string;
+  }>();
   useEffect(() => {
     const control = new AbortController();
-    setError("");
     request<T>("/commerce/" + path, undefined, "GET", undefined, control.signal)
-      .then(setData)
+      .then((data) => {
+        if (!control.signal.aborted) set({ path, mutation, data, error: "" });
+      })
       .catch((e) => {
-        if (!control.signal.aborted) {
-          setData(undefined);
-          setError(e.message);
-        }
+        if (!control.signal.aborted) set({ path, mutation, error: e.message });
       });
     return () => control.abort();
-  }, [path, refresh]);
-  return { data, error };
+  }, [path, refresh, mutation]);
+  return result?.path === path && result.mutation === mutation
+    ? result
+    : { data: undefined, error: "" };
 }
 export function useWrite(done: () => void) {
   const [busy, setBusy] = useState(false),

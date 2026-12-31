@@ -100,7 +100,8 @@ export default function Customers({ refreshAt }: { refreshAt: number }) {
     [query, search] = useState("");
   const { data, error } = useList<Customer[]>(
     "customers" + (cursors.length ? "?after=" + cursors.at(-1) : ""),
-    refreshAt + version,
+    refreshAt,
+    version,
   );
   if (!data) return <Status error={error} />;
   const rows = data.filter((r) =>

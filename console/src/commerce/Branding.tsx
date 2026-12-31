@@ -44,7 +44,7 @@ export function Branding({ refreshAt }: { refreshAt: number }) {
   const { can, me } = useAccess();
   const [reload, bump] = useState(0),
     [action, open] = useState<Action>();
-  const { data, error } = useList<Brands>("brand", refreshAt + reload);
+  const { data, error } = useList<Brands>("brand", refreshAt, reload);
   const write = useWrite(() => {
     open(undefined);
     bump((n) => n + 1);

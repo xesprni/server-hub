@@ -86,7 +86,28 @@ try {
   await button(drawer, "编辑套餐").click();
   assert.equal(await input(drawer, "group").inputValue(), HOSTED_GROUP);
   await fill(drawer, "usd1", "3.21");
+  let resume;
+  const delayed = new Promise((resolve) => {
+    resume = resolve;
+  });
+  await operator.route(
+    hub + "/commerce/products",
+    async (r) => {
+      await delayed;
+      await r.continue();
+    },
+    { times: 1 },
+  );
+  const pending = operator.waitForRequest(hub + "/commerce/products");
   await save(drawer, "保存套餐");
+  await pending;
+  assert.equal(
+    await row.count(),
+    0,
+    "The previous product revision must not be clickable during reload",
+  );
+  resume();
+
   await row.getByText(/3\.21/).waitFor();
   await row.click();
   await button(drawer, "删除").click();
