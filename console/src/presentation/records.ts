@@ -37,6 +37,8 @@ export function domain(row: Row, page = "") {
     ("action" in row && "actor" in row && "result" in row && "at" in row)
   )
     return "audit-events";
+  if ("kernel_running" in row && "protocol" in row && "release_floor" in row)
+    return "nodes";
   if ("estimatedBytes" in row && "streams" in row) return "usage";
   return page;
 }
@@ -112,7 +114,8 @@ export function present(
   if (value == null || value === "") return plain("—");
   if (key === "changed" && "quota" in row && "nodes" in row)
     return plain(localTime(value));
-  if (dates.has(key)) return plain(localTime(value));
+  if (dates.has(key) || (area === "nodes" && key === "synced"))
+    return plain(localTime(value));
   if (typeof value === "boolean") {
     const text = value ? phrase("是") : phrase("否");
     if (!healthKeys.has(key)) return plain(text);

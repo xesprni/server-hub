@@ -1,7 +1,7 @@
 import { phrase, txt } from "../locale";
 import type { Row } from "../models";
 import { domain, present } from "../presentation/records";
-import { heading } from "../presentation/headings";
+import { heading, nodeFields } from "../presentation/headings";
 import { zone, type DisplayValue } from "../presentation/terms";
 import { Pill } from "./status";
 
@@ -89,7 +89,12 @@ export function Fields({
           );
           return (
             <div key={key}>
-              <dt>{heading(key, area)}</dt>
+              <dt>
+                {heading(key, area)}
+                {area === "nodes" && Object.hasOwn(nodeFields, key) && (
+                  <code className="field-key">{key}</code>
+                )}
+              </dt>
               <dd>
                 {nested && depth > 0 ? (
                   <details>

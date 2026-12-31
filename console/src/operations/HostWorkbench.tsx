@@ -1,5 +1,5 @@
 import { lazyChunk } from "../ui/ChunkBoundary";
-import { useState } from "react";
+import { useState, useRef, useLayoutEffect } from "react";
 import { HostSwitch, switchUrl } from "./HostSwitch";
 import { Rocket } from "lucide-react";
 import { phrase, txt } from "../locale";
@@ -65,6 +65,7 @@ export default function HostWorkbench({
       (!h.revoked &&
         h.caps.includes("monitor") &&
         h.policy.includes("monitor")));
+  const tabBar = useRef<HTMLElement>(null);
   const editAlerts = monitor && canOpen("alerts");
   const billing = monitor && canOpen("billing");
   const editBilling = billing && can("rules");
@@ -99,6 +100,16 @@ export default function HostWorkbench({
       ? requested
       : page;
 
+  useLayoutEffect(() => {
+    const nav = tabBar.current;
+    const selected = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !selected || nav.scrollWidth <= nav.clientWidth) return;
+    const box = nav.getBoundingClientRect(),
+      item = selected.getBoundingClientRect();
+    // Reveal deep-linked tabs without scrolling the rest of the document.
+    if (item.right > box.right) nav.scrollLeft += item.right - box.right;
+    else if (item.left < box.left) nav.scrollLeft += item.left - box.left;
+  }, [active]);
   return (
     <article className="host-workbench">
       {dialog}
@@ -171,6 +182,7 @@ export default function HostWorkbench({
       )}
       <nav
         className="context-tabs"
+        ref={tabBar}
         aria-label={txt("主机工作台", "Host workspace")}
       >
         {tabs.map((t) => {

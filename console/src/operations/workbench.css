@@ -211,3 +211,17 @@
     line-height: 1.45;
   }
 }
+
+@media (width < 768px) {
+  .host-workbench .context-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+  }
+  .host-workbench .context-tabs a {
+    flex: none;
+    margin-bottom: 0;
+    outline-offset: -2px;
+  }
+}

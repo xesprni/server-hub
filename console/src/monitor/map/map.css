@@ -3,6 +3,8 @@
 .map-shell {
   display: grid;
   scroll-margin-top: 12px;
+  /* Keep transformed map layers from extending the document below the sticky rail. */
+  contain: layout paint;
   grid-template-columns: minmax(0, 1fr) 310px;
   gap: 16px;
   align-items: start;

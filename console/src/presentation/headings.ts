@@ -197,7 +197,16 @@ const labels: Record<string, string> = {
   failures: txt("失败次数", "Failures"),
   retry: txt("下次重试", "Next retry"),
 };
+export const nodeFields: Record<string, string> = {
+  kernel_running: txt("内核运行状态", "Kernel running"),
+  protocol: txt("协议", "Protocol"),
+  release_floor: txt("发布编号下界", "Release ID floor"),
+  synced: txt("最近同步时间", "Last synchronization"),
+};
+
 export function heading(key: string, area = "") {
+  if (area === "nodes" && Object.hasOwn(nodeFields, key))
+    return nodeFields[key];
   if (area === "traffic" || area === "quota-events") {
     if (key === "up") return txt("上行（字节）", "Upload (B)");
     if (key === "down") return txt("下行（字节）", "Download (B)");
