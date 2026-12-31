@@ -1,3 +1,4 @@
+import { routingReturn } from "./HistoryNavigation";
 import { useEffect, useState } from "react";
 import {
   GitBranch,
@@ -380,7 +381,9 @@ export function SourcesPage({ store }: { store: Store }) {
           </p>
         </div>
         <div className="rt-actions">
-          <a href="/routing">{t("返回分流规则", "Back to routing")}</a>
+          <a href={routingReturn(location.search)}>
+            {t("返回分流规则", "Back to routing")}
+          </a>
           {sources.manage && (
             <Button onClick={() => setEditor(null)}>
               <Plus />

@@ -4,7 +4,8 @@ import {
   GroupSummary,
 } from "./groups/Workbench";
 import { targets, nameOf, templates } from "./groups/schema";
-import { useState, useEffect } from "react";
+import { usePlanLocation, useHistoryNavigation } from "./HistoryNavigation";
+import { useState, useEffect, useRef } from "react";
 import {
   Eye,
   Link2,
@@ -207,16 +208,16 @@ function Workbench({
   const vector = store.sources.items
     .map((s) => [s.id, s.revision, s.version, s.enabled].join(":"))
     .join("|");
-  const [show, view] = useState(
-      new URLSearchParams(location.search).get("view") === "groups",
-    ),
-    [focus, pickGroup] = useState(""),
-    [diagnostic, diagnose] = useState(false),
+  const [diagnostic, diagnose] = useState(false),
     [conflict, stale] = useState(false);
-  const jump = (id: string) => {
-    pickGroup(id);
-    view(true);
-  };
+  const session = useRef(true);
+  const browser = useHistoryNavigation();
+  useEffect(
+    () => () => {
+      session.current = false;
+    },
+    [],
+  );
   const result = usePreview(
     plan,
     vector + store.epoch + store.sources.merged,
@@ -227,6 +228,18 @@ function Workbench({
     plan.enabled !== initial.enabled ||
     plan.group !== initial.group ||
     JSON.stringify(plan.spec) !== JSON.stringify(initial.spec);
+  const {
+    show,
+    view,
+    focus,
+    pick: pickGroup,
+    entry,
+  } = usePlanLocation(plan, initial, dirty, store.plans[0]?.id || 0);
+  const jump = pickGroup;
+  useEffect(() => {
+    diagnose(false);
+    pick(undefined);
+  }, [entry]);
   const outdated =
     conflict || (initial.id === plan.id && initial.revision > plan.revision);
   const health =
@@ -284,10 +297,11 @@ function Workbench({
         if ((err as { status?: number }).status === 409) stale(true);
         throw err;
       }
+      if (!session.current) return;
       edit({ ...updated, conflicts: [] });
       message(t("方案已保存", "Plan saved"));
       store.reload();
-      select(updated.id);
+      if (!plan.id) select(updated.id);
     });
   return (
     <>
@@ -302,23 +316,18 @@ function Workbench({
         </div>
         <Status health={health} />
       </div>
+      {dirty && (
+        <div className="rt-dirty" role="status">
+          {t(
+            "有未保存更改 · 仅留在本页",
+            "Unsaved changes · kept on this page only",
+          )}
+        </div>
+      )}
       {outdated && (
         <div role="alert" className="pg-stale rt-bar">
           {t("并发修订冲突 · 需刷新", "Concurrent revision · refresh required")}
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (
-                window.confirm(
-                  t(
-                    "刷新会放弃本页未保存的修改。",
-                    "Reloading discards unsaved edits.",
-                  ),
-                )
-              )
-                location.reload();
-            }}
-          >
+          <Button variant="outline" onClick={browser.reload}>
             {t("刷新至最新修订", "Reload latest revision")}
           </Button>
         </div>
@@ -1087,13 +1096,28 @@ export function Plans({
     revision: number;
     health?: Health;
   }>();
-  const [id, select] = useState<number | undefined>(
-      Number(new URLSearchParams(location.search).get("plan")) || undefined,
-    ),
-    fresh = id === 0;
+  const { query, navigate } = useHistoryNavigation();
+  const fresh = query.get("plan") === "new" && store.sources.write;
+  const id = fresh ? 0 : Number(query.get("plan")) || undefined;
+  const select = (value: number) => {
+    if (value === p?.id) return;
+    navigate({
+      tab: "plans",
+      plan: value ? String(value) : "new",
+      pg: "",
+      view: value ? query.get("view") || "" : "",
+    });
+  };
+  const saved = (value: number) =>
+    navigate({ tab: "plans", plan: String(value), pg: "" }, true);
   const p = fresh
     ? blank(store.sources.groups[0] || "")
-    : store.plans.find((x) => x.id === id) || store.plans[0];
+    : id
+      ? store.plans.find((x) => x.id === id)
+      : store.plans[0];
+  useEffect(() => {
+    if (!p) document.title = t("分流规则", "Proxy routing") + " · Server Hub";
+  }, [p]);
   return (
     <>
       <div className="rt-bar">
@@ -1101,7 +1125,7 @@ export function Plans({
           <Layers3 size={17} /> {t("业务方案", "Routing plans")}
         </h2>
         {store.sources.write && (
-          <Button variant="outline" onClick={() => select(0)}>
+          <Button variant="outline" disabled={fresh} onClick={() => select(0)}>
             <Plus />
             {t("新建方案", "New plan")}
           </Button>
@@ -1123,7 +1147,7 @@ export function Plans({
             <Status
               health={
                 store.sources.write &&
-                item.id === p.id &&
+                item.id === p?.id &&
                 presentation?.id === item.id &&
                 presentation.revision === item.revision
                   ? presentation.health
@@ -1156,14 +1180,19 @@ export function Plans({
           store={store}
           initial={p}
           issue={issue}
-          select={select}
+          select={saved}
         />
       ) : (
         <div className="rt-empty rt-card">
-          {t(
-            "先创建方案，选择一个或多个已验证的来源。",
-            "Create a plan and choose one or more verified sources.",
-          )}
+          {id
+            ? t(
+                "无法打开此方案，请选择可用方案。",
+                "This plan is unavailable. Choose another.",
+              )
+            : t(
+                "先创建方案，选择一个或多个已验证的来源。",
+                "Create a plan and choose one or more verified sources.",
+              )}
         </div>
       )}
     </>

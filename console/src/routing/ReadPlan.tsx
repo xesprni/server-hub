@@ -2,7 +2,8 @@ import { Switch, GroupSummary, Workbench } from "./groups/Workbench";
 import { templates, nameOf } from "./groups/schema";
 import { Status } from "./Status";
 import { PolicyView } from "./Policy";
-import { useState } from "react";
+import { usePlanLocation } from "./HistoryNavigation";
+import { useState, useEffect } from "react";
 import { Eye, FileText } from "lucide-react";
 import { txt as t } from "../locale";
 import { Button } from "../ui/button";
@@ -27,11 +28,17 @@ export function ReadPlan({ plan, store }: { plan: Plan; store: Store }) {
     store.sources.items.map((x) => [x.id, x.version, x.revision]),
   );
   const state = usePreview(plan, vector + store.epoch, q, true);
-  const [show, view] = useState(
-      new URLSearchParams(location.search).get("view") === "groups",
-    ),
-    [focus, pick] = useState(""),
-    [diagnostic, diagnose] = useState(false);
+  const { show, view, focus, pick, entry } = usePlanLocation(
+    plan,
+    plan,
+    false,
+    store.plans[0]?.id || 0,
+  );
+  const [diagnostic, diagnose] = useState(false);
+  useEffect(() => {
+    diagnose(false);
+    inspect(undefined);
+  }, [entry]);
   return (
     <>
       <div className="rt-card rt-pad rt-bar">
@@ -235,13 +242,7 @@ export function ReadPlan({ plan, store }: { plan: Plan; store: Store }) {
           </div>
           <div className="rt-card rt-pad">
             <h2>{t("策略组与默认出口", "Policy destinations")}</h2>
-            <GroupSummary
-              spec={spec}
-              pick={(id) => {
-                pick(id);
-                view(true);
-              }}
-            />
+            <GroupSummary spec={spec} pick={pick} />
             {!spec.proxyGroups &&
               planPolicies(spec).map((k) => (
                 <div className="rt-matrix" key={k}>

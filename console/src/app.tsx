@@ -4,6 +4,7 @@ import { StreamNotice } from "./ui/StreamNotice";
 import { Billing } from "./governance/Billing";
 import { Alerts, AlertTabs } from "./governance/Alerts";
 import { phrase, txt } from "./locale";
+import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Plus } from "lucide-react";
 import { Layout } from "./shell/Layout";
@@ -49,6 +50,20 @@ function App() {
     next,
     login,
   } = state;
+  useEffect(() => {
+    if (!me)
+      document.title = txt("Server Hub · 运维台", "Server Hub · Console");
+    else if (state.denied)
+      document.title = txt("无权访问此页面", "Access denied") + " · Server Hub";
+    else if (!page.startsWith("routing"))
+      document.title = [
+        selected && (current?.name || detail),
+        title,
+        "Server Hub",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+  }, [me, state.denied, page, selected, current?.name, detail, title]);
   if (!me) return <Login {...{ busy, error, login }} />;
   if (state.denied)
     return (

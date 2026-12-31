@@ -18,8 +18,21 @@ import { History } from "./History";
 import { PickSource, Badge } from "./Common";
 import { type Store, type Tab, errorText, n } from "./model";
 import "./routing.css";
+import {
+  HistoryNavigation,
+  useHistoryNavigation,
+  page,
+  routingReturn,
+} from "./HistoryNavigation";
 
-export function Routing({
+export function Routing(props: Parameters<typeof Workspace>[0]) {
+  return (
+    <HistoryNavigation>
+      <Workspace {...props} />
+    </HistoryNavigation>
+  );
+}
+function Workspace({
   sourcesOnly,
   refreshAt,
   canSubscribe,
@@ -28,27 +41,51 @@ export function Routing({
   refreshAt: number;
   canSubscribe: boolean;
 }) {
-  const query = new URLSearchParams(location.search);
+  const { query, navigate, entry } = useHistoryNavigation();
   const sub =
     canSubscribe && /^[1-9]\d*$/.test(query.get("subscription") || "")
       ? Number(query.get("subscription"))
       : undefined;
-  const initial = query.get("tab") || "";
-  const [tab, open] = useState<Tab>(
-    sub
-      ? "links"
-      : ["links", "history", "catalog"].includes(initial)
-        ? (initial as Tab)
-        : "plans",
-  );
+  const tab = page(query);
+  const source = Number(query.get("source")) || 0;
+  const pick = (id: number) => navigate({ source: String(id) });
+  const go = (tab: Tab, sourceId?: number) =>
+    navigate({ tab, ...(sourceId ? { source: String(sourceId) } : {}) });
   const [data, set] = useState<Omit<Store, "reload">>(),
     [error, fail] = useState(""),
-    [version, update] = useState(0),
-    [source, pick] = useState(Number(query.get("source")) || 0);
+    [version, update] = useState(0);
   const [canIssue, setCanIssue] = useState<number>(0);
   const [issue, create] = useState<number>(),
     [secret, reveal] = useState("");
   const reload = () => update((x) => x + 1);
+  useEffect(() => {
+    create(undefined);
+    reveal("");
+  }, [entry]);
+  useEffect(() => {
+    const caption = {
+      plans: t("规则方案与覆盖", "Plans & overrides"),
+      catalog: t("上游规则库", "Rule library"),
+      history: t("版本历史", "Version history"),
+      links: t("下发链接", "Delivery links"),
+    };
+    const current =
+      data?.sources.items.find((s) => s.id === source) ||
+      data?.sources.items[0];
+    if (sourcesOnly || tab !== "plans" || !current)
+      document.title = [
+        sourcesOnly
+          ? t("上游管理", "Rule sources")
+          : t("分流规则", "Proxy routing"),
+        !sourcesOnly && caption[tab],
+        !sourcesOnly &&
+          (tab === "history" || tab === "catalog") &&
+          current?.name,
+        "Server Hub",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+  }, [entry, sourcesOnly, tab, source, data]);
   useEffect(() => {
     const c = new AbortController();
     let next = 0;
@@ -69,7 +106,9 @@ export function Routing({
       } catch (e) {
         if (!c.signal.aborted) {
           fail(errorText(e));
-          set(undefined);
+          const code = (e as { status?: number }).status;
+          if (code === 401 || code === 403) set(undefined);
+          else next = window.setTimeout(load, 5000);
         }
       }
     };
@@ -124,15 +163,16 @@ export function Routing({
       0,
     ],
   ] as const;
-  const go = (key: Tab) => {
-    open(key);
-    const u = new URL(location.href);
-    u.searchParams.set("tab", key);
-    history.replaceState(null, "", u);
-  };
+  const management =
+    "/routing/sources" + routingReturn(entry.search).slice("/routing".length);
   const back = sub ? "/subscriptions/" + sub : "/subscriptions";
   return (
     <div className="rt rt-stack">
+      {error && (
+        <p className="rt-alert" role="alert">
+          {error}
+        </p>
+      )}
       <datalist id="rt-groups">
         {data.sources.groups.map((g) => (
           <option key={g} value={g} />
@@ -155,7 +195,7 @@ export function Routing({
             </div>
             <div className="rt-actions">
               <Button variant="outline" asChild>
-                <a href="/routing/sources">
+                <a href={management}>
                   <GitBranch />
                   {t("上游管理", "Rule sources")}
                 </a>
@@ -215,8 +255,7 @@ export function Routing({
                       <button
                         key={source.id}
                         onClick={() => {
-                          pick(source.id);
-                          go("catalog");
+                          go("catalog", source.id);
                         }}
                       >
                         <Badge
@@ -233,9 +272,7 @@ export function Routing({
                     ))}
                   </div>
                 </div>
-                <a href="/routing/sources">
-                  {t("管理上游来源", "Manage sources")} →
-                </a>
+                <a href={management}>{t("管理上游来源", "Manage sources")} →</a>
               </div>
             </>
           ) : (
@@ -247,7 +284,7 @@ export function Routing({
                   "Add and verify a source. Existing node subscriptions are unaffected.",
                 )}
               </p>
-              <a href="/routing/sources">{t("管理上游", "Manage sources")}</a>
+              <a href={management}>{t("管理上游", "Manage sources")}</a>
             </div>
           )}
           <div className="rt-bar rt-tabs">
