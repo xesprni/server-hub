@@ -13,14 +13,15 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC,hub_app;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC,hub_app;
 GRANT USAGE ON SCHEMA public TO hub_app;
 GRANT SELECT ON public.balances,public.entitlements TO hub_app;
-GRANT SELECT,INSERT ON public.audit,public.resets,public.quota_events,public.routing_history TO hub_app;
+GRANT SELECT,INSERT ON public.audit,public.resets,public.quota_events,public.routing_history,
+ public.reports,public.usage,public.routing_versions,public.routing_files TO hub_app;
 GRANT SELECT,INSERT,UPDATE ON public.roles,public.principals,public.policies,public.artifacts,
- public.releases,public.machines,public.nodes,public.subscriptions,public.reports,public.usage,
- public.monitor_settings,public.routing_sources,public.routing_plans,public.routing_links TO hub_app;
-GRANT SELECT,INSERT,UPDATE,DELETE ON public.hosts,public.instances,public.sessions,public.locks,
- public.tasks,public.metric_1h,public.archive_cursors,public.incidents,public.file_transfers,
- public.transfer_steps,public.upgrades,public.command_keys,public.live_events,public.display_grants,
- public.routing_versions,public.routing_files TO hub_app;
+ public.releases,public.machines,public.nodes,public.subscriptions,public.hosts,public.instances,
+ public.monitor_settings,public.routing_sources,public.routing_plans,public.routing_links,
+ public.tasks,public.incidents,public.transfer_steps,public.upgrades TO hub_app;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.sessions,public.locks,public.metric_1h,
+ public.archive_cursors,public.file_transfers,public.command_keys,public.live_events,
+ public.display_grants TO hub_app;
 GRANT USAGE ON SEQUENCE public.audit_id_seq,public.artifacts_id_seq,public.releases_id_seq,
  public.tasks_id_seq,public.machines_id_seq,public.nodes_id_seq,public.subscriptions_id_seq,
  public.reports_id_seq,public.resets_id_seq,public.upgrades_id_seq,public.live_events_id_seq,

@@ -80,6 +80,10 @@ if __name__ == "__main__":
             "CREATE TABLE public.unrelated(x integer); GRANT ALL ON public.unrelated TO hub_app;"
             "INSERT INTO roles VALUES ('legacy_fixture','{}','{}','{}')"
         )
+    assert sys.argv[1] in ("fresh", "upgrade")
+    assert not sql("SELECT to_regclass('portal.customers')"), (
+        "a new test database is required"
+    )
     setup()
     setup()
     assert sql("SELECT count(*) FROM public._sqlx_migrations") == "17"
@@ -100,8 +104,8 @@ if __name__ == "__main__":
     n = 0
     for schema, owner in (("public", "hub_owner"), ("portal", "portal_owner")):
         sql(
-            f"SET ROLE {owner}; SET search_path={schema}; CREATE TABLE IF NOT EXISTS acl_future(id bigserial);"
-            "CREATE OR REPLACE FUNCTION acl_fn() RETURNS int LANGUAGE sql AS 'SELECT 1'"
+            f"SET ROLE {owner}; SET search_path={schema}; CREATE TABLE acl_future(id bigserial);"
+            "CREATE FUNCTION acl_fn() RETURNS int LANGUAGE sql AS 'SELECT 1'"
         )
         for role in ("hub_app", "portal_runtime"):
             for statement in (
@@ -126,11 +130,19 @@ if __name__ == "__main__":
             "SELECT * FROM portal.customers",
             "SELECT * FROM portal.sessions",
             "DELETE FROM public.audit",
+            "UPDATE public.usage SET up=0",
+            "DELETE FROM public.routing_versions",
+            "UPDATE portal.publications SET revision=1",
             "UPDATE portal.customer_directory SET verified=true",
             "SELECT * FROM portal.recovery_codes",
         ],
         "portal_runtime": [
             "UPDATE portal.customers SET frozen=false",
+            "INSERT INTO portal.customers(frozen) VALUES(false)",
+            "INSERT INTO portal.sessions(revoked) VALUES(false)",
+            "SELECT secret FROM public.nodes",
+            "SELECT credential FROM public.subscriptions",
+            "SELECT * FROM public.entitlements",
             "SELECT * FROM portal.brand_versions",
             "DELETE FROM portal.security_events",
             "UPDATE portal.skus SET minor=1",
@@ -148,6 +160,13 @@ if __name__ == "__main__":
         sql(f"DROP TABLE {schema}.acl_future; DROP FUNCTION {schema}.acl_fn()")
     if sys.argv[1] == "upgrade":
         sql("DROP TABLE public.unrelated")
+    sql(Path("deploy/portal-revoke.sql").read_text())
+    sql("SELECT * FROM portal.live_catalog", "portal_runtime", True)
+    sql("SELECT * FROM portal.products", "hub_app", True)
+    assert sql("SELECT count(*) FROM public.roles", "hub_app") != "0"
+    setup()
+    assert sql("SELECT count(*) FROM portal.live_site", "portal_runtime") == "1"
+    n += 2
     print(
         "PASS",
         sys.argv[1],

@@ -5,7 +5,9 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA portal FROM PUBLIC,portal_runtime,hub_app;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA portal FROM PUBLIC,portal_runtime,hub_app;
 GRANT USAGE ON SCHEMA portal TO portal_runtime,hub_app;
 GRANT SELECT ON portal.live_site,portal.live_catalog TO portal_runtime;
-GRANT SELECT,INSERT ON portal.customers,portal.sessions TO portal_runtime;
+GRANT SELECT ON portal.customers,portal.sessions TO portal_runtime;
+GRANT INSERT(id,email,password_phc,locale) ON portal.customers TO portal_runtime;
+GRANT INSERT(id,customer_id,digest,device,expires_at) ON portal.sessions TO portal_runtime;
 GRANT UPDATE (nickname,locale,timezone,password_phc,verified,revision,seed,enrolled,pending_until,last_step)
  ON portal.customers TO portal_runtime;
 GRANT UPDATE (last_seen,revoked) ON portal.sessions TO portal_runtime;

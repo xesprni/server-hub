@@ -9,9 +9,13 @@ pub async fn migrate(url: &str) -> anyhow::Result<()> {
         .execute(&mut db)
         .await?;
     let valid: bool = sqlx::query_scalar(
- "SELECT current_schema()='portal' AND session_user='portal_migrator' AND current_user='portal_owner'
- AND NOT EXISTS (SELECT FROM pg_class WHERE oid=to_regclass('_sqlx_migrations') AND (relowner<>current_user::regrole OR relnamespace<>'portal'::regnamespace))",
-).fetch_one(&mut db).await?;
+        "SELECT current_schema()='portal' AND session_user='portal_migrator'
+            AND current_user='portal_owner' AND NOT EXISTS (
+                SELECT FROM pg_class WHERE oid=to_regclass('_sqlx_migrations')
+                AND (relowner<>current_user::regrole OR relnamespace<>'portal'::regnamespace))",
+    )
+    .fetch_one(&mut db)
+    .await?;
     anyhow::ensure!(valid, "invalid portal migration context");
     sqlx::migrate!().run(&mut db).await?;
     Ok(())

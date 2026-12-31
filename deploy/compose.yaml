@@ -1,63 +1,116 @@
+x-acl: &acl
+  build:
+    context: ..
+    dockerfile: deploy/acl.Dockerfile
+  read_only: true
+  networks: [storage]
+x-build: &build
+  context: ..
+  dockerfile: deploy/Dockerfile
+x-runtime: &runtime
+  read_only: true
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  depends_on:
+    grant:
+      condition: service_completed_successfully
 services:
   postgres:
     restart: unless-stopped
     image: postgres:18@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
+    command: ["postgres","-c","log_min_error_statement=panic","-c","log_parameter_max_length_on_error=0"]
     environment:
       POSTGRES_DB: hub
       POSTGRES_PASSWORD: ${DB_OWNER_KEY:?required}
-    volumes:
-      - data:/var/lib/postgresql
+    networks: [storage]
+    volumes: ["data:/var/lib/postgresql"]
     healthcheck:
       test: ["CMD-SHELL","pg_isready -U postgres -d hub"]
       interval: 3s
       timeout: 3s
       retries: 30
-  migrate:
-    image: ${HUB_IMAGE:-server-hub:local}
-    build: &build
-      context: ..
-      dockerfile: deploy/Dockerfile
-    command: ["migrate"]
+  identities:
+    <<: *acl
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://postgres:${DB_OWNER_KEY:?required}@postgres/hub
+      PGPASSWORD: ${DB_OWNER_KEY:?required}
+      HUB_MIGRATION_KEY: ${HUB_MIGRATION_KEY:?required}
+      PORTAL_MIGRATION_KEY: ${PORTAL_MIGRATION_KEY:?required}
+      PORTAL_APP_KEY: ${PORTAL_APP_KEY:?required}
+    command: ["-f","/acl/identities.sql"]
+  migrate:
+    image: ${HUB_IMAGE:-server-hub:local}
+    build: *build
+    networks: [storage]
+    command: ["migrate"]
+    depends_on:
+      identities:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://hub_migrator:${HUB_MIGRATION_KEY:?required}@postgres/hub
       BOOTSTRAP_KEY: ${BOOTSTRAP_KEY:?required}
-  grant:
-    image: postgres:18@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
+  portal-migrate:
+    image: ${PORTAL_IMAGE:-server-hub-portal:local}
+    build: &portal
+      <<: *build
+      target: portal
+    networks: [storage]
+    command: ["migrate"]
     depends_on:
       migrate:
         condition: service_completed_successfully
     environment:
+      DATABASE_URL: postgres://portal_migrator:${PORTAL_MIGRATION_KEY:?required}@postgres/hub
+  grant:
+    <<: *acl
+    depends_on:
+      portal-migrate:
+        condition: service_completed_successfully
+    environment:
       PGPASSWORD: ${DB_OWNER_KEY:?required}
       APP_KEY: ${DB_APP_KEY:?required}
-    volumes: ["./runtime.sql:/runtime.sql:ro"]
-    command: ["psql","-h","postgres","-U","postgres","-d","hub","-v","ON_ERROR_STOP=1","-f","/runtime.sql"]
+    command: ["-f","/acl/runtime.sql","-f","/acl/portal-grants.sql"]
   hub:
+    <<: *runtime
     image: ${HUB_IMAGE:-server-hub:local}
     build: *build
-    read_only: true
-    restart: unless-stopped
-    security_opt: ["no-new-privileges:true"]
+    networks: [storage, operations]
     healthcheck:
       test: ["CMD","hub-api","health"]
       interval: 15s
       timeout: 3s
       retries: 4
-    cap_drop: ["ALL"]
-    depends_on:
-      grant:
-        condition: service_completed_successfully
     ports: ["127.0.0.1:${PORT:-8080}:8080"]
     environment:
       BIND: 0.0.0.0:8080
       DATABASE_URL: postgres://hub_app:${DB_APP_KEY:?required}@postgres/hub
       CONSOLE_ORIGIN: ${CONSOLE_ORIGIN:?required}
+      COMMERCE_ENABLED: ${COMMERCE_ENABLED:-0}
       MONITOR_URL: ${MONITOR_URL:-}
       ROUTING_SIGNING_KEY: ${ROUTING_SIGNING_KEY:-}
       ROUTING_PUBLIC_ORIGIN: ${ROUTING_PUBLIC_ORIGIN:-}
       ROUTING_ALLOWED_REPOS: ${ROUTING_ALLOWED_REPOS:-}
       CONTROL_KEY: ${CONTROL_KEY:-}
+  portal-api:
+    <<: *runtime
+    profiles: [portal]
+    image: ${PORTAL_IMAGE:-server-hub-portal:local}
+    build: *portal
+    networks: [storage, customers]
+    ports: ["127.0.0.1:${PORTAL_PORT:-8081}:8081"]
+    environment:
+      BIND: 0.0.0.0:8081
+      DATABASE_URL: postgres://portal_runtime:${PORTAL_APP_KEY:?required}@postgres/hub
+      PORTAL_KEY: ${PORTAL_KEY:?required}
+      PORTAL_ORIGIN: ${PORTAL_ORIGIN:-https://portal.example.invalid}
+      PORTAL_WRITES: ${PORTAL_WRITES:-0}
 volumes:
   data: {}
+networks:
+  storage:
+    internal: true
+  operations: {}
+  customers: {}
