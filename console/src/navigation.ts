@@ -138,9 +138,16 @@ export const nav = [
   ],
   [
     "commerce/customers",
-    txt("客户管理", "Customers"),
-    "commerce.customers.read",
+    txt("客户与订单", "Customers & orders"),
+    "commerce.customers.read commerce.orders.read commerce.wise.read",
     ContactRound,
+    "",
+  ],
+  [
+    "commerce/channels",
+    txt("支付与通道", "Payments & channels"),
+    "commerce.channels.read",
+    CreditCard,
     "",
   ],
 ] as const;

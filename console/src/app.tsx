@@ -24,9 +24,14 @@ const Products = lazyChunk(
   () => import("./commerce/Products"),
   (m) => m.default,
 );
+const PayChannels = lazyChunk(
+  "PayChannels",
+  () => import("./commerce/PayChannels"),
+  (m) => m.default,
+);
 const Customers = lazyChunk(
-  "Customers",
-  () => import("./commerce/Customers"),
+  "Operations",
+  () => import("./commerce/Operations"),
   (m) => m.default,
 );
 const Workbench = lazyChunk(
@@ -210,6 +215,8 @@ function App() {
           <p>{phrase("此账号尚未分配菜单权限。")}</p>
         ) : page === "commerce/plans" ? (
           <Products key={JSON.stringify(me)} refreshAt={last} />
+        ) : page === "commerce/channels" ? (
+          <PayChannels key={JSON.stringify(me)} refreshAt={last} />
         ) : page === "commerce/customers" ? (
           <Customers key={JSON.stringify(me)} refreshAt={last} />
         ) : !rows.length && !error && !last && !page.startsWith("routing") ? (

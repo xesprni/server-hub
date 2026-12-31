@@ -40,7 +40,13 @@ try {
           links.map((n) => n.getBoundingClientRect().height),
         );
     const initial = await heights();
-    assert.equal(initial.length, 13);
+    assert.equal(
+      await p
+        .locator('.rail-scroll .nav-item:not([href*="commerce/channels"])')
+        .count(),
+      13,
+    );
+    assert.equal(initial.length, 14);
     if (touch) assert(initial.every((h) => h >= 40));
     await p.goto(site + "/commerce/plans");
     await p.locator(".commerce-plan-state svg").first().waitFor();

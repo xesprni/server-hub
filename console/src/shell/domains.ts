@@ -78,7 +78,8 @@ const domains = [
     name: txt("商业运营", "Commerce"),
     entries: [
       entry(txt("商品与套餐", "Products & plans"), tab("commerce/plans")),
-      entry(txt("客户管理", "Customers"), tab("commerce/customers")),
+      entry(txt("客户与订单", "Customers & orders"), tab("commerce/customers")),
+      entry(txt("支付与通道", "Payments & channels"), tab("commerce/channels")),
     ],
   },
 ];
@@ -99,7 +100,11 @@ export function canVisit(me: Account | undefined, key: string) {
       !me.scope &&
       (!me.menus?.length ||
         me.menus.includes(
-          key === "commerce/plans" ? "commerce.products" : "commerce.customers",
+          key === "commerce/plans"
+            ? "commerce.products"
+            : key === "commerce/channels"
+              ? "commerce.channels"
+              : "commerce.customers",
         ))
     );
   if (key === "alerts" && !capability(me, "monitor")) return false;

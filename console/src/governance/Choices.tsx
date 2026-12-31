@@ -25,7 +25,9 @@ export function Choices({
   const options = menus
     ? [
         ...nav.map(([k]) => String(k)).filter((k) => !k.includes("/")),
-        ...(commerce ? ["commerce.products", "commerce.customers"] : []),
+        ...(commerce
+          ? ["commerce.products", "commerce.customers", "commerce.channels"]
+          : []),
       ]
     : (caps ?? [
         ...permissions,
@@ -43,6 +45,17 @@ export function Choices({
               "commerce.customers.restrict",
               "commerce.customers.review",
               "commerce.sessions.revoke",
+              "commerce.orders.read",
+              "commerce.orders.retry",
+              "commerce.orders.refund",
+              "commerce.wise.read",
+              "commerce.wise.propose",
+              "commerce.wise.approve",
+              "commerce.wise.reject",
+              "commerce.wallet.adjust",
+              "commerce.channels.read",
+              "commerce.channels.write",
+              "commerce.global",
             ]
           : []),
       ]);

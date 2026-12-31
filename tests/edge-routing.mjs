@@ -9,6 +9,9 @@ for (const method of ["GET", "HEAD", "POST"]) {
       [
         "/routing",
         "/routing/",
+        "/commerce/plans",
+        "/commerce/customers",
+        "/commerce/channels",
         "/routing/sources",
         "/routing/sources/?source=4",
       ],
@@ -16,6 +19,9 @@ for (const method of ["GET", "HEAD", "POST"]) {
     [
       false,
       [
+        "/commerce/channels/secrets",
+        "/commerce/orders",
+        "/commerce/channels/credentials",
         "/routing/plans",
         "/routing/download",
         "/routing/sources/4",

@@ -158,3 +158,17 @@ button.commerce-row:hover {
 .commerce-row:is(:hover, :focus-visible) .commerce-plan-state > svg {
   color: var(--ink-primary);
 }
+
+.commerce-subview {
+  display: grid;
+  gap: 14px;
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+}
+.commerce-subview select {
+  padding: 7px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-sm);
+}

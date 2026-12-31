@@ -57,7 +57,7 @@ export default {
         path === "/index.html" ||
         route.test(path) ||
         routingPage.test(path) ||
-        /^\/commerce\/(?:plans|customers)\/?$/.test(path);
+        /^\/commerce\/(?:plans|customers|channels)\/?$/.test(path);
       const asset = /^\/assets\/[\w.-]+\.(?:css|js|svg|woff2|png)$/.test(path);
       if ((!page && !asset) || /\/v\d+(?:\/|$)/i.test(path))
         return error(404, "Not found");

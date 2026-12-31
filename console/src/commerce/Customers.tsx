@@ -5,7 +5,7 @@ import { useAccess } from "../shell/Access";
 import { Button } from "../ui/button";
 import { Pill } from "../ui/status";
 import { Drawer, Save, Status } from "./Shared";
-import { useList, useWrite, type Customer } from "./useCommerce";
+import { cents, useList, useWrite, type Customer } from "./useCommerce";
 function Detail({
   id,
   close,
@@ -26,6 +26,7 @@ function Detail({
   const save = useWrite(done);
   const user = data?.customer;
   const ops: Record<string, string> = {
+    adjust: txt("余额调账", "Adjust balance"),
     freeze: txt("冻结并撤销会话", "Freeze and revoke sessions"),
     unfreeze: txt("解冻客户", "Unfreeze customer"),
     revoke: txt("撤销全部会话", "Revoke all sessions"),
@@ -42,6 +43,13 @@ function Detail({
           </p>
           <small>{user.id}</small>
           <div className="actions">
+            {can("commerce.global") &&
+              can("commerce.wallet.adjust") &&
+              user.verified && (
+                <Button variant="outline" onClick={() => choose("adjust")}>
+                  {ops.adjust}
+                </Button>
+              )}
             {user.frozen ? (
               can("commerce.customers.review") && (
                 <Button onClick={() => choose("unfreeze")}>
@@ -70,10 +78,35 @@ function Detail({
                 void save.submit(
                   e.currentTarget,
                   "customers/" + id + "/" + action,
-                  () => ({ expected: user.revision }),
+                  (f) => ({
+                    expected: user.revision,
+                    ...(action === "adjust"
+                      ? {
+                          direction: String(f.get("direction")),
+                          minor: cents(String(f.get("amount"))),
+                        }
+                      : {}),
+                  }),
                 );
               }}
             >
+              {action === "adjust" && (
+                <>
+                  <label>
+                    {txt("调账方向", "Direction")}
+                    <select name="direction">
+                      <option value="credit">
+                        {txt("增加余额", "Credit")}
+                      </option>
+                      <option value="debit">{txt("扣减余额", "Debit")}</option>
+                    </select>
+                  </label>
+                  <label>
+                    USD
+                    <input name="amount" inputMode="decimal" required />
+                  </label>
+                </>
+              )}
               <Save
                 label={txt("确认", "Confirm") + " · " + ops[action]}
                 danger={action !== "unfreeze"}
@@ -111,7 +144,7 @@ export default function Customers({ refreshAt }: { refreshAt: number }) {
       .includes(query.toLowerCase()),
   );
   return (
-    <section className="commerce">
+    <section className="commerce-subview">
       <div className="line">
         <h2>{txt("客户目录", "Directory")}</h2>
         <input

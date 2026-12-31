@@ -26,7 +26,13 @@ try {
     check = watch(adminPage);
   await adminPage.locator(".commerce-row").first().waitFor();
   assert.equal(await adminPage.locator(".nav-section").count(), 5);
-  assert.equal(await adminPage.locator(".nav-rail nav a").count(), 13);
+  assert.equal(
+    await adminPage
+      .locator('.nav-rail nav a:not([href*="commerce/channels"])')
+      .count(),
+    13,
+  );
+  assert.equal(await adminPage.locator(".nav-rail nav a").count(), 14);
   const limited = await open(b, process.env.READER, "/commerce/plans");
   await limited.locator(".commerce-row").first().waitFor();
   assert.equal(await button(limited, "新增套餐").count(), 0);
