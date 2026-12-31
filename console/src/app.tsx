@@ -29,6 +29,7 @@ const logo = (
 function App() {
   const {
     me,
+    connected,
     error,
     busy,
     rows,
@@ -133,6 +134,7 @@ function App() {
             <small className="demo">{phrase("本机演示数据")}</small>
           )}
           <span className="ml-auto">
+            {connected && <i className="on" aria-label={phrase("实时")} />}
             {busy
               ? phrase("操作中…")
               : last

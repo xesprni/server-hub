@@ -132,8 +132,7 @@ function Machine({ h, mode }: { h: Snapshot; mode: number }) {
               </b>
               {h.online && s.loss != null && s.loss > 0 && (
                 <small className="hot">
-                  {phrase("丢包")}
-                  {format(s.loss * 100, "%")}
+                  {phrase("丢包")} {format(s.loss * 100, "%")}
                 </small>
               )}
             </div>

@@ -3,6 +3,7 @@ export const english =
   typeof window !== "undefined" &&
   localStorage.getItem("hub.language") === "en";
 const translations = {
+  长周期抽样: "Long-range samples",
   "凭据无效或会话已过期，请重新登录":
     "Invalid key or expired session. Sign in again.",
   当前角色或主机策略不允许此操作:

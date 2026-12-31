@@ -1,3 +1,5 @@
+import { monitoring } from "../monitor/api";
+import { useFleetFeed } from "../monitor/fleet/useFleetFeed";
 import { phrase } from "../locale";
 import { useState, useEffect } from "react";
 import {
@@ -42,15 +44,10 @@ export function useConsole() {
     setError("");
     if (!pages.length) return;
     try {
-      const data = await resource(
-        page === "monitor" ? "/monitor-overview" : path,
-        page !== "monitor" && selected ? detail : "",
+      const data =
         page === "monitor"
-          ? selected
-            ? "?host=" + detail
-            : ""
-          : location.search,
-      );
+          ? await monitoring.snapshot(selected ? detail : undefined)
+          : await resource(path, selected ? detail : "", location.search);
       setRows(data);
       setLast(Date.now());
     } catch (e) {
@@ -59,6 +56,12 @@ export function useConsole() {
       if (!account.active()) setMe(undefined);
     }
   };
+  const connected = useFleetFeed(
+    !!me && page === "monitor" && !selected && !!rows.length,
+    setRows,
+    setLast,
+    refresh,
+  );
   const run: Run = async (fn) => {
     if (busy) return;
     setBusy(true);
@@ -114,6 +117,7 @@ export function useConsole() {
   };
   return {
     me,
+    connected,
     error,
     busy,
     rows,

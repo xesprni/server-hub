@@ -27,6 +27,33 @@ pub(super) async fn readings(hosts: &[Host]) -> Result<HashMap<String, V>> {
     Ok(data)
 }
 impl Hub {
+    pub(super) async fn fleet_ticket(&self, tx: Tx, a: &Actor, c: &Command<'_>) -> Result<V> {
+        a.require("monitor")?;
+        // Serialize with access invalidations before inspecting membership.
+        let mut ctx = tx.ticket_context(a, "!fleet", c.credential).await?;
+        let scope = |items: Vec<Host>| {
+            items
+                .into_iter()
+                .map(|h| (h.id, h.generation))
+                .collect::<Epochs>()
+        };
+        let epochs = scope(visible(&tx, a).await?);
+        tx.commit().await?;
+        if epochs.is_empty() || epochs.len() > 96 || json!(epochs).to_string().len() > 1300 {
+            return Ok(json!({"aggregateOnly":true}));
+        }
+        ctx["epochs"] = json!(epochs);
+        let ticket = worker("ticket", &ctx).await?;
+        let tx = self.store.begin().await?;
+        let current = tx.identify(c.credential, false).await?;
+        ensure(
+            current.role == a.role && scope(visible(&tx, &current).await?) == epochs,
+            DENY,
+        )?;
+        tx.commit().await?;
+        Ok(ticket)
+    }
+
     pub(super) async fn overview(&self, tx: Tx, a: &Actor, c: &Command<'_>) -> Result<V> {
         let mut hosts = visible(&tx, a).await?;
         if c.body.get("host").is_some() {

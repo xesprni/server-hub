@@ -18,6 +18,8 @@ export async function request<T = Row>(
     redirect: "error",
     signal: AbortSignal.timeout(16000),
     body: body ? JSON.stringify(body) : undefined,
+  }).catch(() => {
+    throw Error(phrase("暂时无法连接，请稍后刷新"));
   });
   if (response.status === 401) {
     sessionStorage.clear();

@@ -163,7 +163,20 @@ export class Fleet extends DurableObject {
       );
       return reply({ ok: true });
     }
-    if (!valid(v.host)) return fail();
+    if (path === "/ticket" && v.host === "!fleet") {
+      if (
+        !v.epochs ||
+        Array.isArray(v.epochs) ||
+        typeof v.epochs !== "object" ||
+        !Object.keys(v.epochs).length ||
+        Object.keys(v.epochs).length > 96 ||
+        JSON.stringify(v.epochs).length > 1300 ||
+        !Object.entries(v.epochs).every(
+          ([id, g]) => valid(id) && Number.isSafeInteger(g) && g >= 0,
+        )
+      )
+        return fail();
+    } else if (!valid(v.host) || v.epochs != null) return fail();
     if (path === "/usage") {
       const usage = await this.monitor.usage(
         v.host,

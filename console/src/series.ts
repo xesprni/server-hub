@@ -8,7 +8,7 @@ import {
   type PlotPoint,
   type Snapshot,
 } from "./telemetry";
-import type { Observation } from "./hooks/useMonitor";
+import type { Observation } from "./monitor/api";
 export type Plot = {
   label: string;
   points: PlotPoint[];

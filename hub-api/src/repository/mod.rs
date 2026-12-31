@@ -17,6 +17,7 @@ mod recovery;
 mod rollouts;
 mod servers;
 mod subscriptions_repo;
+mod trends;
 use crate::domain::*;
 use entity::*;
 use sea_orm::Order;

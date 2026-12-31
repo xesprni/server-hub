@@ -145,6 +145,7 @@ export class State {
     const keys = ["host", "session", "actor", "role"]
       .filter((k) => t[k])
       .map((k) => "access:" + k + ":" + t[k]);
+    for (const h of Object.keys(t.epochs || {})) keys.push("access:host:" + h);
     const states = await this.store.get(keys);
     return keys.every(
       (k) => (states.get(k)?.stamp ?? states.get(k) ?? 0) <= t.stamp,

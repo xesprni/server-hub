@@ -60,6 +60,7 @@ pub fn routes() -> Router<Hub> {
         ("get", "/quota-events", "quotaEvents"),
         ("post", "/upgrades", "newUpgrade"),
         ("get", "/upgrades", "upgrades"),
+        ("post", "/monitor-fleet-ticket", "fleetTicket"),
         ("post", "/monitor-ticket", "ticket"),
         ("get", "/monitor-overview", "overview"),
         ("get", "/metrics/trends", "trends"),

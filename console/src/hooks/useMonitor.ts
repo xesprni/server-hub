@@ -1,8 +1,7 @@
 import { phrase } from "../locale";
 import { useEffect, useState } from "react";
-import type { Sample, Frame } from "../models";
-import { monitoring } from "../client/actions";
-export type Observation = Sample & { at: number };
+import type { Frame } from "../models";
+import { monitoring, type Observation } from "../monitor/api";
 export function useMonitor(host: string) {
   const [range, setRange] = useState("24"),
     [points, draw] = useState<Observation[]>([]),
@@ -78,7 +77,11 @@ export function useMonitor(host: string) {
           draw(rows);
           notify(
             rows.length
-              ? (hours > 24 ? phrase("小时汇总") : phrase("近期汇总")) +
+              ? (hours > 744
+                  ? phrase("长周期抽样")
+                  : hours > 24
+                    ? phrase("小时汇总")
+                    : phrase("近期汇总")) +
                   phrase("，空白处为缺测，辅助指标取窗口末次读数")
               : phrase("此时段暂无历史样本"),
           );

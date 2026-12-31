@@ -1,7 +1,8 @@
 import { phrase } from "../locale";
 import { useState } from "react";
 import type { Form } from "../forms-model";
-import { monitoring, subscription, releases } from "../client/actions";
+import { monitoring } from "../monitor/api";
+import { subscription, releases } from "../client/actions";
 import type { RecordItem } from "../models";
 export function useDetail(
   id: string,

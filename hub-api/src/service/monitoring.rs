@@ -142,14 +142,14 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
 pub(super) fn remote(c: &Command<'_>) -> bool {
     matches!(
         c.operation,
-        "overview" | "trends" | "ticket" | "capacity" | "monitorSettings"
+        "overview" | "fleetTicket" | "trends" | "ticket" | "capacity" | "monitorSettings"
     ) || c.operation == "metrics" && c.body["step"] == "5m"
 }
 impl Hub {
     pub(super) async fn remote(&self, c: Command<'_>) -> Result<V> {
         let op = c.operation;
         let tx = self.store.begin().await?;
-        if op == "ticket" {
+        if matches!(op, "ticket" | "fleetTicket") {
             tx.serialize(c.credential).await?;
         }
         let actor = tx.identify(c.credential, false).await?;
@@ -170,6 +170,9 @@ impl Hub {
         ensure(a.scope.is_empty(), DENY)?;
         ensure(c.idempotency.is_none(), BAD)?;
         let v = c.body;
+        if c.operation == "fleetTicket" {
+            return self.fleet_ticket(tx, a, c).await;
+        }
         if c.operation == "overview" {
             return self.overview(tx, a, c).await;
         }

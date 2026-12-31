@@ -1,5 +1,5 @@
 import type { Account, RecordItem, Instance } from "../models";
-import { request, type Row, monitor } from "../api";
+import { request, type Row } from "../api";
 export const account = {
   active: () => !!sessionStorage.getItem("session"),
   current: () => request<Account>("/me"),
@@ -40,33 +40,6 @@ export const hosts = {
     ),
   adopt: (host: string, id: string, fingerprint: string, adopted: boolean) =>
     request("/instances/" + id + "/adoptions", { host, fingerprint, adopted }),
-};
-export const monitoring = {
-  trends: (host: string, from: number, until: number) =>
-    request<(import("../models").Sample & { at: number })[]>(
-      "/metrics/trends?" +
-        new URLSearchParams({ host, from: String(from), until: String(until) }),
-    ),
-  events: (id: string) => request("/incidents?host=" + id),
-  capacity: (id: string) => request("/usage?host=" + id),
-  rules: (id: string) =>
-    request<{ rules: Row; revision: number }>(
-      "/alert-rules?host=" + encodeURIComponent(id),
-    ),
-  save: (host: string, rules: Row, revision: number) =>
-    request("/alert-rules", { host, rules, revision }, "PUT"),
-  history: <T>(recent: boolean, params: URLSearchParams) =>
-    request<T>((recent ? "/metrics?step=5m&" : "/metrics/summary?") + params),
-  async ticket(host: string) {
-    const { ticket } = await request<{ ticket: string }>("/monitor-ticket", {
-      host,
-    });
-    return (
-      monitor.replace(/^http/, "ws") +
-      "/live?ticket=" +
-      encodeURIComponent(ticket)
-    );
-  },
 };
 export const releases = {
   decide: (id: string, action: string, task?: number) =>

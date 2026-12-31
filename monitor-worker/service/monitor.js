@@ -34,7 +34,16 @@ export class Monitor {
   }
   async issue(
     hash,
-    { host, actor = "control", role, session, stamp = 0, expires, generation },
+    {
+      host,
+      actor = "control",
+      role,
+      session,
+      stamp = 0,
+      expires,
+      generation,
+      epochs,
+    },
   ) {
     const at = time(),
       t = {
@@ -46,10 +55,15 @@ export class Monitor {
         until: at + 60,
         expires: Math.min(at + 900, expires ?? at + 900),
       };
-    const cfg = await this.state.host(host);
-    if (!cfg || (generation != null && (cfg.generation ?? 0) !== generation))
-      return false;
-    t.generation = cfg.generation ?? 0;
+    if (host === "!fleet") {
+      t.epochs = epochs;
+      if (!epochs || JSON.stringify(t).length > 1800) return false;
+    } else {
+      const cfg = await this.state.host(host);
+      if (!cfg || (generation != null && (cfg.generation ?? 0) !== generation))
+        return false;
+      t.generation = cfg.generation ?? 0;
+    }
     if (
       !Number.isSafeInteger(t.expires) ||
       t.expires <= at ||
@@ -65,8 +79,9 @@ export class Monitor {
     return t?.actor &&
       t.until >= time() &&
       t.expires > time() &&
-      Number.isSafeInteger(t.generation) &&
-      t.generation === (await this.state.host(t.host))?.generation &&
+      (t.epochs ||
+        (Number.isSafeInteger(t.generation) &&
+          t.generation === (await this.state.host(t.host))?.generation)) &&
       (await this.state.authorized(t))
       ? t
       : null;
@@ -223,18 +238,20 @@ export class Monitor {
     );
     collect(cfg, samples, quality, window?.at ?? core.bucket(v.at, step), step);
     const viewers = this.live.audience(host, at);
+    const dashboards = this.live.dashboards(host, cfg.generation ?? 0, at);
     remember(cfg, samples, at);
     cfg.last = at;
     cfg.seq = v.seq;
     stats.today++;
     stats.samples = (stats.samples || 0) + 1;
-    stats.messages = (stats.messages || 0) + viewers.count;
+    stats.messages = (stats.messages || 0) + viewers.count + dashboards.count;
     stats.eventCount = (stats.eventCount || 0) + events.length;
     if (
       (await this.state.saveSample(host, cfg, stats, events, related)) === false
     )
       return { error: 503 };
     viewers.send({ ...v, samples });
+    if (dashboards.count) dashboards.send({ id: host, ...snapshot(cfg, at) });
     const goal = viewers.count ? rules.fast || 2 : rules.idle || 60;
     return {
       interval: core.sample_interval(stats.today, at, goal, size, total),
