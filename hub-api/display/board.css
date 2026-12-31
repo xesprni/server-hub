@@ -1,50 +1,32 @@
 :root {
   color-scheme: light;
-  --bg: #f3f5f8;
+  --bg: #f6f6f8;
   --paper: #fff;
-  --ink: #101828;
-  --muted: #435064;
-  --rule: #d0d8e4;
-  --accent: #1f5eff;
+  --ink: #111216;
+  --muted: #525663;
+  --rule: #e1e3e8;
+  --accent: #13151a;
   --ok: #0a7f56;
   --crit: #c82333;
   --button: white;
   font:
-    14px/1.5 "IBM Plex Sans",
+    14px/1.5 Inter,
     "PingFang SC",
     system-ui,
     sans-serif;
   font-variant-numeric: tabular-nums;
 }
-[data-accent="alpine"] {
-  --accent: #0f766e;
-}
-[data-accent="titanium"] {
-  --accent: #181f2c;
-}
-[data-accent="amber"] {
-  --accent: #b45309;
-}
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b0e14;
-  --paper: #141923;
-  --ink: #f1f5f9;
-  --muted: #b6c2d3;
-  --rule: #2d3647;
-  --accent: #568aff;
+  --bg: #0b0c0f;
+  --paper: #16181e;
+  --ink: #f3f4f6;
+  --muted: #a1a6b4;
+  --rule: #292c33;
+  --accent: #f3f4f6;
   --ok: #34d399;
   --crit: #f87171;
-  --button: #071226;
-}
-[data-theme="dark"][data-accent="alpine"] {
-  --accent: #2dd4bf;
-}
-[data-theme="dark"][data-accent="titanium"] {
-  --accent: #e2e8f0;
-}
-[data-theme="dark"][data-accent="amber"] {
-  --accent: #f59e0b;
+  --button: #111216;
 }
 * {
   box-sizing: border-box;
@@ -172,19 +154,18 @@ article b span {
   font-size: 12px;
   font-weight: 500;
   color: var(--ok);
-  border: 1px solid currentColor;
+  border: 0;
   padding: 1px 8px;
   border-radius: 100px;
 }
 article[data-state="down"] {
-  border-color: var(--crit);
+  border-color: var(--rule);
 }
 article[data-state="down"] b span {
   color: var(--crit);
 }
 article[data-state="unknown"] b span {
   color: var(--muted);
-  border-style: dashed;
 }
 dl {
   display: grid;
@@ -198,7 +179,7 @@ dt {
 dd {
   margin: 0;
   font:
-    600 14px "IBM Plex Mono",
+    600 14px "JetBrains Mono",
     "SF Mono",
     ui-monospace,
     monospace;
@@ -351,4 +332,33 @@ progress::-moz-progress-bar {
   #submit:active::before {
     box-shadow: inset 0 1px 2px rgb(0 0 0 / 20%);
   }
+}
+
+header {
+  padding-block: 8px 22px;
+  border-bottom: 1px solid var(--rule);
+}
+article b span::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: currentColor;
+  vertical-align: middle;
+}
+article dl {
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+article dd {
+  font:
+    600 clamp(15px, 1.4vw, 22px)/1.8 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+#full {
+  white-space: nowrap;
 }

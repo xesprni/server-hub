@@ -23,6 +23,9 @@ function node(tag, value) {
 }
 function render() {
   const labels = {
+    full: document.fullscreenElement
+      ? text("退出全屏", "Exit fullscreen")
+      : text("全屏", "Fullscreen"),
     caption: text("只读状态屏", "Read-only status"),
     prompt: text("展示授权码", "Display access code"),
     notice: text(
@@ -37,20 +40,10 @@ function render() {
   for (const [key, label] of Object.entries(labels))
     byId(key).textContent = label;
   root.lang = language ? "en" : "zh-CN";
-  const accent = byId("accent");
-  accent.setAttribute("aria-label", text("主题", "Theme"));
   byId("theme").setAttribute(
     "aria-label",
     text("切换明暗模式", "Toggle dark mode"),
   );
-  const accents = {
-    cobalt: text("精密钴蓝", "Cobalt"),
-    alpine: text("松林冷翠", "Alpine"),
-    titanium: text("钛黑极简", "Titanium"),
-    amber: text("示波琥珀", "Amber"),
-  };
-  for (const option of accent.options)
-    option.textContent = accents[option.value];
   if (!snapshot) {
     statusLine.textContent =
       state === "closed"
@@ -191,9 +184,16 @@ byId("lang").onclick = () => {
   language = !language;
   render();
 };
-byId("accent").onchange = (e) => {
-  root.dataset.accent = e.target.value;
-  render();
+const full = byId("full");
+full.hidden = !document.fullscreenEnabled;
+full.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await root.requestFullscreen();
+  } catch {
+    full.hidden = true;
+  }
 };
+document.addEventListener("fullscreenchange", render);
 window.addEventListener("pagehide", closeBoard);
 render();

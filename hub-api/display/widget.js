@@ -16,7 +16,6 @@ function render() {
   const doc = view.document;
   doc.documentElement.lang = document.documentElement.lang;
   doc.documentElement.dataset.theme = document.documentElement.dataset.theme;
-  doc.documentElement.dataset.accent = document.documentElement.dataset.accent;
   const body = doc.body;
   const status = document.querySelector('[role="status"]').cloneNode(true);
   const cards = document.querySelector("section").cloneNode(true);
