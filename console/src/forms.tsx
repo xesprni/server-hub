@@ -86,6 +86,19 @@ const selects: Record<string, string[]> = {
   os: ["linux", "macos"],
   arch: ["aarch64", "x86_64"],
 };
+function Dismiss() {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      data-dismiss
+      className="btn-icon"
+      aria-label={phrase("关闭")}
+    >
+      <X />
+    </Button>
+  );
+}
 export function Editor({
   form,
   done,
@@ -119,17 +132,13 @@ export function Editor({
       >
         <h2>
           {form.title}
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={close}
-            data-dismiss
-            className="btn-icon"
-            aria-label={phrase("关闭")}
-          >
-            <X />
-          </Button>
+          <Dismiss />
         </h2>
+        {form.notice && (
+          <p className="attention" role="status">
+            {form.notice}
+          </p>
+        )}
         {form.path === "/grants" && (
           <p className="attention">
             {txt(
@@ -294,15 +303,7 @@ export function Output({
       <section className="dialog">
         <h2>
           {title}
-          <Button
-            variant="ghost"
-            onClick={close}
-            data-dismiss
-            className="btn-icon"
-            aria-label={phrase("关闭")}
-          >
-            <X />
-          </Button>
+          <Dismiss />
         </h2>
         {secret ? (
           <>

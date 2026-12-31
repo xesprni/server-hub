@@ -20,10 +20,20 @@ export function monthly(h: Snapshot) {
     ({ day: 365 / 12, month: 1, quarter: 1 / 3, year: 1 / 12 }[a.cycle] ?? 0)
   );
 }
-export function money(value: number, currency: string) {
+const currencies = new Set(Intl.supportedValuesOf?.("currency"));
+export function money(value: number, currency?: string | null) {
+  if (!finite(value)) return "—";
+  const code =
+    typeof currency === "string" ? currency.trim().toUpperCase() : "";
+  if (!/^[A-Z]{3}$/.test(code) || (currencies.size && !currencies.has(code))) {
+    const amount = value.toLocaleString(english ? "en-US" : "zh-CN", {
+      maximumFractionDigits: 2,
+    });
+    return amount + " · " + txt("币种未知", "Unknown currency");
+  }
   return new Intl.NumberFormat(english ? "en-US" : "zh-CN", {
     style: "currency",
-    currency,
+    currency: code,
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(value);

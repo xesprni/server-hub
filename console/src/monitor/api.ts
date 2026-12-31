@@ -23,7 +23,14 @@ export const monitoring = {
       signal,
     ),
   events: (id: string) => request("/incidents?host=" + id),
-  capacity: (id: string) => request("/usage?host=" + id),
+  capacity: (id: string, signal?: AbortSignal) =>
+    request(
+      "/usage?host=" + encodeURIComponent(id),
+      undefined,
+      "GET",
+      undefined,
+      signal,
+    ),
   rules: (id: string, signal?: AbortSignal) =>
     request<{ rules: Row; revision: number }>(
       "/alert-rules?host=" + encodeURIComponent(id),

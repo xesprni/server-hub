@@ -28,6 +28,7 @@ type Metric = {
   detail?: string;
 };
 const utc = (at: number) => new Date(at * 1000).toISOString().slice(0, 16);
+const currentHour = () => Math.floor(Date.now() / 3600000) * 3600;
 const pct = (v: number | null) =>
   v == null ? "—" : (v * 100).toFixed(1) + "%";
 export default function History({
@@ -41,12 +42,15 @@ export default function History({
     "历史指标与小时汇总",
     "Historical metrics & hourly summary",
   );
-  const hour = Math.floor(Date.now() / 3600000) * 3600;
-  const [range, set] = useState({
-    source: "host",
-    from: hour - 86400,
-    until: hour,
-    step: "5m",
+  const [range, set] = useState(() => {
+    const hour = currentHour();
+    return {
+      source: "host",
+      from: hour - 86400,
+      until: hour,
+      step: "5m",
+      hour,
+    };
   });
   const [error, fail] = useState(false),
     [page, turn] = useState(0);
@@ -57,7 +61,7 @@ export default function History({
     until: String(range.until),
   });
   const start = Math.ceil(range.from / 3600) * 3600,
-    end = Math.min(hour, Math.floor(range.until / 3600) * 3600);
+    end = Math.min(range.hour, Math.floor(range.until / 3600) * 3600);
   const rounded = new URLSearchParams(params);
   rounded.set("from", String(start));
   rounded.set("until", String(end));
@@ -101,7 +105,7 @@ export default function History({
             }
             fail(false);
             turn(0);
-            set({ from, until, source, step });
+            set({ from, until, source, step, hour: currentHour() });
           }}
         >
           <label>

@@ -40,7 +40,6 @@ export function Appearance() {
                 data-dismiss
                 className="btn-icon"
                 aria-label={phrase("关闭")}
-                onClick={() => show(false)}
               >
                 <X />
               </Button>
@@ -107,11 +106,7 @@ export function Appearance() {
               {english ? "Reduce motion" : "减少动态效果"}
             </label>
             <footer className="actions">
-              <Button
-                data-dismiss
-                variant="outline"
-                onClick={() => show(false)}
-              >
+              <Button data-dismiss variant="outline">
                 {phrase("关闭")}
               </Button>
             </footer>

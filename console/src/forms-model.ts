@@ -9,6 +9,7 @@ export type Form = {
   host?: string;
   caps?: string[];
   existing?: boolean;
+  notice?: string;
   editor?: "rules" | "asset";
   send?: (v: Row) => Promise<unknown>;
 };

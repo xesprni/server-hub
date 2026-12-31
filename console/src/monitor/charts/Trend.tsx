@@ -256,7 +256,6 @@ export function Inspector({
             className="btn btn-icon btn-ghost"
             data-dismiss
             aria-label={phrase("关闭放大")}
-            onClick={close}
           >
             <X />
           </button>
@@ -266,7 +265,7 @@ export function Inspector({
         <Canvas controls={controls} height={290} inspector />
         <Legend item={item} controls={controls} />
         <footer className="actions justify-end">
-          <button className="btn btn-secondary" data-dismiss onClick={close}>
+          <button className="btn btn-secondary" data-dismiss>
             {phrase("关闭")}
           </button>
         </footer>

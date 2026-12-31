@@ -1,16 +1,17 @@
+import type { Snapshot } from "../../telemetry";
 import { SlidersHorizontal } from "lucide-react";
 import { phrase, txt } from "../../locale";
 import type { Form } from "../../forms-model";
 import { useSettings } from "./useSettings";
 import { Button } from "../../ui/button";
 export function Settings({
-  host,
+  hosts,
   edit,
 }: {
-  host: string;
+  hosts: Snapshot[];
   edit: (form: Form) => void;
 }) {
-  const { busy, error, open } = useSettings(host, edit);
+  const { busy, error, open } = useSettings(hosts, edit);
   return (
     <>
       <Button variant="outline" disabled={busy} onClick={open}>

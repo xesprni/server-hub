@@ -140,9 +140,7 @@ export function Overview({
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
-          {admin && rows.length > 0 && (
-            <Settings host={rows[0].id} edit={edit} />
-          )}
+          {admin && rows.length > 0 && <Settings hosts={rows} edit={edit} />}
           {canOpen("releases") && can("deploy") && (
             <button
               className="btn btn-primary"
