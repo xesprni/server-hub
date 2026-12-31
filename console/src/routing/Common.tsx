@@ -173,6 +173,17 @@ export function Review({
   value: Preview;
   compact?: boolean;
 }) {
+  const counts: [string, number][] = [
+    [t("原始", "Input"), value.original],
+    [t("合并重复", "Duplicates"), value.duplicates],
+    [t("生效", "Effective"), value.effective],
+  ];
+  if (value.health?.groupCount === undefined)
+    counts.push(
+      [t("未处理限制", "Unresolved restrictions"), value.unsupported],
+      [t("已排除", "Excluded"), value.health?.excluded || 0],
+      [t("未决", "Unresolved"), value.unresolved],
+    );
   const destination = (id: string) =>
     value.groupResolution?.groups.find((g) => g.id === id)?.name ??
     labels[id] ??
@@ -181,18 +192,7 @@ export function Review({
     <div className="rt-stack">
       <div className="rt-actions">
         {!compact && <Status health={value.health} detail />}
-        {value.parts && (
-          <CountLine
-            values={[
-              [t("原始", "Input"), value.original],
-              [t("合并重复", "Duplicates"), value.duplicates],
-              [t("生效", "Effective"), value.effective],
-              [t("未处理限制", "Unresolved restrictions"), value.unsupported],
-              [t("已排除", "Excluded"), value.health?.excluded || 0],
-              [t("未决", "Unresolved"), value.unresolved],
-            ]}
-          />
-        )}
+        {value.parts && <CountLine values={counts} />}
       </div>
       {value.groupPreview && (
         <details className="rt-box">

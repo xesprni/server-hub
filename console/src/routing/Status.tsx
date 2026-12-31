@@ -7,17 +7,15 @@ export function summary(h?: Health) {
     t("未决冲突 ", "Conflicts ") + n(h.unresolved || 0),
     t("组内阻断 ", "Group errors ") + n(h.groupErrors || 0),
     t("未处理限制 ", "Unresolved restrictions ") + n(h.blocking || 0),
-    t("已排除 ", "Excluded ") + n(h.excluded || 0),
+    h.excluded
+      ? t(
+          "已排除 " + n(h.excluded) + " 项（匹配有变化）",
+          "Excluded " + n(h.excluded) + " · behavior differs",
+        )
+      : t("已排除 0", "Excluded 0"),
     t("待确认 ", "Pending confirmation ") + n(h.pendingReview || 0),
   ];
   if (h.state === "blocked") flags.push(t("已阻断", "Blocked"));
-  if (h.excluded)
-    flags.push(
-      t(
-        "已排除 " + n(h.excluded) + " 项（匹配有变化）",
-        n(h.excluded) + " excluded · behavior differs",
-      ),
-    );
   if (h.converted)
     flags.push(
       t("已替代 " + n(h.converted) + " 项", n(h.converted) + " replacements"),
@@ -156,7 +154,7 @@ export function Status({
               )}
             {t("可用格式 ", "Available formats ")}
             {h.state === "blocked"
-              ? t("待校验", "Pending review")
+              ? t("当前不可下发", "Unavailable while blocked")
               : h.formats.join(" / ").toUpperCase() || t("无", "None")}
           </small>
           {h.mergedOnly && (
