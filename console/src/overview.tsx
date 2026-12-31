@@ -1,3 +1,8 @@
+import { useAccess } from "./shell/Access";
+import { forms } from "./forms-model";
+import { GroupFilter } from "./governance/Groups";
+import { Settings } from "./monitor/fleet/Settings";
+import "./monitor/fleet/scan.css";
 import { groupName, regionName, tagName } from "./monitor/fleet/locations";
 import { NativeSelect } from "./ui/controls";
 import { useEffect, useRef } from "react";
@@ -20,7 +25,7 @@ import type { Snapshot } from "./telemetry";
 import type { Form } from "./forms-model";
 import { phrase, txt } from "./locale";
 
-const modes = (
+const orderedModes = (
   [
     ["条形", ChartNoAxesColumn],
     ["环形", ChartPie],
@@ -36,6 +41,7 @@ const modes = (
     </>
   ),
 }));
+const modes = [2, 0, 1, 3].map((i) => orderedModes[i]);
 export function Overview({
   rows,
   refresh,
@@ -47,6 +53,7 @@ export function Overview({
   edit: (f: Form) => void;
   admin: boolean;
 }) {
+  const { canOpen, can } = useAccess();
   const state = useFleet(rows),
     {
       group,
@@ -133,19 +140,15 @@ export function Overview({
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
-          {admin && (
+          {admin && rows.length > 0 && (
+            <Settings host={rows[0].id} edit={edit} />
+          )}
+          {canOpen("releases") && can("deploy") && (
             <button
-              className="btn btn-secondary"
-              onClick={() =>
-                edit({
-                  title: phrase("调整汇总与保留周期"),
-                  path: "/monitor-settings",
-                  method: "PUT",
-                  values: { window: 300, retention: 30 },
-                })
-              }
+              className="btn btn-primary"
+              onClick={() => edit(forms.releases)}
             >
-              {phrase("汇总与保留周期")}
+              {txt("新建发布", "New release")}
             </button>
           )}
         </div>
@@ -176,13 +179,12 @@ export function Overview({
                 <span className="kbd-hint">/</span>
               </div>
               <div className="filter-selects-row">
-                {option(
-                  phrase("主机组"),
-                  phrase("全部分组"),
-                  group,
-                  setGroup,
-                  rows.map((h) => h.grp),
-                )}
+                <GroupFilter
+                  kind="host"
+                  value={group}
+                  onChange={setGroup}
+                  fallback={rows.map((h) => h.grp)}
+                />
                 {option(
                   phrase("地区"),
                   phrase("全部地区"),

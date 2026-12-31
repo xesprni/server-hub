@@ -1,3 +1,4 @@
+import { OperationsPulse } from "./OperationsPulse";
 import { ArrowUp, ArrowDown } from "lucide-react";
 import { phrase, txt } from "../../locale";
 import { type Snapshot, risk } from "../../telemetry";
@@ -53,6 +54,7 @@ export function Summary({ state: s }: { state: ReturnType<typeof useFleet> }) {
         </div>
       </div>
       <div className="node-matrix-wrap">
+        <OperationsPulse hosts={all} />
         <span className="node-matrix-label">
           {all.length} {txt("节点健康矩阵", "node health matrix")}
         </span>

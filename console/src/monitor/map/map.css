@@ -3,7 +3,7 @@
 .map-shell {
   display: grid;
   scroll-margin-top: 12px;
-  grid-template-columns: minmax(0, 1.62fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 1fr) 310px;
   gap: 16px;
   align-items: start;
 }
@@ -115,9 +115,8 @@
 .map-row {
   color: var(--ink-primary);
   min-width: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-sm);
-  padding: 9px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 10px 3px;
 }
 .map-row.crit {
   border-color: var(--status-crit-border);
@@ -175,7 +174,7 @@
   font-size: 10.5px;
   color: var(--ink-secondary);
 }
-@media (max-width: 1024px) {
+@media (max-width: 1239px) {
   .map-shell {
     grid-template-columns: minmax(0, 1fr);
   }

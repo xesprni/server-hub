@@ -16,7 +16,7 @@ export function List({ rows }: { rows: Snapshot[] }) {
                 phrase("状态"),
                 txt("资源使用率", "Resources"),
                 txt("下载 / 上传", "Down / Up"),
-                phrase("本期流量"),
+
                 txt("线路延迟", "Latency"),
                 txt("费用与续费", "Billing"),
                 phrase("操作"),
@@ -27,7 +27,18 @@ export function List({ rows }: { rows: Snapshot[] }) {
           </thead>
           <tbody>
             {rows.map((h) => (
-              <tr key={h.id} data-flip={h.id}>
+              <tr
+                key={h.id}
+                className="interactive"
+                data-flip={h.id}
+                onClick={(e) => {
+                  if (
+                    !(e.target as Element).closest("a") &&
+                    !window.getSelection()?.toString()
+                  )
+                    e.currentTarget.querySelector("a")?.click();
+                }}
+              >
                 <td>
                   <a href={"/monitor/" + h.id} className="mono">
                     {h.id}
@@ -43,8 +54,6 @@ export function List({ rows }: { rows: Snapshot[] }) {
                 </td>
                 <td>
                   <Rates h={h} />
-                </td>
-                <td>
                   <Usage h={h} />
                 </td>
                 <td>

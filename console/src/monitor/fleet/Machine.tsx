@@ -123,17 +123,15 @@ export function Gauges({ h, ring = false }: { h: Snapshot; ring?: boolean }) {
     <div className={ring ? "res-rings" : "res-bars"}>
       {(
         [
-          ["cpu", "CPU", "cpu"],
-          ["memory", phrase("内存"), "mem"],
-          ["disk", phrase("磁盘"), "disk"],
+          ["cpu", "CPU"],
+          ["memory", phrase("内存")],
+          ["disk", phrase("磁盘")],
         ] as const
-      ).map(([key, name, id]) => {
+      ).map(([key, name]) => {
         const value = h[key],
           max = threshold(h, key === "cpu" ? "host" : "resource-" + key),
           tone = exceeded(value, max) ? "crit" : "",
-          color = tone
-            ? "var(--status-" + tone + ")"
-            : "var(--metric-" + id + ")";
+          color = tone ? "var(--status-" + tone + ")" : "var(--ink-primary)";
         return ring ? (
           <div className="ring-item gauge" key={key}>
             <Arc value={value} color={color} />

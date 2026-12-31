@@ -6,7 +6,7 @@ import { useState } from "react";
 import { type Snapshot, bytes, finite, severity } from "../../telemetry";
 export function useFleet(rows: Snapshot[]) {
   const [mode, changeMode] = useState(() =>
-      new URLSearchParams(location.search).get("mode") === "map" ? 3 : 0,
+      new URLSearchParams(location.search).get("mode") === "map" ? 3 : 2,
     ),
     [group, setGroup] = useState(""),
     [region, setRegion] = useState(""),
