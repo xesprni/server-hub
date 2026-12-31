@@ -6,3 +6,7 @@ edition="2024"
 serde.workspace=true
 serde_json.workspace=true
 sha2.workspace=true
+data-encoding={version="2",optional=true}
+ring={version="0.17",optional=true}
+[features]
+payment-vault=["dep:ring","dep:data-encoding"]

@@ -1,4 +1,7 @@
+mod delivery;
 mod domain;
+mod finance;
+pub use delivery::fulfill;
 mod repository;
 mod routes;
 mod service;
@@ -14,7 +17,13 @@ impl Action for Commerce {
     fn authorize(a: &Actor, cmd: &Command<'_>) -> Result<()> {
         ensure(crate::config::commerce_enabled(), DENY)?;
         let op = cmd.operation;
-        let (menu, read) = if op.starts_with("commerce.brand.") {
+        let (menu, read) = if op.starts_with("commerce.channels.") {
+            ("commerce.channels", "commerce.channels.read")
+        } else if op.starts_with("commerce.orders.") {
+            ("commerce.customers", "commerce.orders.read")
+        } else if op.starts_with("commerce.wise.") {
+            ("commerce.customers", "commerce.wise.read")
+        } else if op.starts_with("commerce.brand.") {
             ("commerce.products", "commerce.brand.read")
         } else if op.starts_with("commerce.products.") {
             ("commerce.products", "commerce.products.read")
@@ -67,7 +76,7 @@ impl Action for Commerce {
                 let after = repository::price_snapshot(tx, a, id).await?;
                 json!({"before":before,"after":after})
             } else {
-                json!({})
+                finance::audit(cmd, &result)
             };
             repository::audit(
                 tx,

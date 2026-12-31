@@ -94,6 +94,18 @@ impl From<DbErr> for Error {
         if matches!(e, DbErr::RecordNotFound(_)) {
             return MISSING;
         }
+        use sea_orm::RuntimeErr;
+        if let DbErr::Query(RuntimeErr::SqlxError(sqlx::Error::Database(d)))
+        | DbErr::Exec(RuntimeErr::SqlxError(sqlx::Error::Database(d))) = &e
+        {
+            match d.code().as_deref() {
+                Some("P4001" | "P4003" | "40001" | "40P01") => return CONFLICT,
+                Some("P4004" | "P0002") => return MISSING,
+                Some("42501") => return DENY,
+                Some("22023" | "22P02" | "23514" | "22003") => return BAD,
+                _ => {}
+            }
+        }
         match e.sql_err() {
             Some(SqlErr::UniqueConstraintViolation(_)) => CONFLICT,
             Some(SqlErr::ForeignKeyConstraintViolation(_)) => BAD,

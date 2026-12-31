@@ -1,4 +1,6 @@
 mod brand;
+mod finance;
+pub(super) use finance::*;
 mod customers;
 mod entity;
 mod products;

@@ -1635,6 +1635,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "argon2",
+ "async-trait",
  "axum",
  "base64 0.22.1",
  "chrono",
@@ -1642,10 +1643,13 @@ dependencies = [
  "data-encoding",
  "email_address 0.2.10",
  "ipnet",
+ "md-5",
+ "reqwest",
  "ring",
  "sea-orm",
  "serde",
  "serde_json",
+ "shared",
  "sqlx",
  "subtle",
  "tokio",
@@ -2302,6 +2306,8 @@ dependencies = [
 name = "shared"
 version = "0.1.0"
 dependencies = [
+ "data-encoding",
+ "ring",
  "serde",
  "serde_json",
  "sha2",

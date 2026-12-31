@@ -1,5 +1,7 @@
 pub mod files;
 pub mod task;
+#[cfg(feature = "payment-vault")]
+pub mod vault;
 use sha2::{Digest, Sha256};
 pub const PROTOCOL: u32 = 1;
 pub fn digest(s: &str) -> bool {

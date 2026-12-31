@@ -2,6 +2,7 @@ mod accounts;
 mod background;
 mod billing;
 mod commerce;
+pub use commerce::fulfill;
 pub mod config;
 pub mod controller;
 pub mod display;

@@ -9,6 +9,9 @@ use std::{env, time::Duration};
 use tower_http::{cors::CorsLayer, timeout::TimeoutLayer};
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    if env::args().nth(1).as_deref() == Some("fulfill") {
+        return hub_api::fulfill(&env::var("DATABASE_URL")?).await;
+    }
     if env::args().nth(1).as_deref() == Some("health") {
         reqwest::Client::builder()
             .no_proxy()
