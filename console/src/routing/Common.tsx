@@ -29,7 +29,12 @@ export function Panel({
       <section className="dialog rt rt-dialog">
         <div className="rt-bar">
           <h2>{title}</h2>
-          <Button variant="ghost" data-dismiss aria-label={t("关闭", "Close")}>
+          <Button
+            variant="ghost"
+            className="btn-icon"
+            data-dismiss
+            aria-label={t("关闭", "Close")}
+          >
             <X />
           </Button>
         </div>

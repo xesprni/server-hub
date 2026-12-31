@@ -6,7 +6,7 @@ import {
   SquareArrowOutUpRight,
   Link2,
 } from "lucide-react";
-import { Button } from "../ui/button";
+import { Button, ButtonLabel } from "../ui/button";
 import { Status, summary } from "./Status";
 import { useConfirmation } from "../ui/confirmation";
 import { txt as t } from "../locale";
@@ -574,7 +574,11 @@ export function Links({
                   onClick={() => change(l, false)}
                 >
                   <Power />
-                  {l.enabled ? t("停用", "Disable") : t("启用", "Enable")}
+                  <ButtonLabel
+                    active={l.enabled}
+                    idle={t("启用", "Enable")}
+                    alternate={t("停用", "Disable")}
+                  />
                 </Button>
               </div>
             )}

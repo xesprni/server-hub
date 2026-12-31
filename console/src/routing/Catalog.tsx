@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FileText, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { txt as t } from "../locale";
-import { Button } from "../ui/button";
+import { Button, ButtonLabel } from "../ui/button";
 import { routing } from "./transport";
 import { Badge, Panel } from "./Common";
 import { n, errorText, issueText, type Source, type FileRow } from "./model";
@@ -316,7 +316,11 @@ export function Catalog({
             disabled={busy}
             onClick={() => load(next)}
           >
-            {busy ? t("加载中…", "Loading…") : t("继续加载", "Load more")}
+            <ButtonLabel
+              active={busy}
+              idle={t("继续加载", "Load more")}
+              alternate={t("加载中…", "Loading…")}
+            />
           </button>
         )}
       </div>

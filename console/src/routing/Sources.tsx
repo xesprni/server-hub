@@ -11,7 +11,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { txt as t } from "../locale";
-import { Button } from "../ui/button";
+import { Button, ButtonLabel } from "../ui/button";
 import { useImpact } from "./Impact";
 import {
   n,
@@ -573,7 +573,11 @@ export function SourcesPage({ store }: { store: Store }) {
                       })
                     }
                   >
-                    {s.enabled ? t("停用", "Disable") : t("启用", "Enable")}
+                    <ButtonLabel
+                      active={s.enabled}
+                      idle={t("启用", "Enable")}
+                      alternate={t("停用", "Disable")}
+                    />
                   </Button>
                   <Button
                     variant="ghost"

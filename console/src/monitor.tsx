@@ -1,5 +1,12 @@
+import { ButtonLabel } from "./ui/button";
 import { lineCode } from "./presentation/alerts";
-import { useMemo, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { StreamNotice } from "./ui/StreamNotice";
 import { StatePanel } from "./ui/status";
 import { RefreshCw, ZoomOut } from "lucide-react";
@@ -24,6 +31,35 @@ const ranges = [
   ["2160", phrase("90 天")],
   ["8760", phrase("一年")],
 ].map(([key, node]) => ({ key, node }));
+function useRangeScroll(range: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const strip = ref.current;
+    const active = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!strip || !active) return;
+    // Scroll this strip only, on selection or changed geometry. A telemetry
+    // refresh must never undo a deliberate pan to the other end of the bar.
+    let width = -1,
+      content = -1;
+    const reveal = () => {
+      if (width === strip.clientWidth && content === strip.scrollWidth) return;
+      width = strip.clientWidth;
+      content = strip.scrollWidth;
+      const box = strip.getBoundingClientRect(),
+        button = active.getBoundingClientRect();
+      if (button.left < box.left)
+        strip.scrollLeft -= box.left - button.left + 3;
+      else if (button.right > box.right)
+        strip.scrollLeft += button.right - box.right + 3;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    observer.observe(active.parentElement!);
+    return () => observer.disconnect();
+  }, [range]);
+  return ref;
+}
 export function Monitor({
   host,
   children,
@@ -35,6 +71,7 @@ export function Monitor({
 }) {
   const { range, setRange, info, axis, points, reload, feed, error } =
     useMonitor(host.id, host.timeout ?? 180, !!host.at);
+  const rangeScroll = useRangeScroll(range);
   const [wide, setWide] = useState(false),
     [compare, overlay] = useState(false),
     [hidden, hide] = useState<string[]>([]),
@@ -98,7 +135,7 @@ export function Monitor({
         <HostHeader host={host} />
         {children}
         <div className="range-bar">
-          <div className="range-scroll">
+          <div className="range-scroll" ref={rangeScroll}>
             <Segments
               items={ranges}
               value={range}
@@ -140,9 +177,11 @@ export function Monitor({
               aria-pressed={wide}
               onClick={() => setWide(!wide)}
             >
-              {wide
-                ? txt("切回并排", "Side by side")
-                : txt("切换宽图", "Wider plots")}
+              <ButtonLabel
+                active={wide}
+                idle={txt("切换宽图", "Wider plots")}
+                alternate={txt("切回并排", "Side by side")}
+              />
             </button>
             <button
               className="btn btn-ghost btn-icon btn-sm"

@@ -36,12 +36,13 @@
 .rt :is(button, summary) {
   cursor: pointer;
 }
-.rt button:disabled,
 .rt fieldset:disabled {
   cursor: default;
 }
 .rt button:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 .rt button:hover:not(:disabled, .btn) {
   color: var(--accent);
@@ -122,14 +123,23 @@
   transform: translateX(12px);
 }
 .rt .btn {
-  height: 32px;
-  font-size: var(--text-xs);
-  padding-inline: 11px;
   max-width: 100%;
 }
-.rt-title .btn {
-  height: 36px;
-  font-size: var(--text-sm);
+.rt
+  .btn:where(
+    :not(
+      .btn-icon,
+      .rt-title .btn,
+      .rt-footer .btn,
+      .dialog .actions .btn,
+      .rt-dialog > .btn
+    )
+  ) {
+  --btn-size: var(--btn-h-tool);
+  --btn-icon: 13px;
+  padding-inline: 10px;
+  border-radius: 5px;
+  font-size: var(--text-xs);
 }
 .rt-title p {
   margin-top: 4px;
@@ -252,14 +262,23 @@
 .rt-tabs nav button {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  min-height: var(--btn-h-md);
   border: 1px solid transparent;
-  padding: 7px 10px;
+  padding: 0 10px;
   border-radius: var(--r-sm);
   font-size: var(--text-sm);
-  font-weight: 550;
+  font-weight: 500;
+  line-height: 1;
   color: var(--ink-secondary);
   transition: background var(--dur-fast);
+}
+.rt-tabs nav button svg {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: var(--btn-stroke);
 }
 .rt-tabs nav button[aria-pressed="true"] {
   background: var(--bg-surface);
@@ -290,18 +309,19 @@
 }
 .rt-segment {
   display: flex;
-  border-radius: var(--r-md);
+  border-radius: 7px;
   background: var(--bg-well);
   border: 1px solid var(--border-subtle);
-  padding: 4px;
+  padding: 2px;
   gap: 2px;
 }
 .rt-segment button {
   flex: 1;
-  min-height: 30px;
+  min-height: var(--btn-h-sm);
   font-size: var(--text-xs);
-  border-radius: var(--r-sm);
-  font-weight: 550;
+  line-height: 1;
+  border-radius: 5px;
+  font-weight: 500;
   color: var(--ink-secondary);
 }
 .rt-segment button[aria-pressed="true"] {
@@ -369,6 +389,13 @@
 .rt-rule button {
   color: var(--ink-tertiary);
 }
+.rt-rule > button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+}
 .rt-sort {
   display: inline-flex;
   gap: 2px;
@@ -382,8 +409,13 @@
   height: 28px;
   width: 25px;
 }
-.rt-sort svg {
-  width: 14px;
+.rt-sort svg,
+.rt-rule > button svg {
+  display: block;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke-width: var(--btn-stroke);
 }
 .rt-group > .rt-bar {
   padding: 7px 0;
@@ -440,7 +472,8 @@
 }
 .rt-more {
   width: 100%;
-  height: 36px;
+  min-height: var(--btn-h-tool);
+  border-radius: 5px;
   background: var(--bg-well);
   color: var(--accent);
 }
@@ -523,10 +556,6 @@
   .rt-formline {
     grid-template-columns: 1fr 1fr;
   }
-  .rt-tabs nav button {
-    font-size: var(--text-xs);
-    padding: 7px;
-  }
 }
 @media (max-width: 679px) {
   .rt {
@@ -555,11 +584,10 @@
   .rt-tabs nav button {
     background: var(--bg-well);
     justify-content: center;
-    min-height: 40px;
     gap: 4px;
     font-size: 12px;
-    line-height: 1.3;
-    padding: 5px;
+    line-height: 1.25;
+    padding: 0 5px;
   }
   .rt-tabs nav button[aria-pressed="true"] {
     border-color: var(--accent-border);
@@ -567,16 +595,6 @@
   }
   .rt-tabs nav button span {
     padding: 2px 4px;
-  }
-  .rt-title .btn {
-    font-size: 12px;
-    padding-inline: 9px;
-  }
-  .rt .btn {
-    white-space: normal;
-    line-height: 1.25;
-    height: auto;
-    min-height: 34px;
   }
   .rt-rule,
   .rt-rule.rt-binding {
@@ -596,10 +614,6 @@
   }
   .rt-rule.rt-binding code {
     grid-column: 2/-1;
-  }
-  .rt-sort button {
-    width: 32px;
-    height: 32px;
   }
   .rt-catalog .rt-catrow {
     grid-template-columns: 1fr auto auto;
@@ -731,7 +745,6 @@
   .rt-footer .btn {
     flex: 1 1 40%;
     justify-content: center;
-    min-height: 38px;
   }
   .rt-footer strong {
     order: -1;
@@ -809,8 +822,18 @@
 }
 .rt-leave .rt-actions button {
   white-space: normal;
-  height: auto;
-  min-height: 38px;
+  line-height: 1.25;
+}
+@media (width < 768px), (pointer: coarse) {
+  .rt-sort,
+  .rt-segment {
+    gap: 4px;
+  }
+  .rt-sort button,
+  .rt-rule > button {
+    width: 32px;
+    height: 32px;
+  }
 }
 @media (max-width: 520px) {
   .rt-leave .rt-actions {

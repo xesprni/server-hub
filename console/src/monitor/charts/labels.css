@@ -109,7 +109,8 @@
   font-size: 14px;
 }
 .chart-pane-val-group .btn {
-  flex: none;
+  --btn-size: 28px;
+  --btn-icon: 13px;
 }
 .chart-stats-strip {
   min-height: 17px;

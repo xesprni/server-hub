@@ -6,10 +6,9 @@
 }
 .pg-switch button {
   display: inline-flex;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
   justify-content: center;
-  min-height: 34px;
 }
 .pg-layout,
 .pg-concepts,
@@ -111,9 +110,13 @@
   display: none;
 }
 .pg-filters button {
-  padding: 5px 7px;
+  padding: 0 9px;
+  min-height: var(--btn-h-sm);
+  line-height: 1;
+  font-weight: 500;
+  font-size: var(--text-xs);
   border: 1px solid var(--border-default);
-  border-radius: 18px;
+  border-radius: var(--r-pill);
 }
 .pg-dir-item[aria-current="true"],
 .pg-filters button[aria-pressed="true"],
@@ -140,13 +143,41 @@
   display: flex;
   align-items: center;
 }
+.pg-member .rt-actions {
+  gap: 4px;
+}
 .pg-member .rt-actions button {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r-sm);
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
   display: grid;
   place-items: center;
   border: 1px solid var(--border-default);
+}
+.pg-member .rt-actions button svg,
+.pg-switch button svg {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  stroke-width: var(--btn-stroke);
+}
+.pg-switch button svg {
+  width: 13px;
+  height: 13px;
+}
+@media (width < 768px), (pointer: coarse) {
+  .pg-member .rt-actions {
+    gap: 6px;
+  }
+  .pg-member .rt-actions button {
+    width: 38px;
+    height: 38px;
+  }
+  .pg-member .rt-actions button svg {
+    width: 15px;
+    height: 15px;
+  }
 }
 .pg-member:focus-visible {
   outline: 2px solid var(--accent);
@@ -224,13 +255,6 @@
   .pg-work .pg-filters {
     display: none;
   }
-  .pg-member .rt-actions button {
-    width: 40px;
-    height: 40px;
-  }
-  .pg-switch button {
-    flex: 1 1 120px;
-  }
   .pg-inline select {
     width: 100%;
   }
@@ -248,7 +272,7 @@
 .rt .pg-switch button {
   flex: 1 1 auto;
   white-space: nowrap;
-  padding: 5px 9px;
+  padding: 0 9px;
 }
 .pg-work .pg-conditions textarea {
   min-height: 60px;
