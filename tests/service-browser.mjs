@@ -156,8 +156,35 @@ try {
     assert(await confirm.isDisabled());
     if (kind === "reset") await shot(p, ".confirm-access", "confirmation");
     await p.locator("dialog input[type=checkbox]").check();
+    const originalPage = p.url();
+    const activeDialog = await p.locator("dialog[open]").elementHandle();
     await confirm.click();
     const next = await p.locator("dialog bdi").innerText();
+    // Compare the browser clipboard with the live result inside the same
+    // modal. Keep the capability out of logs, screenshots and assertions.
+    const copy = p.locator("dialog[open] [data-copy]");
+    try {
+      await copy.click();
+      await copy.locator(".lucide-check").waitFor();
+      assert(
+        await activeDialog.evaluate(
+          async (el) =>
+            el.isConnected &&
+            el.open &&
+            el.querySelector("bdi").textContent ===
+              (await navigator.clipboard.readText()),
+        ),
+      );
+      assert.equal(p.url(), originalPage);
+    } finally {
+      await p.evaluate(() => navigator.clipboard.writeText(""));
+      await activeDialog.dispose();
+    }
+    console.log(
+      "PASS",
+      kind,
+      "copies the new link in the original open dialog",
+    );
     assert(next !== previous);
     assert.equal((await fetch(previous)).status, 404);
     assert.equal((await fetch(next)).status, 200);
