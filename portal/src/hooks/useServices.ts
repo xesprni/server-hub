@@ -16,6 +16,7 @@ export function useServices(tick: number) {
         const part = await read<Service[]>(
           "/services?offset=" + start,
           c.signal,
+          tick > 0,
         );
         if (c.signal.aborted) return;
         for (const s of part) rows.set(s.id, s);

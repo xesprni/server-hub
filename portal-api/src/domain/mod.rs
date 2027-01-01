@@ -39,6 +39,7 @@ pub(crate) struct Profile {
 }
 #[derive(Clone)]
 pub(crate) struct Client {
+    pub passive: bool,
     pub digest: Vec<u8>,
     pub proof: Vec<u8>,
     pub source: String,

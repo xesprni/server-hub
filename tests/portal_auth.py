@@ -33,12 +33,15 @@ class Browser:
         source=origin,
         method=None,
         key=None,
+        passive=False,
     ):
         headers = {
             "Cookie": "; ".join(k + "=" + v for k, v in self.cookies.items()),
             "Origin": source,
             "Content-Type": "application/json",
         }
+        if passive:
+            headers["X-Portal-Poll"] = "1"
         if key:
             headers["Idempotency-Key"] = key
         if csrf:

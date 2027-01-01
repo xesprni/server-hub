@@ -108,6 +108,7 @@ fn validate(api: &Portal, req: &Request, peer: SocketAddr) -> Result<Client> {
     let h = req.headers();
     let raw = cookie(h, &session_name(api));
     let client = Client {
+        passive: !write(req.method()) && value(h, "x-portal-poll") == "1",
         digest: auth::digest(&api.config.key, &raw),
         proof: auth::signature(&api.config.key, "shop", &raw),
         source: api

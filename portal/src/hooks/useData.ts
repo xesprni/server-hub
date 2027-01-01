@@ -18,7 +18,7 @@ export function useData<T>(path: string, revision = 0) {
   });
   useEffect(() => {
     const ctl = new AbortController();
-    read<T>(path, ctl.signal)
+    read<T>(path, ctl.signal, revision > 0)
       .then((data) => {
         if (!ctl.signal.aborted) set({ path, revision, data });
       })

@@ -40,8 +40,11 @@ async function call<T>(path: string, init: RequestInit): Promise<T> {
   }
   return data as T;
 }
-export const read = <T>(path: string, signal?: AbortSignal) =>
-  call<T>(path, { signal });
+export const read = <T>(path: string, signal?: AbortSignal, passive = false) =>
+  call<T>(path, {
+    signal,
+    headers: passive ? { "X-Portal-Poll": "1" } : undefined,
+  });
 export async function change<T = void>(
   path: string,
   body: unknown = {},
