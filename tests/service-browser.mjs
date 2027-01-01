@@ -100,6 +100,15 @@ try {
     );
     await p.evaluate(() => navigator.clipboard.writeText(""));
     await p.locator("[data-qr]").click();
+    await p.locator("svg.access-code").waitFor();
+    await p.evaluate(async () => {
+      await Promise.all(
+        document
+          .querySelector("dialog")
+          .getAnimations()
+          .map((a) => a.finished),
+      );
+    });
     const png = PNG.sync.read(await p.locator("svg.access-code").screenshot());
     assert(
       qr(new Uint8ClampedArray(png.data), png.width, png.height)?.data === url,
@@ -129,9 +138,21 @@ try {
       decodeURIComponent(sing.hash.substring(1)) === name,
   );
   assert(
-    shadow.protocol === "shadowrocket:" &&
-      atob(shadow.pathname.slice("/sub://".length)) ===
-        nodes + "?format=shadowrocket",
+    await p.evaluate(
+      ([uri, link]) => {
+        const target = new URL(uri);
+        const raw = target.pathname.slice("/sub://".length);
+        return (
+          target.protocol === "shadowrocket:" &&
+          target.host === "add" &&
+          target.pathname.startsWith("/sub://") &&
+          /^[a-zA-Z0-9_-]+$/.test(raw) &&
+          atob(raw.replaceAll("-", "+").replaceAll("_", "/")) ===
+            link + "?format=shadowrocket"
+        );
+      },
+      [shadow.href, nodes],
+    ),
   );
   assert(!imports("javascript:alert(1)", "", name).length);
   assert(!imports(nodes + "?redirect=x", "", name).length);

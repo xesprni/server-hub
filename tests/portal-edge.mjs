@@ -49,6 +49,7 @@ for (const [name, method, path] of manifest) {
     );
     assert.equal(r.status, path === "/ready" ? 404 : 204);
     assert.equal(requests, path === "/ready" ? 0 : 1);
+    assert.equal(r.headers.get("referrer-policy"), "no-referrer");
     assert(r.headers.get("Cache-Control").includes("no-store"));
     if (method !== "GET") {
       const denied = await edge.fetch(
@@ -59,6 +60,7 @@ for (const [name, method, path] of manifest) {
         env,
       );
       assert.equal(denied.status, 403);
+      assert.equal(denied.headers.get("referrer-policy"), "no-referrer");
     }
   });
 }
@@ -189,4 +191,25 @@ for (const rejects of [false, true]) {
       assert.equal(await result.text(), "");
     },
   );
+}
+
+import { imports } from "../portal/src/hooks/imports.ts";
+for (const host of [
+  "hub.example.com",
+  "hub1.example.com",
+  "hub12.example.com",
+]) {
+  test("Shadowrocket base64url host residue " + (host.length % 3), () => {
+    const url = "https://" + host + "/subscribe/" + "a".repeat(64);
+    const target = new URL(imports(url, "", "A & B")[1][1]);
+    const [, encoded] = target.pathname.split("/sub://");
+    assert.equal(target.host, "add");
+    assert.equal(target.searchParams.get("remark"), "A & B");
+    assert(/^[a-zA-Z0-9_-]+$/.test(encoded));
+    assert(
+      Buffer.from(encoded, "base64url").equals(
+        Buffer.from(url + "?format=shadowrocket"),
+      ),
+    );
+  });
 }

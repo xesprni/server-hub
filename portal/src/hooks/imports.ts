@@ -36,7 +36,10 @@ export function imports(url: string, route: string, name: string): string[][] {
       route
         ? "shadowrocket://config/add/" + target("")
         : "shadowrocket://add/sub://" +
-          btoa(url + "?format=shadowrocket") +
+          btoa(url + "?format=shadowrocket")
+            .replaceAll("+", "-")
+            .replaceAll("/", "_")
+            .replace(/=+$/, "") +
           "?remark=" +
           encodeURIComponent(name),
     ],
