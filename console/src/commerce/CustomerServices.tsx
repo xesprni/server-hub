@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { formatBytes } from "../../../shared/web/bytes";
+import { validSubscription } from "./links";
 import { txt } from "../locale";
 import { useAccess } from "../shell/Access";
 import { Button } from "../ui/button";
@@ -6,7 +8,7 @@ import { Save, Status } from "./Shared";
 import { useList, useWrite } from "./useCommerce";
 type Plan = {
   id: string;
-  subscription_id: string;
+  subscription_id?: string;
   status: string;
   locked: boolean;
   offer: { slug: string };
@@ -24,10 +26,7 @@ const labels: Record<string, string> = {
   paused: txt("已停用", "Paused"),
 };
 const bytes = (amount: string) =>
-  new Intl.NumberFormat(undefined, {
-    notation: "compact",
-    maximumFractionDigits: 2,
-  }).format(BigInt(amount)) + " B";
+  formatBytes(BigInt(amount), txt("zh-CN", "en"));
 export function CustomerServices({
   id,
   refreshAt,
@@ -70,11 +69,13 @@ export function CustomerServices({
                 · {new Date(s.expires_at).toLocaleDateString()}
               </span>
               <div className="actions">
-                {canOpen("subscriptions") && can("subscriptions") && (
-                  <a href={"/subscriptions/" + s.subscription_id}>
-                    {txt("订阅工作台", "Subscription")} #{s.subscription_id} ↗
-                  </a>
-                )}
+                {canOpen("subscriptions") &&
+                  can("subscriptions") &&
+                  validSubscription(s.subscription_id) && (
+                    <a href={"/subscriptions/" + s.subscription_id}>
+                      {txt("订阅工作台", "Subscription")} #{s.subscription_id} ↗
+                    </a>
+                  )}
                 {!s.locked &&
                   !["expired", "revoked"].includes(s.status) &&
                   can("commerce.customers." + action) && (

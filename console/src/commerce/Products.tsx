@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Package, Stamp, ChevronRight } from "lucide-react";
 import { txt } from "../locale";
 import { useAccess } from "../shell/Access";
@@ -11,49 +11,57 @@ import { Notices } from "./Notices";
 import { Branding } from "./Branding";
 export default function Products({ refreshAt }: { refreshAt: number }) {
   const { can } = useAccess();
-  const [notices, manage] = useState(false);
-  const [brand, showBrand] = useState(!can("commerce.products.read"));
+  const plans = can("commerce.products.read"),
+    branding = can("commerce.brand.read");
+  const canPublish =
+    plans && can("commerce.global") && can("commerce.products.notices.read");
+  const current = () => new URLSearchParams(location.search).get("tab");
+  const [tab, set] = useState(current);
+  useEffect(() => {
+    const pop = () => set(current());
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, []);
+  const selected =
+    tab === "notices" && canPublish
+      ? "notices"
+      : (tab === "brand" || !plans) && branding
+        ? "brand"
+        : "plans";
+  const choose = (next: string) => {
+    if (next === selected) return;
+    const url = new URL(location.href);
+    url.searchParams.set("tab", next);
+    history.pushState(history.state, "", url);
+    set(next);
+  };
+  const notices = selected === "notices",
+    brand = selected === "brand";
+  const control = (value: string) => ({
+    "aria-pressed": selected === value,
+    variant: selected === value ? ("outline" as const) : ("ghost" as const),
+    onClick: () => choose(value),
+  });
   return (
     <section className="commerce">
       <nav className="context-tabs">
-        {can("commerce.products.read") && (
-          <Button
-            variant={brand ? "ghost" : "outline"}
-            aria-pressed={!notices && !brand}
-            onClick={() => {
-              manage(false);
-              showBrand(false);
-            }}
-          >
+        {plans && (
+          <Button {...control("plans")}>
             <Package />
             {txt("套餐货架", "Plans")}
           </Button>
         )}
-        {can("commerce.brand.read") && (
-          <Button
-            variant={brand ? "outline" : "ghost"}
-            aria-pressed={!notices && brand}
-            onClick={() => {
-              manage(false);
-              showBrand(true);
-            }}
-          >
+        {branding && (
+          <Button {...control("brand")}>
             <Stamp />
             {txt("站点品牌", "Branding")}
           </Button>
         )}
-        {can("commerce.global") &&
-          can("commerce.products.read") &&
-          can("commerce.products.notices.read") && (
-            <Button
-              data-announcements
-              variant={notices ? "outline" : "ghost"}
-              aria-pressed={notices}
-              onClick={() => manage(true)}
-            >
-              {txt("站内公告", "Announcements")}
-            </Button>
-          )}
+        {canPublish && (
+          <Button data-announcements {...control("notices")}>
+            {txt("站内公告", "Announcements")}
+          </Button>
+        )}
       </nav>
       {notices ? (
         <Notices refreshAt={refreshAt} />

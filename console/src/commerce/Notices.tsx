@@ -4,7 +4,16 @@ import { txt } from "../locale";
 import { useAccess } from "../shell/Access";
 import { Button } from "../ui/button";
 import { Drawer, Save, Status } from "./Shared";
-import { languages, useList, useWrite, type Customer } from "./useCommerce";
+import { useList, useWrite, type Customer } from "./useCommerce";
+const languageNames: Record<string, string> = {
+  "zh-CN": "简体中文",
+  "zh-TW": "繁體中文",
+  en: "English",
+  ja: "日本語",
+  ko: "한국어",
+  ru: "Русский",
+};
+const languages = Object.keys(languageNames);
 type Copy = Record<string, { title: string; body: string }>;
 type Notice = {
   id: string;
@@ -28,12 +37,14 @@ function TranslationFields({ copy }: { copy?: Copy }) {
     <>
       {languages.map((lang) => (
         <fieldset key={lang}>
-          <legend>{lang}</legend>
+          <legend>
+            {languageNames[lang]} ({lang})
+          </legend>
           <label>
             {txt("标题", "Title")}
             <input
               name={lang + "-title"}
-              defaultValue={copy?.[lang].title}
+              defaultValue={copy?.[lang]?.title}
               maxLength={100}
               required
             />
@@ -42,7 +53,7 @@ function TranslationFields({ copy }: { copy?: Copy }) {
             {txt("正文", "Message")}
             <textarea
               name={lang + "-body"}
-              defaultValue={copy?.[lang].body}
+              defaultValue={copy?.[lang]?.body}
               rows={3}
               maxLength={1200}
               required
@@ -161,9 +172,13 @@ function Editor({
         notice &&
         languages.map((lang) => (
           <fieldset key={lang}>
-            <legend>{lang}</legend>
-            <strong>{notice.translations[lang].title}</strong>
-            <p>{notice.translations[lang].body}</p>
+            <legend>
+              {languageNames[lang]} ({lang})
+            </legend>
+            <strong>{notice.translations?.[lang]?.title}</strong>
+            <p style={{ whiteSpace: "pre-wrap" }}>
+              {notice.translations?.[lang]?.body}
+            </p>
           </fieldset>
         ))}
       {mode && (
@@ -222,7 +237,11 @@ export function Notices({ refreshAt }: { refreshAt: number }) {
               data-notice={item.id}
               onClick={() => open(item)}
             >
-              <strong>{item.translations[txt("zh-CN", "en")].title}</strong>
+              <strong>
+                {item.translations?.[txt("zh-CN", "en")]?.title ??
+                  item.translations?.en?.title ??
+                  "—"}
+              </strong>
               <span>{txt("六种语言", "Six languages")}</span>
               <span>#{item.revision}</span>
               <span className="line">

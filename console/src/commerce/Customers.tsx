@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { Direct } from "./Notices";
+import { validCustomer } from "./links";
 import { CustomerServices } from "./CustomerServices";
 import { eventName } from "./events";
 import { useState } from "react";
@@ -158,8 +159,8 @@ function Detail({
 }
 export default function Customers({ refreshAt }: { refreshAt: number }) {
   const [id, open] = useState(() => {
-      const value = new URLSearchParams(location.search).get("customer") ?? "";
-      return /^[a-f0-9-]{36}$/.test(value) ? value : "";
+      const values = new URLSearchParams(location.search).getAll("customer");
+      return values.length === 1 && validCustomer(values[0]) ? values[0] : "";
     }),
     [version, refresh] = useState(0),
     [cursors, page] = useState<string[]>([]),

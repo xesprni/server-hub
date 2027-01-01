@@ -1,3 +1,4 @@
+import { validCustomer, validSubscription } from "./commerce/links";
 import { useAccess } from "./shell/Access";
 import { useList } from "./commerce/useCommerce";
 import { ReleaseSnapshot } from "./operations/ReleaseSnapshot";
@@ -13,7 +14,7 @@ import { useConfirmation } from "./ui/confirmation";
 
 function CustomerLink({ sub }: { sub: string }) {
   const { data } = useList<{ customer_id?: string }>("subscriptions/" + sub, 0);
-  return data?.customer_id ? (
+  return validCustomer(data?.customer_id) ? (
     <a href={"/commerce/customers?customer=" + data.customer_id}>
       {txt("查看所属客户", "Open customer")} ↗
     </a>
@@ -61,7 +62,7 @@ export function Detail({
               can("commerce.customers.read") &&
               can("commerce.customers.services.read") &&
               can("subscriptions") &&
-              /^\d+$/.test(detail) && (
+              validSubscription(detail) && (
                 <CustomerLink key={detail} sub={detail} />
               )}
             <Button
