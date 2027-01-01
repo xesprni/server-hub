@@ -137,27 +137,6 @@ impl Tx {
 }
 
 impl Credentials for Tx {
-    async fn bootstrap(&self, digest: String) -> Result<()> {
-        r::Entity::insert(r::ActiveModel {
-            name: Set("root".into()),
-            permissions: Set(vec!["admin".into()]),
-            groups: Set(vec![]),
-            menus: Set(vec![]),
-        })
-        .on_conflict(OnConflict::column(r::Column::Name).do_nothing().to_owned())
-        .exec_without_returning(self.connection())
-        .await?;
-        p::Entity::insert(p::ActiveModel {
-            name: Set("admin".into()),
-            role: Set("root".into()),
-            secret: Set(digest),
-            ..Default::default()
-        })
-        .on_conflict(OnConflict::column(p::Column::Name).do_nothing().to_owned())
-        .exec_without_returning(self.connection())
-        .await?;
-        Ok(())
-    }
     async fn identify(&self, digest: &str, personal: bool) -> Result<Actor> {
         let mut condition = Condition::any().add(p::Column::Secret.eq(digest));
         if !personal {

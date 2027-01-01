@@ -12,7 +12,7 @@ async fn main() -> anyhow::Result<()> {
             "local sandbox forbidden"
         );
     }
-    let url = env::var("DATABASE_URL")?;
+    let url = env::var("DATABASE_URL").map_err(|_| anyhow::anyhow!("DATABASE_URL required"))?;
     if env::args().nth(1).as_deref() == Some("migrate") {
         return portal_api::migrate(&url).await;
     }

@@ -8,6 +8,7 @@ local-mailbox = []
 sandbox = ["local-mailbox"]
 
 [dependencies]
+hub-database.workspace=true
 tokio.workspace = true
 serde.workspace = true
 serde_json = {workspace=true,features=["raw_value"]}

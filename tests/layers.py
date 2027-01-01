@@ -112,6 +112,10 @@ for file in (root / "shared/src").rglob("*.rs"):
         file.read_text(),
     ), file
     assert len(file.read_text().splitlines()) <= 350, file
+for p in (root / "database/src").rglob("*.rs"):
+    text = p.read_text()
+    assert not re.search(r"\b(?:hub_api|portal_api|agent|axum|sea_orm|reqwest)\b", text), p
+    assert len(text.splitlines()) <= 350, p
 rust_graph(src, HUB)
 rust_graph(portal, PORTAL)
 rust_graph(root / "agent/src", AGENT)

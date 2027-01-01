@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hub
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  initContainers:
+    - name: migrate
+      image: registry.example.invalid/server-hub:release
+      args: ["migrate"]
+      envFrom:
+        - secretRef:
+            name: hub-bootstrap
+        - secretRef:
+            name: hub-runtime-db
+      env:
+        - name: BOOTSTRAP_MAINTENANCE_DB
+          value: postgres
+        - name: BOOTSTRAP_TIMEOUT_SECONDS
+          value: "120"
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+  containers:
+    - name: hub
+      image: registry.example.invalid/server-hub:release
+      envFrom:
+        - secretRef:
+            name: hub-runtime-db
+        - secretRef:
+            name: hub-runtime-config
+      ports:
+        - name: http
+          containerPort: 8080
+      readinessProbe:
+        httpGet:
+          path: /ready
+          port: http
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]

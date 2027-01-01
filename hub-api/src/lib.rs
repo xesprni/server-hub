@@ -14,6 +14,7 @@ mod probes;
 mod registry;
 mod release;
 mod repository;
+pub use repository::migrate;
 mod routing;
 pub mod service;
 mod tasks;

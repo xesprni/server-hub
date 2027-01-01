@@ -3,6 +3,7 @@ name="hub-api"
 version="0.1.0"
 edition="2024"
 [dependencies]
+hub-database.workspace=true
 unicode-normalization="0.1"
 shared={workspace=true,features=["payment-vault"]}
 tokio.workspace=true

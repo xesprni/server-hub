@@ -2,11 +2,11 @@
 
 ## 分层版本升级
 
-主控通过 SeaORM 1.1.20 访问 PostgreSQL，底层 SQLx 0.8.6 沿用原连接池与迁移账本。升级前备份，按原步骤执行 migrate，确认前十二个迁移的校验值一致并应用 0013 至 0016。旧数据若缺失主体、任务修订或计量值，迁移会拒绝继续，须在隔离恢复库核实来源后再修正。参照[门户与分权部署](portal.md)串行准备身份、迁移和授权。不要导出 ORM 自动生成的建表语句覆盖旧库。Worker 在 monitor-worker 目录执行 npm ci --ignore-scripts 后再构建，Drizzle 0.45.4 映射三张原表与新增的 metric_frames、incident_feed，schema.sql 仍是初始化入口。监控侧先升级以同时接收单机和批量请求，再升级 Hub；整组回退时反向操作。
+主控通过 SeaORM 1.1.20 访问 PostgreSQL，底层 SQLx 0.8.6 沿用原连接池与迁移账本。升级前备份，按[数据库引导与升级](database.md)执行一次 migrate，核实两条完整历史。旧数据若缺失主体、任务修订或计量值，迁移会拒绝继续，须在隔离恢复库核实来源后再修正。分权范围见[门户与分权部署](portal.md)。不要导出 ORM 自动生成的建表语句覆盖旧库。Worker 在 monitor-worker 目录执行 npm ci --ignore-scripts 后再构建，Drizzle 0.45.4 映射三张原表与新增的 metric_frames、incident_feed，schema.sql 仍是初始化入口。监控侧先升级以同时接收单机和批量请求，再升级 Hub；整组回退时反向操作。
 
 ## 配置边界
 
-- 数据库采用 PostgreSQL 18 的单个 hub 库。Compose 串行执行 postgres、identities、migrate、portal-migrate、grant，完成后启动 hub。门户配置启动 portal-api 和 delivery。显式开启收款时另按[支付部署](payments.md)启动 settlement 和 payment-hook。所有角色使用不同的随机凭据，运行账号不能创建对象、读取迁移历史或修改历史审计。部署步骤与授权回退见[门户与分权部署](portal.md)。
+- 数据库采用 PostgreSQL 18 的单个 hub 库。Compose 在 postgres 健康后运行 migrate，成功后启动 hub。门户配置启动 portal-api 和 delivery。显式开启收款时另按[支付部署](payments.md)启动 settlement 和 payment-hook。所有角色使用不同的随机凭据，运行账号不能创建对象、直接读取迁移表或修改历史审计。部署步骤与授权回退见[门户与分权部署](portal.md)。
 
 - 控制台只有 VITE_HUB、VITE_MONITOR 两个公开构建变量。给预览与生产分别提供独立地址、数据库、密钥和 D1 绑定，切勿共用注册凭据。CONSOLE_ORIGIN 须精确匹配浏览器来源，包括端口。
 - Worker 与主控共享独立的 CONTROL_KEY。Worker 环境中的 WEBHOOK 使用 HTTPS，生产禁止明文 HTTP 与回环接收地址，回环接收器只在独立测试入口可用。Telegram 使用 TELEGRAM_KEY、TELEGRAM_CHAT。主控使用 SMTP_HOST、SMTP_USER、SMTP_PASS、SMTP_FROM、SMTP_TO 走 TLS。未设置 SMTP_HOST 时生产邮件发送关闭。SMTP_ROUTES 为接收人别名到地址的本地 JSON 映射，Worker RECIPIENTS 对应别名下可配置 webhook 和 chat。管理员只选别名，不提交接收端密钥。上线前须在本地验证所有别名。独立通知每事件、每渠道记录尝试、状态和成功时间，失败指数退避，接收端应按事件编号去重。仅 lab 构建识别 SMTP_TEST_PORT，限定回环且禁止 SMTP 生产凭据。Webhook 和 Telegram 的替身由 tests/worker-entry.js 注入，不随生产入口打包。主控不可用期间需保留至少一种 Worker 直发渠道。
@@ -64,10 +64,10 @@
 umask 077
 pg_dump -Fc --file=hub.dump hub
 createdb hub_restore_review
-pg_restore --exit-on-error --no-owner -d hub_restore_review hub.dump
+pg_restore --exit-on-error -d hub_restore_review hub.dump
 ```
 
-校验主体、授权、主机与实例、发布目标、任务、订阅与节点、流量及归档进度。为恢复库单独授权，不要把恢复实例连到真实节点或监控端。使用相同事件号复投已处理流量，结果应为 duplicate。核对小时汇总和原始事件时刻后再决定是否切换。保留原库与原版镜像。主控升级先备份再运行迁移；旧程序仅在模式兼容时可直接切回。破坏性模式变更要在隔离恢复验证后另行安排。
+校验主体、授权、主机与实例、发布目标、任务、订阅与节点、流量及归档进度。还原时应已在隔离集群配置原有角色，保留原始对象属主。将引导和运行连接同时指向恢复库，执行一次 migrate 以复核授权和两条历史。不要把恢复实例连到真实节点或监控端。使用相同事件号复投已处理流量，结果应为 duplicate。核对小时汇总和原始事件时刻后再决定是否切换。保留原库与原版镜像。主控升级先备份再运行迁移；旧程序仅在模式兼容时可直接切回。破坏性模式变更要在隔离恢复验证后另行安排。
 
 ## 独立发布边界
 
@@ -75,7 +75,7 @@ pg_restore --exit-on-error --no-owner -d hub_restore_review hub.dump
 
 ## 超时、凭据和故障处理
 
-- 浏览器 UI 的静态资源与脚本返回都附安全头。控制台构建地址与边缘连接白名单必须同步。禁止将密钥置入前端变量。生产主控与 Worker 分别从保密配置读取真实地址与密钥。运行身份为 hub_app，建库身份单独使用。迁移后重新应用 runtime.sql，新表默认不授权。该应用身份仍能读写多模块数据，不能把数据库开放给普通运维身份。
+- 浏览器 UI 的静态资源与脚本返回都附安全头。控制台构建地址与边缘连接白名单必须同步。禁止将密钥置入前端变量。生产主控与 Worker 分别从保密配置读取真实地址与密钥。运行身份为 hub_app，建库身份单独使用。由引导程序在迁移后收敛授权，新表默认不授权。该应用身份仍能读写多模块数据，不能把数据库开放给普通运维身份。
 - PEER_RPS 与 CREDENTIAL_RPS 默认分别 2000 和 1000，每桶可短时使用两秒额度，TCP 对端表独立保留最多 8192 桶，凭据表仅在鉴权后登记，最多 16384 桶。容量满时按插入顺序替换旧桶。来源为真实 TCP 对端，不读取转发头，代理后需在受信入口另设客户端限速。匿名拒绝只做进程内聚合，已认证的越权拒绝独立审计。代理日志须去除订阅路径、查询字符串与凭据头。
 - 监控访问变更随权限事务登记，提交后推送，后台每 2 秒重试。实时票据一次性、60 秒内兑换，会话有效期与 15 分钟取短，空闲连接由 15 秒闹钟检查。Worker 不可达时须按残留时限处置。CONFIG_SECONDS 默认 5，SYNC_SECONDS 默认 120，RECHECK_SECONDS 默认 900。监控规则修订不会使发布、文件任务失效。
 - SMTP 批次独立调度。MAIL_SECONDS 默认 5，MAIL_ATTEMPTS 与 Worker MAX_ATTEMPTS 默认 8，最多 20。逐次写回，dead 标志或 D1 终态 -1 表示需人工核查。超时且对端实际接收时仍有重复风险，应按事件 ID 和 Message-ID 去重。D1 按保留期分批处理指标、事件和投递记录。OTHER_DAILY_WRITES 可预留非指标类写入。[预算模型](monitoring-budget.md)分别计入按主机合并帧、索引、清理、DO 检查点、闹钟和通知的预算，不能替代云账单。

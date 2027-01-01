@@ -48,22 +48,8 @@ pub struct Command<'a> {
     pub target: &'a str,
 }
 impl Hub {
-    pub async fn connect(
-        url: &str,
-        bootstrap: Option<String>,
-        on_access_change: fn(Hub, bool),
-    ) -> anyhow::Result<Self> {
-        let store = Store::connect(url, setting("DB_POOL", 16) as u32, bootstrap.is_some()).await?;
-        if let Some(key) = bootstrap {
-            anyhow::ensure!((32..=256).contains(&key.len()), "bootstrap key length");
-            let tx = store.begin().await?;
-            tx.bootstrap(hash(key))
-                .await
-                .map_err(|_| anyhow::anyhow!("bootstrap failed"))?;
-            tx.commit()
-                .await
-                .map_err(|_| anyhow::anyhow!("bootstrap commit failed"))?;
-        }
+    pub async fn connect(url: &str, on_access_change: fn(Hub, bool)) -> anyhow::Result<Self> {
+        let store = Store::connect(url, setting("DB_POOL", 16) as u32, "hub_app").await?;
         Ok(Self {
             store,
             on_access_change,

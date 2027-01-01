@@ -14,9 +14,6 @@ async fn main() -> anyhow::Result<()> {
         env::var("P2_SANDBOX").as_deref() != Ok("1") && env::var_os("PORTAL_MAILBOX").is_none(),
         "local delivery and sandbox forbidden"
     );
-    if env::args().nth(1).as_deref() == Some("fulfill") {
-        return hub_api::fulfill(&env::var("DATABASE_URL")?).await;
-    }
     if env::args().nth(1).as_deref() == Some("health") {
         reqwest::Client::builder()
             .no_proxy()
@@ -28,21 +25,14 @@ async fn main() -> anyhow::Result<()> {
             .error_for_status()?;
         return Ok(());
     }
-    let bootstrap = if env::args().nth(1).as_deref() == Some("migrate") {
-        Some(env::var("BOOTSTRAP_KEY")?)
-    } else {
-        None
-    };
-    let migrate = bootstrap.is_some();
-    let hub = Hub::connect(
-        &env::var("DATABASE_URL")?,
-        bootstrap,
-        hub_api::monitoring::access_changed,
-    )
-    .await?;
-    if migrate {
-        return Ok(());
+    let url = env::var("DATABASE_URL").map_err(|_| anyhow::anyhow!("DATABASE_URL required"))?;
+    if env::args().nth(1).as_deref() == Some("fulfill") {
+        return hub_api::fulfill(&url).await;
     }
+    if env::args().nth(1).as_deref() == Some("migrate") {
+        return hub_api::migrate(&url).await;
+    }
+    let hub = Hub::connect(&url, hub_api::monitoring::access_changed).await?;
     let origin: HeaderValue = env::var("CONSOLE_ORIGIN")?.parse()?;
     let url = reqwest::Url::parse(origin.to_str()?)?;
     anyhow::ensure!(

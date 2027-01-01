@@ -3,11 +3,6 @@ mod shop;
 use crate::domain::{Error, Result};
 pub use migration::migrate;
 use sea_orm::{DatabaseConnection, DatabaseTransaction, SqlxPostgresConnector, TransactionTrait};
-use sqlx::{
-    ConnectOptions,
-    postgres::{PgConnectOptions, PgPoolOptions},
-};
-use std::time::Duration;
 
 #[derive(Clone)]
 pub(crate) struct Store(DatabaseConnection);
@@ -17,33 +12,7 @@ impl Store {
         Self::connect_as(url, "portal_runtime").await
     }
     pub(crate) async fn connect_as(url: &str, role: &'static str) -> anyhow::Result<Self> {
-        let pool = PgPoolOptions::new()
-            .max_connections(12)
-            .acquire_timeout(Duration::from_secs(4))
-            .after_connect(move |db, _| {
-                Box::pin(async move {
-                    sqlx::query("SET search_path=pg_catalog,portal,pg_temp")
-                        .execute(&mut *db)
-                        .await?;
-                    let valid: bool = sqlx::query_scalar(
-                        "SELECT current_user=$1 AND NOT rolsuper
-                                AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb
-                                AND NOT has_schema_privilege('public','USAGE')
-                                AND NOT has_schema_privilege('portal','CREATE')
-                                AND has_schema_privilege('portal','USAGE')
-                                FROM pg_roles WHERE rolname=current_user",
-                    )
-                    .bind(role)
-                    .fetch_one(db)
-                    .await?;
-                    if !valid {
-                        return Err(sqlx::Error::Protocol("unsafe runtime role".into()));
-                    }
-                    Ok(())
-                })
-            })
-            .connect_with(url.parse::<PgConnectOptions>()?.disable_statement_logging())
-            .await?;
+        let pool = hub_database::pool(url, role, 12).await?;
         Ok(Self(SqlxPostgresConnector::from_sqlx_postgres_pool(pool)))
     }
     pub(crate) async fn begin(&self) -> Result<Tx> {

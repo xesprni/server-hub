@@ -1,0 +1,13 @@
+[package]
+name = "hub-database"
+version = "0.1.0"
+edition = "2024"
+publish = false
+build = "build.rs"
+
+[dependencies]
+anyhow.workspace = true
+shared.workspace = true
+tokio.workspace = true
+sqlx = { version = "=0.8.6", default-features = false, features = ["postgres", "runtime-tokio-rustls", "migrate", "macros"] }
+url = "2"

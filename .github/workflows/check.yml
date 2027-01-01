@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "agent/**"
+      - "database/**"
+      - ".dockerignore"
       - "console/**"
       - "hub-api/**"
       - "monitor-worker/**"
@@ -46,15 +48,23 @@ jobs:
         run: |
           node --test tests/edge-routing.mjs tests/portal-edge.mjs
           cargo build --locked -p portal-api --features local-mailbox
+          cargo build --locked --release -p portal-api --features sandbox
+          cargo build --locked --release -p hub-api
+          LAB_CONTEXT=default python3 tests/bootstrap_ci.py
           LAB_CONTEXT=default python3 tests/portal_ci.py
           cargo build --locked -p portal-api --features sandbox
-          cargo build --locked --release -p portal-api --features sandbox
           cargo build --locked -p hub-api --features lab
           LAB_CONTEXT=default python3 tests/shop_ci.py
           cargo build --locked -p hub-api
       - run: npm ci --ignore-scripts && node --check index.js && worker-build --release --no-opt
         working-directory: monitor-worker
-      - run: python3 tests/layers.py
+      - name: Check entry points, layers and the route manifest
+        run: |
+          python3 tests/layers.py
+          python3 tests/routes.py | diff -u tests/routes.tsv -
+          if git grep -IlE '/v[0-9]+' -- agent console database deploy hub-api monitor-worker portal portal-api shared; then
+            exit 1
+          fi
       - name: Migrate empty database and check HTTP contracts
         run: |
           set -eu
@@ -62,21 +72,18 @@ jobs:
           export BOOTSTRAP_KEY=$(openssl rand -hex 32)
           export LAB_DB=hub-lab-layer-ci LAB_CONTEXT=default
           docker run -d --name "$LAB_DB" -e POSTGRES_PASSWORD -e POSTGRES_DB=hub -p 127.0.0.1:55432:5432 postgres:18 -c shared_preload_libraries=pg_stat_statements
-          export DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:55432/hub"
+          export LAB_OWNER_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:55432/hub"
           export BIND=127.0.0.1:19818 CONSOLE_ORIGIN=http://127.0.0.1:5173
           for i in $(seq 1 30); do docker exec "$LAB_DB" pg_isready -h 127.0.0.1 -U postgres && break || sleep 1; done
           docker exec "$LAB_DB" psql -U postgres -d hub -c 'CREATE EXTENSION pg_stat_statements'
-          export LAB_OWNER_URL="$DATABASE_URL"
-          export HUB_MIGRATION_KEY=$(openssl rand -hex 32)
-          export PORTAL_MIGRATION_KEY=$(openssl rand -hex 32)
+          export DB_APP_KEY=$(openssl rand -hex 32)
           export PORTAL_APP_KEY=$(openssl rand -hex 32)
-          docker exec -i -e HUB_MIGRATION_KEY -e PORTAL_MIGRATION_KEY -e PORTAL_APP_KEY "$LAB_DB" psql -X -v ON_ERROR_STOP=1 -U postgres -d hub <deploy/identities.sql
-          DATABASE_URL="postgres://hub_migrator:$HUB_MIGRATION_KEY@127.0.0.1:55432/hub" target/debug/hub-api migrate
-          unset HUB_MIGRATION_KEY PORTAL_MIGRATION_KEY PORTAL_APP_KEY
-          export APP_KEY=$(openssl rand -hex 32)
-          docker exec -i -e APP_KEY "$LAB_DB" psql -v ON_ERROR_STOP=1 -U postgres -d hub <deploy/runtime.sql
-          export DATABASE_URL="postgres://hub_app:$APP_KEY@127.0.0.1:55432/hub"
-          unset APP_KEY POSTGRES_PASSWORD
+          export SETTLEMENT_KEY=$(openssl rand -hex 32)
+          export HOOK_KEY=$(openssl rand -hex 32)
+          export FULFILL_KEY=$(openssl rand -hex 32)
+          export DATABASE_URL="postgres://hub_app:$DB_APP_KEY@127.0.0.1:55432/hub"
+          BOOTSTRAP_DATABASE_URL="$LAB_OWNER_URL" target/debug/hub-api migrate
+          unset DB_APP_KEY PORTAL_APP_KEY SETTLEMENT_KEY HOOK_KEY FULFILL_KEY POSTGRES_PASSWORD
           export NODE_SYNC=1 SYNC_SECONDS=1800
           start_api() {
             env -u BOOTSTRAP_KEY -u LAB_OWNER_URL "$@" target/debug/hub-api &

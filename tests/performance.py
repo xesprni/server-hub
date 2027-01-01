@@ -50,30 +50,12 @@ try:
             "CONSOLE_ORIGIN": "http://127.0.0.1:5173",
             "TEST_HUB": "http://" + bind,
         }
+        # Use the candidate installer for both databases. The baseline binary
+        # can then run unchanged even if it predates separate bootstrap URLs.
         subprocess.run(
-            [exe, "migrate"],
+            [cases[1][1], "migrate"],
             check=True,
-            env={**env, "DATABASE_URL": owner[:-3] + database},
-        )
-        grants = (
-            Path("deploy/runtime.sql").read_text().split("GRANT USAGE ON SCHEMA", 1)[1]
-        )
-        subprocess.run(
-            docker[:-1]
-            + [
-                "-i",
-                docker[-1],
-                "psql",
-                "-Xq",
-                "-v",
-                "ON_ERROR_STOP=1",
-                "-U",
-                "postgres",
-                "-d",
-                database,
-            ],
-            input=("BEGIN; GRANT USAGE ON SCHEMA" + grants).encode(),
-            check=True,
+            env={**env, "BOOTSTRAP_DATABASE_URL": owner[:-3] + database},
         )
         env.pop("BOOTSTRAP_KEY")
         if machine:

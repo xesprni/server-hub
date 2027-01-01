@@ -80,6 +80,7 @@ for path in (
     print("GET", path, "404")
     negative += 1
 for directory in [
+    "database",
     "hub-api/migrations",
     "hub-api/src",
     "portal-api/src",

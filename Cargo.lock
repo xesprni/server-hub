@@ -893,6 +893,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "hmac",
+ "hub-database",
  "ipnet",
  "lettre",
  "regex",
@@ -912,6 +913,17 @@ dependencies = [
  "unicode-normalization",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "hub-database"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "shared",
+ "sqlx",
+ "tokio",
+ "url",
 ]
 
 [[package]]
@@ -1642,6 +1654,7 @@ dependencies = [
  "chrono-tz",
  "data-encoding",
  "email_address 0.2.10",
+ "hub-database",
  "ipnet",
  "md-5",
  "reqwest",

@@ -12,8 +12,10 @@ pub(crate) use sea_orm::{
     QueryTrait, RelationTrait, SqlErr, Statement, TransactionTrait, Value,
     sea_query::{Expr, OnConflict},
 };
-use sqlx::ConnectOptions;
-use std::time::Duration;
+
+pub async fn migrate(url: &str) -> anyhow::Result<()> {
+    hub_database::migrate(url, "hub_app", &[]).await
+}
 
 #[derive(Clone)]
 pub struct Store(DatabaseConnection);
@@ -29,19 +31,8 @@ impl Tx {
     }
 }
 impl Store {
-    pub async fn connect(url: &str, max: u32, migrate: bool) -> anyhow::Result<Self> {
-        let options = url
-            .parse::<sqlx::postgres::PgConnectOptions>()?
-            .disable_statement_logging();
-        let pool = sqlx::postgres::PgPoolOptions::new()
-            .max_connections(max.clamp(1, 128))
-            .acquire_timeout(Duration::from_secs(4))
-            .after_connect(move |db, _| Box::pin(prepare_session(db, migrate)))
-            .connect_with(options)
-            .await?;
-        if migrate {
-            sqlx::migrate!().run(&pool).await?
-        }
+    pub async fn connect(url: &str, max: u32, role: &'static str) -> anyhow::Result<Self> {
+        let pool = hub_database::pool(url, role, max).await?;
         Ok(Self(
             sea_orm::SqlxPostgresConnector::from_sqlx_postgres_pool(pool),
         ))
@@ -143,54 +134,9 @@ pub(crate) fn saved(affected: u64) -> Result<()> {
 }
 
 pub(crate) trait Credentials {
-    async fn bootstrap(&self, digest: String) -> Result<()>;
     async fn identify(&self, digest: &str, personal: bool) -> Result<Actor>;
 }
 
 pub(crate) trait Readiness {
     async fn ready(&self) -> Result<()>;
-}
-
-// SQLx migration history is unqualified. Pin each physical session before
-// running either the legacy installation path or the dedicated owner role.
-async fn prepare_session(db: &mut sqlx::PgConnection, migrate: bool) -> sqlx::Result<()> {
-    if migrate {
-        let role: String = sqlx::query_scalar("SELECT session_user::text")
-            .fetch_one(&mut *db)
-            .await?;
-        if role == "hub_migrator" {
-            sqlx::query("SET ROLE hub_owner").execute(&mut *db).await?;
-        }
-        sqlx::query("SET search_path=public")
-            .execute(&mut *db)
-            .await?;
-        let valid: bool = sqlx::query_scalar(
-            "SELECT current_schema()='public' AND NOT EXISTS (
-                SELECT FROM pg_class WHERE oid=to_regclass('_sqlx_migrations')
-                AND (relowner<>current_user::regrole OR relnamespace<>'public'::regnamespace))",
-        )
-        .fetch_one(db)
-        .await?;
-        if !valid {
-            return Err(sqlx::Error::Protocol(
-                "invalid Hub migration context".into(),
-            ));
-        }
-    } else {
-        sqlx::query("SET search_path=pg_catalog,public,pg_temp")
-            .execute(&mut *db)
-            .await?;
-        let allowed: bool = sqlx::query_scalar(
-            "SELECT NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole
-                AND NOT rolcreatedb AND NOT has_schema_privilege('public','CREATE')
-                AND has_schema_privilege('public','USAGE')
-                FROM pg_roles WHERE rolname=current_user",
-        )
-        .fetch_one(db)
-        .await?;
-        if !allowed {
-            return Err(sqlx::Error::Protocol("unsafe Hub runtime role".into()));
-        }
-    }
-    Ok(())
 }

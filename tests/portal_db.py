@@ -4,6 +4,7 @@ import os, subprocess, sys
 from pathlib import Path
 from urllib.parse import urlsplit
 from isolated import local_pg
+from bootstrap_fixture import early, settings
 
 docker, url = local_pg()
 db = docker[-1]
@@ -31,54 +32,40 @@ def sql(text, role="postgres", denied=False, keys=()):
     if denied:
         assert p.returncode != 0 and (
             "permission denied" in p.stderr or "must be" in p.stderr
-        ), (role, text, p.returncode, p.stderr.splitlines()[:1])
+        ), (
+            role,
+            text,
+            p.returncode,
+            p.stderr.splitlines()[:1],
+        )
     else:
         if p.returncode:
             raise RuntimeError(p.stderr.splitlines()[0].split("LINE")[0][:100])
         return p.stdout.strip()
 
 
-def migrate(app, role, source):
-    target = os.environ[source]
-    p = urlsplit(target)
-    assert (p.hostname, p.port, p.username, p.path) == (
-        "127.0.0.1",
-        urlsplit(url).port,
-        role,
-        "/hub",
-    )
-    assert not p.query and not p.fragment
-    subprocess.run(
-        ["target/debug/" + app, "migrate"],
-        check=True,
-        env={
-            "DATABASE_URL": target,
-            "BOOTSTRAP_KEY": os.environ["BOOTSTRAP_KEY"],
-            "PATH": os.environ["PATH"],
-        },
-    )
-
-
 def setup():
-    sql(
-        Path("deploy/identities.sql").read_text(),
-        keys=("PORTAL_APP_KEY", "PORTAL_MIGRATION_KEY", "HUB_MIGRATION_KEY"),
-    )
-    sql(
-        Path("deploy/payment-roles.sql").read_text(),
-        keys=("SETTLEMENT_KEY", "HOOK_KEY", "FULFILL_KEY"),
-    )
-    migrate("hub-api", "hub_migrator", "HUB_MIGRATION_URL")
-    migrate("portal-api", "portal_migrator", "PORTAL_MIGRATION_URL")
-    sql(Path("deploy/runtime.sql").read_text(), keys=("APP_KEY",))
-    sql(Path("deploy/portal-grants.sql").read_text())
-    sql(Path("deploy/fulfillment.sql").read_text())
+    for app, role in [("hub-api", "hub_app"), ("portal-api", "portal_runtime")]:
+        env = settings(os.environ, app == "portal-api")
+        for variable, user in [
+            ("DATABASE_URL", role),
+            ("BOOTSTRAP_DATABASE_URL", "postgres"),
+        ]:
+            p = urlsplit(env[variable])
+            assert (p.hostname, p.port, p.username, p.path) == (
+                "127.0.0.1",
+                urlsplit(url).port,
+                user,
+                "/hub",
+            )
+            assert not p.query and not p.fragment
+        subprocess.run(["target/debug/" + app, "migrate"], check=True, env=env)
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "upgrade" and not sql("SELECT to_regclass('public.roles')"):
         # Recreate the pre-portal migrations and broad grants, without copying user data.
-        migrate("hub-api", "postgres", "LAB_OWNER_URL")
+        early(sql, "hub", 16, "postgres")
         sql(
             "CREATE ROLE hub_app LOGIN; GRANT ALL ON ALL TABLES IN SCHEMA public TO hub_app;"
             "GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO hub_app;"
@@ -88,6 +75,15 @@ if __name__ == "__main__":
     assert sys.argv[1] in ("fresh", "upgrade")
     assert not sql("SELECT to_regclass('portal.customers')"), (
         "a new test database is required"
+    )
+    # Also cover the two original login-capable migrators and ACL scripts.
+    sql(
+        Path("deploy/identities.sql").read_text(),
+        keys=("PORTAL_APP_KEY", "PORTAL_MIGRATION_KEY", "HUB_MIGRATION_KEY"),
+    )
+    sql(
+        Path("deploy/payment-roles.sql").read_text(),
+        keys=("SETTLEMENT_KEY", "HOOK_KEY", "FULFILL_KEY"),
     )
     setup()
     setup()

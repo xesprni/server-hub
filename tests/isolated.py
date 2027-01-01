@@ -121,35 +121,15 @@ def scratch(kind):
         and owner.endswith("/hub")
         and not urlsplit(owner).query
     )
-    subprocess.run(docker + ["createdb", "-U", "postgres", db], check=True)
     url = url[:-3] + db
     subprocess.run(
         ["target/debug/hub-api", "migrate"],
         env={
             "PATH": os.environ["PATH"],
-            "DATABASE_URL": owner[:-3] + db,
+            "DATABASE_URL": url,
+            "BOOTSTRAP_DATABASE_URL": owner[:-3] + db,
             "BOOTSTRAP_KEY": os.environ["BOOTSTRAP_KEY"],
         },
-        check=True,
-    )
-    from pathlib import Path
-
-    grants = Path("deploy/runtime.sql").read_text().split("GRANT USAGE ON SCHEMA", 1)[1]
-    subprocess.run(
-        docker[:-1]
-        + [
-            "-i",
-            docker[-1],
-            "psql",
-            "-Xq",
-            "-v",
-            "ON_ERROR_STOP=1",
-            "-U",
-            "postgres",
-            "-d",
-            db,
-        ],
-        input=("BEGIN; GRANT USAGE ON SCHEMA" + grants).encode(),
         check=True,
     )
     print(db)

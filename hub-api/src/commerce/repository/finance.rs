@@ -22,7 +22,7 @@ pub(in crate::commerce) async fn admin_money(
     .ok_or(DOWN)
 }
 pub(in crate::commerce) async fn worker(url: &str) -> anyhow::Result<Store> {
-    let db = Store::connect(url, 3, false).await?;
+    let db = Store::connect(url, 3, "hub_fulfill").await?;
     let valid:bool=db.connection().query_one(statement("SELECT current_user='hub_fulfill' AND NOT has_table_privilege('public.subscriptions','INSERT') AND has_function_privilege('portal.claim_delivery()','EXECUTE')",[])).await?.ok_or_else(||anyhow::anyhow!("invalid worker role"))?.try_get_by_index(0)?;
     anyhow::ensure!(valid, "delivery identity required");
     Ok(db)

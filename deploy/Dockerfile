@@ -2,6 +2,8 @@ FROM rust:1.100-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e1
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY shared shared
+COPY database database
+COPY deploy/runtime.sql deploy/portal-grants.sql deploy/fulfillment.sql deploy/
 COPY hub-api hub-api
 COPY portal-api portal-api
 COPY portal/locales portal/locales

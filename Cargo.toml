@@ -1,7 +1,8 @@
 [workspace]
 resolver="2"
-members=["shared","hub-api","portal-api","agent","monitor-worker"]
+members=["database","shared","hub-api","portal-api","agent","monitor-worker"]
 [workspace.dependencies]
+hub-database={path="database"}
 shared={path="shared"}
 tokio={version="1",features=["full"]}
 serde={version="1",features=["derive"]}

@@ -21,7 +21,7 @@ def engine(*args, env=None):
 
 
 @contextmanager
-def database():
+def database(create=True):
     # Auto-allocated, published on loopback only. Never attach a supplied volume.
     name = "hub-lab-layer-p1-" + secrets.token_hex(10)
     variables = (
@@ -61,7 +61,7 @@ def database():
             "-p",
             "127.0.0.1::5432",
             "-e",
-            "POSTGRES_DB=hub",
+            "POSTGRES_DB=hub" if create else "POSTGRES_DB=postgres",
             "-e",
             "POSTGRES_PASSWORD",
             "postgres:18",
@@ -69,9 +69,12 @@ def database():
             "log_min_error_statement=panic",
             "-c",
             "log_parameter_max_length_on_error=0",
+            "-c",
+            "shared_preload_libraries=pg_stat_statements",
             env={**os.environ, "POSTGRES_PASSWORD": keys["POSTGRES_PASSWORD"]},
         )
         stack.callback(engine, "rm", "-f", container)
+        assert engine("inspect", "-f", "{{range .Mounts}}{{.Type}}{{end}}", container) == "volume"
         endpoint = engine("port", container, "5432/tcp")
         assert endpoint.startswith("127.0.0.1:") and endpoint[10:].isdigit()
         for _ in range(80):
@@ -86,7 +89,7 @@ def database():
                     "-U",
                     "postgres",
                     "-d",
-                    "hub",
+                    "postgres",
                 ],
                 capture_output=True,
             ).returncode:

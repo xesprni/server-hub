@@ -13,7 +13,7 @@
 ```sh
 umask 077
 test ! -e deploy/.env && (
-  for name in DB_OWNER_KEY DB_APP_KEY BOOTSTRAP_KEY HUB_MIGRATION_KEY PORTAL_MIGRATION_KEY PORTAL_APP_KEY PORTAL_KEY SETTLEMENT_KEY HOOK_KEY FULFILL_KEY; do
+  for name in DB_OWNER_KEY DB_APP_KEY BOOTSTRAP_KEY PORTAL_APP_KEY PORTAL_KEY SETTLEMENT_KEY HOOK_KEY FULFILL_KEY; do
     printf '%s=%s\n' "$name" "$(openssl rand -hex 32)"
   done
   printf '%s\n' CONSOLE_ORIGIN=http://127.0.0.1:5173 PORT=8080
@@ -26,7 +26,7 @@ npm ci
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-等待数据库健康、迁移和授权任务成功结束后访问 [运维台](http://127.0.0.1:5173)。从本机私密环境文件读取 BOOTSTRAP_KEY 登录，立即给成员单独签发密钥。管理页只持有短时会话。首次迁移之后修改环境值不会自动重置数据库中的管理员密钥。停止时使用同样的 Compose 参数加 `stop`，保留数据卷。未配置独立监控端时，管理与 Agent 任务仍可运行。
+空白 PostgreSQL 只需上述环境变量。一次性 migrate 服务自动建库、初始化角色、迁移两个 Schema 并核验授权，成功后启动低权限主控。要同时启动门户，在 up 前加入 `--profile portal`。等待就绪后访问 [运维台](http://127.0.0.1:5173)。从本机私密环境文件读取 BOOTSTRAP_KEY 登录，立即给成员单独签发密钥。管理页只持有短时会话。首次迁移之后修改环境值不会自动重置数据库中的管理员密钥。停止时使用同样的 Compose 参数加 `stop`，保留数据卷。未配置独立监控端时，管理与 Agent 任务仍可运行。
 
 ### 本地监控与原生运行
 
@@ -43,20 +43,21 @@ npx --yes wrangler@4.177.0 dev --local --port 8787
 
 本地 D1 和 Durable Object 存储保存在该目录的 .wrangler。给原生主控设置 MONITOR_URL=http://127.0.0.1:8787 和相同 CONTROL_KEY。容器内回环指向容器自身，使用容器时要配置它能够访问的监控地址。给控制台设置独立、浏览器可访问的 VITE_MONITOR。监控地址和主控地址都不加尾斜杠。通知配置见手册。
 
-原生部署需要专用 PostgreSQL 实例。按[身份与迁移顺序](docs/portal.md)分别配置两个迁移身份和五个最小权限运行身份，完成授权后才启动服务。Hub 的运行环境仅注入 hub_app 的 DATABASE_URL 和控制台来源，清除所有建库、迁移与初始化凭据。
+原生部署使用专用 PostgreSQL 18。Hub 和 Portal 均支持随启动自动建库及 `migrate` 一次性模式，镜像已包含两条 SQLx 迁移和授权脚本。生产建议用单独的初始化作业，业务容器只注入各自的低权限 DATABASE_URL 和应用配置。详见[数据库引导与升级](docs/database.md)中的变量、Compose 和 Kubernetes 示例。
 
 只在个人隔离环境使用以上示例。多用户机器请用受限配置文件和 libpq 的 PGSERVICE，避免把连接串放进命令参数。生产前端和 API 入口需要 HTTPS，并在代理、错误追踪及监控平台关闭查询串、订阅路径、请求头与正文日志。
 
 构建控制台时设置 VITE_HUB 和 VITE_MONITOR。静态 Worker 的 HUB_ORIGIN 和 MONITOR_ORIGIN 须分别与其完全相同，不带路径或末尾斜杠。仓库里的 .invalid 是占位符。生产只配置 HTTPS。监控 Worker 的 CONSOLE_ORIGIN 与主控一致。生成的 monitor-worker/build 由 worker-build 产生，不纳入版本管理。
 
-升级前请看[迁移与恢复](docs/operations.md)。升级时保留原迁移，确认已应用至 0017。核对主机身份代次、事件游标、通道故障状态和只读任务核验记录。监控端先应用追加式 schema.sql。先在恢复制品上验证旧数据，遇到不完整归属、空值或冲突中的发布锁应先核对事实，不要自动授予权限或删除锁。
+升级前请看[迁移与恢复](docs/operations.md)。升级时核对 Hub 的 19 条与 Portal 的 32 条独立历史。核对主机身份代次、事件游标、通道故障状态和只读任务核验记录。监控端先应用追加式 schema.sql。先在恢复制品上验证旧数据，遇到不完整归属、空值或冲突中的发布锁应先核对事实，不要自动授予权限或删除锁。
 
 ## 组件与依赖
 
 | 目录 | 边界 |
 | --- | --- |
 | shared | 无数据库或 HTTP 依赖的任务协议、能力映射、摘要与时钟 |
-| hub-api | Axum 路由、身份与主机、发布、监控归档、节点、订阅格式及流量模块。SeaORM 管理业务实体与读写，由 SQLx 管理 17 个顺序迁移，沿用现有 PostgreSQL 库 |
+| database | 两个后端共用的 PostgreSQL 连接、引导锁、SQLx 迁移、授权及只读验证 |
+| hub-api | Axum 路由、身份与主机、发布、监控归档、节点、订阅格式及流量模块。SeaORM 管理业务实体与读写，由 SQLx 管理 19 个顺序迁移，沿用现有 PostgreSQL 库 |
 | portal | 独立 React 商店、ICU 语言包、账户、结算、财务与服务。只通过同源 /api 连接门户 |
 | portal-api | 门户、独立验签监听、私有结算进程、portal Schema、SQLx 迁移和 SeaORM 实体 |
 | agent | 本地策略、文件、服务适配、采集与探测。只依赖共享协议与系统工具 |

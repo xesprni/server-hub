@@ -1,6 +1,6 @@
 """Put only our generated subscription near its next boundary. Time advances naturally."""
 
-import time, subprocess
+import hashlib, time, subprocess
 from isolated import local_pg
 from lab import req, prefix, Request, urlopen, hub
 
@@ -57,6 +57,24 @@ assert n["id"] in req(p)["pending"]
 req(
     "/api/server/report",
     {**auth, "metrics": {"hub_users": [s["id"]], "kernel_status": True}},
+    None,
+)
+# A node id alone cannot confirm the rotated credential. Match the adapter's
+# receipt for the current user projection, retaining the original ACK gate.
+assert n["id"] in req(p)["pending"]
+users = req(f"/api/server/user?node_id={n['id']}&token={n['key']}", key=None)["users"]
+credential = next(u["uuid"] for u in users if u["id"] == s["id"])
+proof = hashlib.sha256(f"hub-applied:{s['id']}:{credential}".encode()).hexdigest()
+req(
+    "/api/server/report",
+    {
+        **auth,
+        "metrics": {
+            "hub_users": [s["id"]],
+            "kernel_status": True,
+            "hub_proofs": {str(s["id"]): proof},
+        },
+    },
     None,
 )
 assert n["id"] not in req(p)["pending"]
