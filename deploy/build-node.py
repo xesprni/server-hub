@@ -13,6 +13,8 @@ from pathlib import Path
 
 REVISION = "0a29338e1f102a462363ce3527417029f89bab28"
 PIN = {
+    "kernel/singbox/conntracker": "526aa832664f1e79ab44c1f7bc05c9e1dd9d6a0a654a747af819c680b3e66751",
+    "kernel/singbox/singbox": "ff7015e030c6cfa989804124261e8e936dfc8292120dfe93e422afa8a9a0ae06",
     "kernel/singbox/config": "716a53096c7ef2ec214a0e2a90fc7d17bdf7f9cf26280d09ae4eecd0a8b549b9",
     "controlplane/mailbox": "7cec1bab7cb128f8658d59fb867c908df4e79756fa99c03bbe721bb4bf7590b5",
     "panel/client": "f9e5211fed901b44690c24ebec92962c5c60ca5b7e0d0f857f83ae3cdb8ac9eb",
@@ -28,6 +30,81 @@ def once(source, old, new):
 
 
 def adapt(name, src):
+    if name == "kernel/singbox/conntracker":
+        # Close only streams of removed credentials. Registration rechecks the
+        # current map under the publication lock to fence in-flight handshakes.
+        src = once(
+            src,
+            "type ConnTracker struct {",
+            """type hubStream struct { key string; stream interface{ Close() error } }
+        type ConnTracker struct {
+           hubStreams map[string]hubStream""",
+        )
+        src = once(
+            src,
+            "t.uuidMap = m",
+            """t.uuidMap = m
+          if t.hubStreams==nil { t.hubStreams=make(map[string]hubStream) }
+          var stale []hubStream
+          for id, c:=range t.hubStreams {
+             if _,ok:=m[c.key]; !ok { stale=append(stale,c);delete(t.hubStreams,id) }
+          }
+          defer func(){ for _,c:=range stale{ c.stream.Close() } }()""",
+        )
+        src = once(
+            src,
+            "delete(t.connMap, connID)",
+            "delete(t.hubStreams,connID); delete(t.connMap, connID)",
+        )
+        admission = """t.usersMu.Lock()
+          if uid==0 || t.uuidMap[uuid]!=uid {
+             t.usersMu.Unlock()
+             if us!=nil {us.removeConn(sourceIP)}
+             conn.Close()
+             return conn
+          }
+          t.hubStreams[connID]=hubStream{uuid,conn}
+        """
+        src = once(
+            src,
+            "t.usersMu.Lock()\n\tt.connMap[connID] = conn",
+            admission + "t.connMap[connID] = conn",
+        )
+        src = once(
+            src,
+            "return &trackedPacketConn{",
+            admission + "t.usersMu.Unlock(); return &trackedPacketConn{",
+        )
+        return src.replace('"user", uuid, "ip", sourceIP,', '"user_id", uid,')
+    if name == "kernel/singbox/singbox":
+        src = once(src, '"bytes"', '"bytes"; "crypto/sha256"')
+        src = once(
+            src,
+            "// Step 1: close all listen sockets",
+            "if s.connTracker!=nil { s.connTracker.SetUserMap(map[string]int{}) }; // Step 1: close all listen sockets",
+        )
+        src = once(
+            src,
+            "go recycleOldBox(",
+            "if oldTracker!=nil { oldTracker.SetUserMap(map[string]int{}) }; go recycleOldBox(",
+        )
+        return (
+            src
+            + """
+        // Only report after the kernel update AND stale stream closure.
+        func(s *SingBox) HubApplied()map[string]string{
+          s.mu.Lock(); defer s.mu.Unlock()
+          out:=make(map[string]string)
+          if s.box!=nil && s.connTracker!=nil {
+            for _,u:=range s.users{
+              out[fmt.Sprint(u.ID)]=fmt.Sprintf("%x",sha256.Sum256([]byte(fmt.Sprintf("hub-applied:%d:%s",u.ID,u.UUID))))
+            }
+          }
+          return out
+        }
+        """
+        )
+
     if name == "kernel/singbox/config":
         # This branch is explicitly opt-in, contains no users and never loads any
         # of the configured outbounds, DNS providers or routes.
@@ -179,7 +256,8 @@ def adapt(name, src):
         """m["total_users"] = len(lastUsers)
         applied:=make([]int,0,len(lastUsers))
         if s.kernel.IsRunning(){ for _, u:=range lastUsers { applied=append(applied,u.ID) } }
-        m["hub_users"]=applied""",
+        m["hub_users"]=applied
+        if k,ok:=s.kernel.(interface{HubApplied()map[string]string});ok { m["hub_proofs"]=k.HubApplied() }""",
     )
     return src
 

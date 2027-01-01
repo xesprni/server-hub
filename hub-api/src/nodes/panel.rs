@@ -44,7 +44,18 @@ impl Hub {
                     ensure(applied.len() <= 5000 && applied.iter().all(|i| *i > 0), BAD)?;
                     let running = v["metrics"]["kernel_status"].as_bool().ok_or(BAD)?;
                     ensure(running || applied.is_empty(), BAD)?;
-                    tx.applied(id, applied, running).await?;
+                    let mut proofs = json!({});
+                    if running && let Some(map) = v["metrics"]["hub_proofs"].as_object() {
+                        ensure(map.len() <= 5000, BAD)?;
+                        for user in &applied {
+                            let k = user.to_string();
+                            if let Some(value) = map.get(&k) {
+                                ensure(value.as_str().is_some_and(shared::digest), BAD)?;
+                                proofs[k] = value.clone();
+                            }
+                        }
+                    }
+                    tx.applied(id, applied, running, proofs).await?;
                 }
                 report(&tx, &nodes[0], v, kind == "push").await?
             }

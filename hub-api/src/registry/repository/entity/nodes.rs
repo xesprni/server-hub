@@ -20,6 +20,7 @@ pub struct Model {
     pub synced: i64,
     pub ready: bool,
     pub release_floor: i64,
+    pub credential_proofs: Json,
     pub applied_ids: Option<Vec<i64>>,
     pub ack_at: Option<i64>,
     pub kernel_running: Option<bool>,

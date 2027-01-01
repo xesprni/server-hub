@@ -29,7 +29,7 @@ pub(crate) trait NodeCatalog {
 pub(crate) trait Gateway {
     async fn servers(&self, identity: &NodeIdentity, apply: bool) -> Result<Vec<Server>>;
     async fn allowed_users(&self, ids: &[i64]) -> Result<std::collections::HashMap<i64, Vec<V>>>;
-    async fn applied(&self, id: i64, applied: Vec<i64>, running: bool) -> Result<()>;
+    async fn applied(&self, id: i64, applied: Vec<i64>, running: bool, proofs: V) -> Result<()>;
     async fn activate(&self, ids: &[i64]) -> Result<()>;
 }
 

@@ -115,6 +115,7 @@ impl NodeCatalog for Tx {
             row.kernel_running = Set(None);
             row.seen = Set(None);
             row.applied_ids = Set(None);
+            row.credential_proofs = Set(json!({}));
             row.ack_at = Set(None);
         }
         if let Some(floor) = floor {
@@ -238,9 +239,10 @@ impl Gateway for Tx {
         }
         Ok(out)
     }
-    async fn applied(&self, id: i64, applied: Vec<i64>, running: bool) -> Result<()> {
+    async fn applied(&self, id: i64, applied: Vec<i64>, running: bool, proofs: V) -> Result<()> {
         let values = nodes::ActiveModel {
             applied_ids: Set(Some(applied)),
+            credential_proofs: Set(proofs),
             ack_at: Set(Some(now())),
             kernel_running: Set(Some(running)),
             ..Default::default()
