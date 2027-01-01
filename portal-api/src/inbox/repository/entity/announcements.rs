@@ -7,6 +7,8 @@ pub struct Model {
     pub revision: i64,
     pub translations: Json,
     pub published: bool,
+    pub published_at: Option<DateTimeUtc>,
+    pub publication: Option<Uuid>,
     pub created_at: DateTimeUtc,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

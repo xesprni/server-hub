@@ -17,7 +17,7 @@ def branch():
 
     source = Path(sys.argv[1]).resolve(strict=True)
     version = int(sys.argv[2])
-    assert version in (3, 15, 21)
+    assert version in (3, 15, 21, 27)
 
     def script(name, *keys):
         sql((source / "deploy" / (name + ".sql")).read_text(), keys=keys)
@@ -42,7 +42,7 @@ def branch():
     history = "SELECT version,encode(checksum,'hex') FROM portal._sqlx_migrations WHERE success ORDER BY version"
     hub_history = history.replace("portal._sqlx_migrations", "public._sqlx_migrations")
     hub_before = sql(hub_history).splitlines()
-    assert len(hub_before) == 17
+    assert len(hub_before) == (18 if version == 27 else 17)
     before = sql(history).splitlines()
     assert len(before) == version
     uid = str(uuid4())
@@ -67,21 +67,83 @@ def branch():
         SELECT request_refund(o,125,'admin','test') FROM orders o WHERE id='{topup}';
         UPDATE refunds SET state='review';
         SELECT post_pair('{uid}','{stuck}','old-hold','hold','available','held',75);""")
-    if version == 21:
+    if version >= 21:
         # This installed release already tracks dispatch. Seed a sent request
         # and compare the exact marker (the 15-migration version backfills it).
         marker = sql(
             "UPDATE portal.refunds SET dispatched_at=created_at RETURNING dispatched_at"
         )
         assert marker
+    if version == 27:
+        import json
+
+        # Use the archived fan-out implementation, keeping one original
+        # alias read and the other unread. Include a personal deep link.
+        for idx in range(2):
+            translations = {
+                tag: dict(title=tag, body="body")
+                for tag in ["en", "zh-CN", "zh-TW", "ko", "ja", "ru"]
+            }
+            msg = json.dumps(dict(expected=0, translations=translations, reason="seed"))
+            aid = sql(
+                f"""SELECT portal.customer_ops('products.announce','{msg}','admin','{{}}',true)->>'id'""",
+                "hub_app",
+            )
+            msg = json.dumps(dict(expected=1, resource=aid, reason="seed"))
+            sql(
+                f"""SELECT portal.customer_ops('products.broadcast','{msg}','admin','{{}}',true)""",
+                "hub_app",
+            )
+        sql(f"""INSERT INTO portal.inbox_items(customer_id,event_key,category,template)
+            VALUES('{uid}','personal','expiry','soon');
+            UPDATE portal.inbox_items SET read_at=now() WHERE notice_id='{aid}'""")
+
+        def mail():
+            return json.loads(
+                sql("""SELECT portal.inbox('proof','list','{}')""", "portal_runtime")
+            )
+
+        old = mail()
+        assert len([m for m in old["items"] if m["template"] == "notice"]) == 2
     setup()
     setup()
-    if version == 21:
+    if version == 27:
+        current_mail = mail()
+        assert (
+            current_mail["items"] == old["items"]
+            and current_mail["unread"] == old["unread"]
+        )
+        assert (
+            sql(
+                "SELECT count(*) FROM portal.announcement_reads WHERE legacy_id IS NOT NULL"
+            )
+            == "2"
+        )
+        for item in old["items"]:
+            if item["template"] == "notice":
+                msg = json.dumps(dict(id=item["id"]))
+                assert (
+                    json.loads(
+                        sql(
+                            f"""SELECT portal.inbox('proof','list','{msg}')->'selected'""",
+                            "portal_runtime",
+                        )
+                    )
+                    == item
+                )
+                sql(
+                    f"""SELECT portal.inbox('proof','read','{msg}')""", "portal_runtime"
+                )
+        assert mail()["unread"] == old["unread"] - 1
+        print(
+            "PASS archived shared announcement bodies, legacy alias and deep link reads, personal history preserved"
+        )
+    if version >= 21:
         assert sql("SELECT dispatched_at FROM portal.refunds") == marker
     current = sql(history).splitlines()
     hub_after = sql(hub_history).splitlines()
-    assert len(hub_after) == 19 and hub_after[:17] == hub_before
-    assert len(current) == 31 and current[:version] == before
+    assert len(hub_after) == 19 and hub_after[: len(hub_before)] == hub_before
+    assert len(current) == 32 and current[:version] == before
     assert sql("SELECT revoked FROM portal.sessions WHERE device='legacy'") == "t"
     assert (
         sql(

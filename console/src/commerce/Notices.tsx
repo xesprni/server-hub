@@ -193,9 +193,10 @@ function Editor({
 export function Notices({ refreshAt }: { refreshAt: number }) {
   const { can } = useAccess(),
     [selection, open] = useState<Notice | null>(),
+    [offset, page] = useState(0),
     [version, bump] = useState(0);
   const { data, error } = useList<Notice[]>(
-    "announcements",
+    "announcements?limit=21&offset=" + offset,
     refreshAt,
     version,
   );
@@ -214,7 +215,7 @@ export function Notices({ refreshAt }: { refreshAt: number }) {
         <Status error={error} />
       ) : (
         <div className="table-card">
-          {data.map((item) => (
+          {data.slice(0, 20).map((item) => (
             <button
               key={item.id}
               className="commerce-row"
@@ -232,6 +233,26 @@ export function Notices({ refreshAt }: { refreshAt: number }) {
               </span>
             </button>
           ))}
+          {(offset > 0 || data.length > 20) && (
+            <div className="actions">
+              <Button
+                data-notices-newer
+                variant="outline"
+                disabled={!offset}
+                onClick={() => page(offset - 20)}
+              >
+                {txt("上一页", "Previous")}
+              </Button>
+              <Button
+                data-notices-older
+                variant="outline"
+                disabled={data.length <= 20}
+                onClick={() => page(offset + 20)}
+              >
+                {txt("下一页", "Next")}
+              </Button>
+            </div>
+          )}
           {!data.length && (
             <p className="commerce-empty">
               {txt("暂无公告", "No announcements")}
@@ -245,6 +266,7 @@ export function Notices({ refreshAt }: { refreshAt: number }) {
           close={() => open(undefined)}
           done={() => {
             open(undefined);
+            if (!selection) page(0);
             bump((n) => n + 1);
           }}
         />

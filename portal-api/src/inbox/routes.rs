@@ -7,8 +7,12 @@ use axum::{
 pub(crate) fn routes() -> Router<Portal> {
     Router::new()
         .route("/inbox", get(list))
+        .route("/inbox/unread", get(count))
         .route("/inbox/{id}/read", post(mark))
         .route("/inbox/read-all", post(all))
+}
+async fn count(State(api): State<Portal>, Extension(c): Extension<Client>) -> Result<Json<V>> {
+    super::handle(&api, c, "count", json!({})).await.map(Json)
 }
 async fn list(
     State(api): State<Portal>,

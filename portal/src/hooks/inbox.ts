@@ -14,7 +14,13 @@ export type Letter = {
     expires_at?: string;
   };
 };
-type Page = { items: Letter[]; unread: number; total: number };
+type Page = {
+  items: Letter[];
+  selected?: Letter;
+  unread: number;
+  total: number;
+  offset: number;
+};
 export function destination(letter: Letter) {
   const id = letter.target;
   if (
@@ -31,14 +37,9 @@ export function destination(letter: Letter) {
       return "/services/" + id + "#renew-" + id;
   }
 }
-export function useInbox(filter = "all", offset = 0, limit = 20) {
-  const [tick, bump] = useState(0),
-    [fault, fail] = useState("");
-  const pending = useRef(new Set<string>());
-  const result = useData<Page>(
-    "/inbox?filter=" + filter + "&offset=" + offset + "&limit=" + limit,
-    tick,
-  );
+function useFeed<T>(path: string) {
+  const [tick, bump] = useState(0);
+  const result = useData<T>(path, tick);
   const refresh = () => bump((x) => x + 1);
   useEffect(() => {
     window.addEventListener("inbox-changed", refresh);
@@ -47,21 +48,43 @@ export function useInbox(filter = "all", offset = 0, limit = 20) {
   useEffect(() => {
     if (result.revision === tick) return whenVisible(refresh, 5000);
   }, [tick, result.revision]);
+  return { ...result, refresh };
+}
+export function useUnread() {
+  return useFeed<{ unread: number }>("/inbox/unread");
+}
+export function useInbox(filter = "all", offset = 0, limit = 20, cursor = "") {
+  const [failure, fail] = useState<{ id?: string; code: string }>();
+  const pending = useRef(new Set<string>());
+  const result = useFeed<Page>(
+    "/inbox?filter=" +
+      filter +
+      "&offset=" +
+      offset +
+      "&limit=" +
+      limit +
+      cursor,
+  );
   async function mark(id?: string) {
     const path = id ? "/inbox/" + id + "/read" : "/inbox/read-all";
     if (pending.current.has(path)) return;
     pending.current.add(path);
-    fail("");
+    fail(undefined);
     try {
       await change(path, {}, "POST", crypto.randomUUID());
       window.dispatchEvent(new Event("inbox-changed"));
       return true;
     } catch (e) {
-      fail(message(e));
+      fail({ id, code: message(e) });
       return false;
     } finally {
       pending.current.delete(path);
     }
   }
-  return { ...result, refresh, mark, fault };
+  return {
+    ...result,
+    mark,
+    fault: failure?.code,
+    retryMark: () => failure && mark(failure.id),
+  };
 }

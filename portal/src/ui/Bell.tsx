@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import { Bell } from "lucide-react";
-import { useInbox } from "../hooks/inbox";
+import { useUnread } from "../hooks/inbox";
 import { ChunkBoundary, Namespace, page, Loading, Problem } from "./Boundary";
 import "./bell.css";
 export function BellCount() {
-  const { data } = useInbox("all", 0, 5);
+  const { data } = useUnread();
   return (
     <>
       <Bell />

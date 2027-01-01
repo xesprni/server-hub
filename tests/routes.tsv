@@ -171,6 +171,7 @@ hub	PUT	/transfers/{transfer}/parts/{part}
 portal	GET	/auth/context
 portal	GET	/cart
 portal	GET	/inbox
+portal	GET	/inbox/unread
 portal	GET	/me
 portal	GET	/me/security
 portal	GET	/me/sessions
