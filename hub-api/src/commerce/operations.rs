@@ -41,13 +41,28 @@ pub(super) async fn execute(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> 
     let mut v = cmd.body.clone();
     let op = cmd.operation.strip_prefix("commerce.").ok_or(BAD)?;
     if matches!(op, "products.announce" | "customers.notify") {
-        let items = v["translations"].as_object().ok_or(BAD)?;
+        let items = v["translations"].as_object_mut().ok_or(BAD)?;
         ensure(items.len() == 6, BAD)?;
         for lang in ["en", "zh-CN", "zh-TW", "ja", "ko", "ru"] {
-            let t = items.get(lang).ok_or(BAD)?;
+            let t = items.get_mut(lang).ok_or(BAD)?;
             plain(string(t, "title")?, 100)?;
-            plain(t["body"].as_str().ok_or(BAD)?, 1200)?;
+            let body = t["body"]
+                .as_str()
+                .ok_or(BAD)?
+                .replace("\r\n", "\n")
+                .replace('\r', "\n");
+            let body = body.trim();
+            plain(&body.replace('\n', " "), 1200)?;
+            t["body"] = json!(body);
         }
+    }
+    if op == "products.notices.read" {
+        let offset = v
+            .get("offset")
+            .map(|n| n.as_str().ok_or(BAD)?.parse::<u32>().map_err(|_| BAD))
+            .transpose()?
+            .unwrap_or(0);
+        v["offset"] = json!(offset.to_string());
     }
     if op == "customers.notify" {
         ensure(
@@ -71,4 +86,39 @@ pub(super) async fn execute(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> 
         }
     }
     Ok(result)
+}
+
+// Never audit user supplied message text or arbitrary payload fields.
+pub(super) fn audit(cmd: &Command<'_>, result: &V) -> V {
+    let mut data = json!({"expected":cmd.body["expected"].as_u64(),"resource": result["id"]});
+    for field in ["version", "revision"] {
+        if let Some(value) = result[field].as_u64() {
+            data[field] = json!(value);
+        }
+    }
+    match cmd.operation {
+        "commerce.products.broadcast" | "commerce.products.withdraw" => {
+            data["published"] = json!(cmd.operation == "commerce.products.broadcast");
+        }
+        "commerce.products.announce" | "commerce.customers.notify" => {
+            data["locales"] = json!(6);
+            if cmd.operation == "commerce.customers.notify" {
+                data["action"] = json!(match cmd.body["action"].as_str() {
+                    Some(v @ ("order" | "service" | "renew")) => v,
+                    _ => "none",
+                });
+                data["audience"] = json!("customer");
+            }
+        }
+        _ => data["paused"] = json!(cmd.operation == "commerce.customers.pause"),
+    }
+    for field in ["service_id", "target_id"] {
+        if let Some(value) = cmd.body[field]
+            .as_str()
+            .and_then(|s| s.parse::<uuid::Uuid>().ok())
+        {
+            data[field] = json!(value.to_string());
+        }
+    }
+    data
 }

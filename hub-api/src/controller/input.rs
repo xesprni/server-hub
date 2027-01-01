@@ -14,6 +14,12 @@ pub(super) fn request(op: &str, path: Params, query: Params, body: Bytes) -> Res
         serde_json::from_slice(&body).map_err(|_| BAD)?
     };
     ensure(v.is_object(), BAD)?;
+    let mut query = query;
+    if op == "commerce.products.announce" {
+        // Only the PUT route may supply an announcement identity.
+        v.as_object_mut().ok_or(BAD)?.remove("resource");
+        query.remove("resource");
+    }
     for (k, s) in query.into_iter().chain(path) {
         v[&k] = if matches!(
             k.as_str(),

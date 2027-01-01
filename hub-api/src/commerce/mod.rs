@@ -60,6 +60,11 @@ impl Action for Commerce {
         }
         Ok(())
     }
+    fn created_target<'a>(op: &str, result: &'a V) -> Option<&'a str> {
+        (op == "commerce.products.announce")
+            .then(|| result["id"].as_str())
+            .flatten()
+    }
     fn idempotent(op: &str) -> bool {
         !op.ends_with(".read") && !op.ends_with(".detail")
     }
@@ -80,6 +85,8 @@ impl Action for Commerce {
                 let id = target.parse().map_err(|_| DOWN)?;
                 let after = repository::price_snapshot(tx, a, id).await?;
                 json!({"before":before,"after":after})
+            } else if operations::handles(cmd.operation) {
+                operations::audit(cmd, &result)
             } else {
                 finance::audit(cmd, &result)
             };

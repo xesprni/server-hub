@@ -63,7 +63,29 @@ write(
     dict(expected=0, translations={**copy, "en": dict(title="<script>", body="test")}),
     status=400,
 )
-a = write("announcements", dict(expected=0, translations=copy))
+body = {**copy, "en": dict(title="One", body="  First\r\nSecond\rThird  ")}
+a = write(
+    "announcements?resource=" + str(uuid4()),
+    dict(expected=0, translations=body, resource=str(uuid4())),
+)
+assert (
+    req("/commerce/announcements")[0]["translations"]["en"]["body"]
+    == "First\nSecond\nThird"
+)
+assert (
+    sql(
+        f"SELECT target FROM public.audit WHERE action='commerce.products.announce' AND result=200 ORDER BY id DESC LIMIT 1"
+    )
+    == a["id"]
+)
+write(
+    "announcements", dict(resource=a["id"], expected=1, translations=copy), status=409
+)
+write(
+    "announcements",
+    dict(expected=0, translations={**copy, "en": dict(title="test", body="x\n\ty")}),
+    status=400,
+)
 path = "announcements/" + a["id"]
 write(path, dict(expected=1, translations=copy), method="PUT")
 assert inbox()["unread"] == 0
@@ -216,3 +238,32 @@ buyer.call(
     key=str(uuid4()),
 )
 print("PASS per-customer write budget")
+
+audit = sql("""SELECT action,details FROM portal.operations WHERE action IN
+ ('commerce.customers.notify','commerce.products.broadcast','commerce.products.withdraw',
+ 'commerce.products.announce','commerce.customers.pause','commerce.customers.restore')""").splitlines()
+seen = set()
+for row in audit:
+    action, data = row.split("|", 1)
+    seen.add(action)
+    fields = json.loads(data)
+    assert set(fields) <= {
+        "expected",
+        "resource",
+        "revision",
+        "version",
+        "target_id",
+        "service_id",
+        "action",
+        "locales",
+        "published",
+        "audience",
+        "paused",
+    }
+    assert (
+        fields["resource"] and isinstance(fields["expected"], int) and len(fields) >= 3
+    )
+assert len(seen) == 6
+print(
+    "PASS six scoped audit contexts, generated public target, create identity stripped and multiline normalization"
+)

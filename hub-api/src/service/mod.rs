@@ -14,6 +14,9 @@ pub(crate) trait Action: Sized + 'static {
     fn authorize(_: &Actor, _: &Command<'_>) -> Result<()> {
         Ok(())
     }
+    fn created_target<'a>(_: &str, _: &'a V) -> Option<&'a str> {
+        None
+    }
     fn scoped(_: &str) -> bool {
         false
     }
@@ -97,7 +100,11 @@ impl Hub {
         let audit = Audit {
             actor: &name,
             action: cmd.operation,
-            target: cmd.target,
+            target: r
+                .as_ref()
+                .ok()
+                .and_then(|result| A::created_target(cmd.operation, result))
+                .unwrap_or(cmd.target),
             request_id: Some(cmd.request_id),
             result: r.as_ref().map_or_else(|e| e.0.code(), |_| 200),
         };
