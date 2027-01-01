@@ -103,10 +103,12 @@ pub(super) fn audit(cmd: &Command<'_>, result: &V) -> V {
         "commerce.products.announce" | "commerce.customers.notify" => {
             data["locales"] = json!(6);
             if cmd.operation == "commerce.customers.notify" {
-                data["action"] = json!(match cmd.body["action"].as_str() {
-                    Some(v @ ("order" | "service" | "renew")) => v,
-                    _ => "none",
-                });
+                data["action"] = json!(
+                    cmd.body["action"]
+                        .as_str()
+                        .filter(|a| matches!(*a, "order" | "service" | "renew"))
+                        .unwrap_or("none")
+                );
                 data["audience"] = json!("customer");
             }
         }
