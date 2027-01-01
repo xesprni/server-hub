@@ -45,7 +45,7 @@ export function useInbox(filter = "all", offset = 0, limit = 20) {
     return () => window.removeEventListener("inbox-changed", refresh);
   }, []);
   useEffect(() => {
-    if (result.revision === tick) return whenVisible(refresh, 15000);
+    if (result.revision === tick) return whenVisible(refresh, 5000);
   }, [tick, result.revision]);
   async function mark(id?: string) {
     const path = id ? "/inbox/" + id + "/read" : "/inbox/read-all";

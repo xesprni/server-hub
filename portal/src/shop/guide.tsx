@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useI18n } from "../i18n";
-import {clash} from "../hooks/imports";
+import { clash } from "../hooks/imports";
 const platforms = ["macOS", "iOS", "Windows", "Android", "Linux"];
 export function Guide({ name, route }: { name: string; route: string }) {
   const { t } = useI18n(),

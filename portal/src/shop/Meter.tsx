@@ -40,11 +40,22 @@ export function Meter({ s, detail = false }: { s: Service; detail?: boolean }) {
     quota = BigInt(s.quota),
     used = BigInt(s.used);
   const pct = quota ? Number((used * 10000n) / quota) / 100 : 0;
-  const bytes = (n: bigint) =>
-    new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(
-      Number(n >= 1000000000n ? n / 10000000n : n) /
-        (n >= 1000000000n ? 100 : 1),
-    ) + (n >= 1000000000n ? " GB" : " B");
+  const bytes = (n: bigint) => {
+    const units = ["B", "kB", "MB", "GB", "TB", "PB", "EB"];
+    let scale = 1n,
+      i = 0;
+    while (i < units.length - 1 && n >= scale * 1000n) {
+      scale *= 1000n;
+      i++;
+    }
+    return (
+      new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(
+        Number((n * 100n) / scale) / 100,
+      ) +
+      " " +
+      units[i]
+    );
+  };
   const phase = pct >= 100 ? "red" : pct >= 80 ? "amber" : "blue";
   const days = Math.max(
     0,
@@ -75,7 +86,7 @@ export function Meter({ s, detail = false }: { s: Service; detail?: boolean }) {
             <bdi dir="ltr">
               {new Intl.NumberFormat(lang, {
                 style: "percent",
-                maximumFractionDigits: 1,
+                maximumFractionDigits: 2,
               }).format(pct / 100)}
             </bdi>
           )}

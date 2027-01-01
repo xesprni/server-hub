@@ -1,8 +1,13 @@
 export const clash = "Clash Verge / Mihomo";
 export function imports(url: string, route: string, name: string): string[][] {
-  if(!URL.canParse(url))return [];
+  if (!URL.canParse(url)) return [];
   const parsed = new URL(url);
-  if(parsed.href!==url||url.includes("%")||!parsed.pathname.startsWith(route?"/routing/download/":"/subscribe/"))return [];
+  if (
+    parsed.href !== url ||
+    url.includes("%") ||
+    !parsed.pathname.startsWith(route ? "/routing/download/" : "/subscribe/")
+  )
+    return [];
   if (
     !/^https:$/.test(parsed.protocol) &&
     !(parsed.protocol === "http:" && parsed.hostname === "127.0.0.1")

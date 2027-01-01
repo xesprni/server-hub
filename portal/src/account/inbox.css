@@ -4,7 +4,7 @@
 .bell-count {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-end: -3px;
+  inset-inline-end: 0;
   display: grid;
   place-items: center;
   min-inline-size: 18px;

@@ -1,14 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
-import {
-  Check,
-  ChevronLeft,
-  Copy,
-  Eye,
-  EyeOff,
-  QrCode,
-  ShieldAlert,
-} from "lucide-react";
+import { ChevronLeft, Eye, EyeOff, ShieldAlert } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useData } from "../hooks/useData";
 import { title, useWrite, type Service } from "../hooks/shop";
@@ -17,53 +9,13 @@ import { useI18n } from "../i18n";
 import { Panel } from "../ui/Shell";
 import { Loading, Problem } from "../ui/Boundary";
 import { Meter } from "./Meter";
-import {imports} from "../hooks/imports";
+import { LinkTools, CopyLink } from "./LinkTools";
 import { Guide } from "./guide";
 import { usePortal } from "../ui/session";
 
 type Mode = "nodes" | "smart";
 type Grant = { url: string; mode: Mode; version: number; synced: boolean };
 type Command = "reveal" | "rotate" | "reset";
-function CopyLink({ url }: { url: string }) {
-  const { t } = useI18n();
-  const [state, set] = useState(""),
-    timer = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  async function copy() {
-    clearTimeout(timer.current);
-    try {
-      await navigator.clipboard.writeText(url);
-      set("copied");
-    } catch {
-      set("manualCopy");
-    }
-    timer.current = window.setTimeout(() => set(""), 2000);
-  }
-  return (
-    <>
-      <button className="secondary" data-copy onClick={copy}>
-        {state === "copied" ? <Check /> : <Copy />}
-        {t(state === "copied" ? "copied" : "copy")}
-      </button>
-      {state === "manualCopy" && (
-        <label>
-          {t(state)}
-          <input
-            dir="ltr"
-            autoComplete="off"
-            readOnly
-            value={url}
-            ref={(el) => {
-              el?.focus();
-              el?.select();
-            }}
-          />
-        </label>
-      )}
-    </>
-  );
-}
-
 function Access({ s, refresh }: { s: Service; refresh: () => void }) {
   const { t, lang } = useI18n(),
     { site } = usePortal(),
@@ -74,7 +26,27 @@ function Access({ s, refresh }: { s: Service; refresh: () => void }) {
     [checked, accept] = useState(false),
     [result, complete] = useState<Command>(),
     [tip, hint] = useState(false);
-  const version = Math.max(grant?.version ?? 0, s.access_version);
+  const [shown, show] = useState(false);
+  const epoch = useRef(0),
+    latest = useRef(s.access_version);
+  const version = Math.max(latest.current, s.access_version);
+  useEffect(() => {
+    const clear = () => {
+      if (document.hidden) {
+        epoch.current++;
+        show(false);
+        set(undefined);
+        dialog(undefined);
+        accept(false);
+        complete(undefined);
+      }
+    };
+    document.addEventListener("visibilitychange", clear);
+    return () => {
+      epoch.current++;
+      document.removeEventListener("visibilitychange", clear);
+    };
+  }, []);
   const url =
     grant?.version === version && grant.mode === mode ? grant.url : "";
   const name = site.prefix + " · " + title(s.offer, lang);
@@ -87,6 +59,7 @@ function Access({ s, refresh }: { s: Service; refresh: () => void }) {
   };
   const changeMode = (next: Mode) => {
     if (next !== mode) {
+      show(false);
       choose(next);
       set(undefined);
       hint(false);
@@ -94,6 +67,7 @@ function Access({ s, refresh }: { s: Service; refresh: () => void }) {
   };
   const execute = async (op: Command) => {
     if (op !== "reveal" && !checked) return;
+    const start = epoch.current;
     const next = await write.run<Grant>(
       "/services/" +
         s.id +
@@ -101,14 +75,21 @@ function Access({ s, refresh }: { s: Service; refresh: () => void }) {
         (op === "reset" ? "credentials/reset" : "links/" + op),
       { mode, expected: version, confirm: op !== "reveal" },
     );
+    if (start !== epoch.current || document.hidden) {
+      refresh();
+      return;
+    }
     if (next) {
+      latest.current = next.version;
       set(next);
       refresh();
       if (op !== "reveal") {
+        show(false);
         complete(op);
         window.dispatchEvent(new Event("inbox-changed"));
       }
     } else refresh();
+    return next?.url;
   };
   const key = (v: Command) =>
     v === "reset" ? "resetCredential" : "rotateLink";
@@ -149,59 +130,36 @@ function Access({ s, refresh }: { s: Service; refresh: () => void }) {
           </p>
         )}
         <div className="protected-address">
-          {url ? <bdi dir="ltr">{url}</bdi> : <span>{t("hiddenLink")}</span>}
+          {shown && url ? (
+            <bdi dir="ltr">{url}</bdi>
+          ) : (
+            <span>{t("hiddenLink")}</span>
+          )}
           <button
             data-reveal
             className="icon"
-            aria-label={t(url ? "hideLink" : "showLink")}
+            aria-label={t(shown && url ? "hideLink" : "showLink")}
             disabled={write.busy}
-            onClick={() => (url ? set(undefined) : execute("reveal"))}
+            onClick={async () => {
+              if (shown && url) {
+                set(undefined);
+                show(false);
+              } else if (url || (await execute("reveal"))) show(true);
+            }}
           >
-            {url ? <EyeOff /> : <Eye />}
+            {shown && url ? <EyeOff /> : <Eye />}
           </button>
         </div>
-        {!url ? (
-          <button
-            className="primary"
-            disabled={write.busy}
-            onClick={() => execute("reveal")}
-          >
-            {t("showLink")}
-          </button>
-        ) : (
-          <>
-            <div className="link-tools">
-              <CopyLink url={url} />
-              <button
-                className="secondary"
-                data-qr
-                onClick={() => dialog("qr")}
-              >
-                <QrCode />
-                {t("qr")}
-              </button>
-            </div>
-            <h3>{t("importTitle")}</h3>
-            <div className="link-tools">
-              {imports(url, mode === "smart" ? s.route : "", name).map(
-                ([client, scheme]) => (
-                  <button
-                    className="secondary"
-                    data-import={client}
-                    key={client}
-                    onClick={() => {
-                      hint(true);
-                      window.location.assign(scheme);
-                    }}
-                  >
-                    {client}
-                  </button>
-                ),
-              )}
-            </div>
-            {tip && <small role="status">{t("installTip")}</small>}
-          </>
-        )}
+        <LinkTools
+          key={mode + String(shown) + String(result)}
+          name={name}
+          route={mode === "smart" ? s.route : ""}
+          busy={write.busy}
+          obtain={async () => url || execute("reveal")}
+          qr={() => dialog("qr")}
+          imported={() => hint(true)}
+        />
+        {tip && <small role="status">{t("installTip")}</small>}
         {!open && write.error && <p role="alert">{t(write.error)}</p>}
       </section>
       <Guide name={name} route={mode === "smart" ? s.route : ""} />
@@ -253,7 +211,7 @@ function Access({ s, refresh }: { s: Service; refresh: () => void }) {
                   )}
                 </p>
                 <bdi dir="ltr">{url}</bdi>
-                <CopyLink url={url} />
+                <CopyLink obtain={async () => url} />
               </>
             ) : (
               <>

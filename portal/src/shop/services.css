@@ -228,3 +228,19 @@ svg.access-code {
     padding: 20px;
   }
 }
+
+.access .segmented {
+  align-items: stretch;
+}
+.protected-address span::before {
+  content: "••••  ••••  ••••";
+  display: block;
+  letter-spacing: 0.18em;
+  color: var(--ink);
+}
+.protected-address span {
+  font-size: 0.82rem;
+}
+.link-tools label {
+  flex-basis: 100%;
+}
