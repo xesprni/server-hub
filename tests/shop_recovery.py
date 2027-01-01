@@ -306,3 +306,73 @@ print(
     "PASS Wise partial rejection before hold, short and excess debit write-offs, missing debit timeout, balanced journal",
     flush=True,
 )
+
+# Even a proposal made before an exception must be checked again at approval.
+for cause in ["recipient", "amount", "other"]:
+    oid, pi, ch = fixture("wise", "pending")
+    tx = str(uuid4())
+    o = detail(oid)
+    proposal = write(
+        "wise/" + oid + "/propose",
+        dict(
+            expected=o["revision"],
+            transaction_id=tx,
+            evidence="statement",
+            minor="100",
+            currency="USD",
+            recipient="10",
+            reference=o["reference"],
+        ),
+        maker,
+    )
+    other = fixture("wise", "pending")[0] if cause == "other" else oid
+    db(f"""INSERT INTO payment_exceptions(channel_id,order_id,transaction_id,cause,amount)
+      VALUES('{ch}','{other}','{tx}','{cause}',{90 if cause == "amount" else 100})""")
+    write(
+        "wise/" + oid + "/approve",
+        dict(review_id=proposal["operation_id"], expected=detail(oid)["revision"]),
+        checker,
+        409,
+    )
+    assert db(f"SELECT count(*) FROM receipts WHERE order_id='{oid}'") == "0"
+    assert (
+        db(
+            f"SELECT resolved_at IS NULL FROM payment_exceptions WHERE transaction_id='{tx}'"
+        )
+        == "t"
+    )
+    db(f"UPDATE payment_intents SET state='review' WHERE order_id='{other}'")
+oid, pi, ch = fixture("wise", "pending", True, "922")
+rid = refund(oid)["operation_id"]
+db(f"UPDATE refunds SET state='review' WHERE id='{rid}'")
+for ref, n, code in [("923", "100", 400), ("922", "50000", 409)]:
+    write(
+        "orders/" + oid + "/propose",
+        dict(
+            action="refund_post",
+            refund_id=rid,
+            external_id=ref,
+            observed=n,
+            evidence="bank",
+            expected=detail(oid)["revision"],
+        ),
+        maker,
+        code,
+    )
+assert (
+    approve(oid, "refund_post", refund_id=rid, external_id="922", observed="100")[
+        "status"
+    ]
+    == "refunded"
+)
+event = db(
+    f"INSERT INTO payment_webhook_events(channel_id,event_id,digest,lookup,attempts) VALUES('{ch}','spent',repeat('d',64),'unknown',8) RETURNING id"
+)
+assert claim() is None
+assert (
+    db(f"SELECT attempts,outcome FROM payment_webhook_events WHERE id='{event}'")
+    == "8|review"
+)
+print(
+    "PASS late Wise contradictions, refund anchor and cap, expired eighth webhook lease"
+)

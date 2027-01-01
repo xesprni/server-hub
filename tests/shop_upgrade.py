@@ -17,13 +17,13 @@ def branch():
 
     source = Path(sys.argv[1]).resolve(strict=True)
     version = int(sys.argv[2])
-    assert version in (3, 15)
+    assert version in (3, 15, 21)
 
     def script(name, *keys):
         sql((source / "deploy" / (name + ".sql")).read_text(), keys=keys)
 
     script("identities", "PORTAL_APP_KEY", "PORTAL_MIGRATION_KEY", "HUB_MIGRATION_KEY")
-    if version == 15:
+    if version >= 15:
         script("payment-roles", "SETTLEMENT_KEY", "HOOK_KEY", "FULFILL_KEY")
     for name in ("hub", "portal"):
         subprocess.run(
@@ -37,7 +37,7 @@ def branch():
         )
     script("runtime", "APP_KEY")
     script("portal-grants")
-    if version == 15:
+    if version >= 15:
         script("fulfillment")
     history = "SELECT version,encode(checksum,'hex') FROM portal._sqlx_migrations WHERE success ORDER BY version"
     before = sql(history).splitlines()
@@ -47,7 +47,7 @@ def branch():
         VALUES ('{uid}','buyer@example.test','$argon2id$test','en',true);
         INSERT INTO portal.sessions(id,customer_id,digest,device,expires_at)
         VALUES(gen_random_uuid(),'{uid}',sha256('old'),'legacy',now()+interval '1 day');""")
-    if version == 15:
+    if version >= 15:
         topup, stuck, channel = uuid4(), uuid4(), uuid4()
         sql(f"""SET search_path=portal;
         INSERT INTO sessions(id,customer_id,digest,device,expires_at,shop_proof)
@@ -67,7 +67,7 @@ def branch():
     setup()
     setup()
     current = sql(history).splitlines()
-    assert len(current) == 21 and current[:version] == before
+    assert len(current) == 22 and current[:version] == before
     assert sql("SELECT revoked FROM portal.sessions WHERE device='legacy'") == "t"
     assert (
         sql(
@@ -81,7 +81,7 @@ def branch():
         )
         == "0"
     )
-    if version == 15:
+    if version >= 15:
         assert sql("SELECT revoked FROM portal.sessions WHERE device='valid'") == "f"
         assert (
             sql(
