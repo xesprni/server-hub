@@ -44,6 +44,26 @@ try {
     ),
     1,
   );
+  const packs = await p.evaluate(() => {
+    const network = new Set(
+      performance
+        .getEntriesByType("resource")
+        .map((r) => new URL(r.name).pathname),
+    );
+    return [...document.querySelectorAll('meta[name^="portal-chunk-"]')]
+      .filter(
+        (m) =>
+          /^portal-chunk-(?:zh-CN|zh-TW|en|ja|ko|ru)-/.test(m.name) &&
+          network.has("/" + m.content.split(",")[0]),
+      )
+      .map((m) => m.name)
+      .sort();
+  });
+  assert.deepEqual(packs, [
+    "portal-chunk-zh-CN-account",
+    "portal-chunk-zh-CN-auth",
+    "portal-chunk-zh-CN-common",
+  ]);
   await p.context().grantPermissions(["clipboard-read", "clipboard-write"], {
     origin: portal,
   });

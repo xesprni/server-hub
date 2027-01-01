@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, Bell, MailOpen } from "lucide-react";
+import { ArrowUpRight, MailOpen } from "lucide-react";
 import { type Letter, useInbox, destination } from "../hooks/inbox";
 import { dateTime } from "../hooks/shop";
 import { money, useI18n } from "../i18n";
@@ -30,17 +30,6 @@ function Line({ m }: { m: Letter }) {
         {copy(m).title}
         <small>{dateTime(m.created_at, lang)}</small>
       </span>
-    </>
-  );
-}
-export function BellCount() {
-  const { data } = useInbox("all", 0, 5);
-  return (
-    <>
-      <Bell />
-      {!!data?.unread && (
-        <b className="bell-count">{data.unread > 99 ? "99+" : data.unread}</b>
-      )}
     </>
   );
 }

@@ -1,5 +1,4 @@
-import { BellCount, Recent } from "../account/Inbox";
-import { Namespace } from "./Boundary";
+import { BellCount, Recent } from "./Bell";
 import { Empty } from "./Empty";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -274,9 +273,7 @@ export function Header({ standalone }: { standalone: boolean }) {
           {panel === "language" ? (
             <Languages close={close} />
           ) : panel === "messages" && profile ? (
-            <Namespace name="inbox">
-              <Recent key={profile.id} close={close} />
-            </Namespace>
+            <Recent key={profile.id} close={close} />
           ) : panel === "messages" ? (
             <div className="mini">
               <p>{t("messagesText")}</p>
