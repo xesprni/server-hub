@@ -75,7 +75,38 @@ async fn authorize(
 )> {
     ensure(link.expires == 0 || link.expires > now(), MISSING)?;
     let plan = tx.routing_plan(link.plan, false).await?;
-    let owner = tx.actor(&link.owner).await?;
+    let owner = if link.owner.starts_with("svc-")
+        && link.owner[4..].parse::<uuid::Uuid>().is_ok()
+        && tx.managed_link(link.id).await?
+    {
+        // A fulfillment binding can only read its original immutable plan
+        // revision, within its single group, without operator privileges.
+        ensure(
+            link.kind == "merged"
+                && link.subscription.is_some()
+                && plan.spec.proxy_groups.is_none()
+                && plan.spec.group_subscription.is_none()
+                && tx
+                    .check_binding(
+                        link.id,
+                        link.subscription.ok_or(MISSING)?,
+                        &plan.group,
+                        plan.revision,
+                    )
+                    .await?,
+            MISSING,
+        )?;
+        Actor {
+            name: link.owner.clone(),
+            role: String::new(),
+            perms: vec!["routing".into(), "subscriptions".into()],
+            groups: vec![plan.group.clone()],
+            menus: vec![],
+            scope: String::new(),
+        }
+    } else {
+        tx.actor(&link.owner).await?
+    };
     ensure(
         plan.enabled && owner.scope.is_empty() && owner.can("routing"),
         DENY,

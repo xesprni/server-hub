@@ -27,4 +27,6 @@ GRANT EXECUTE ON FUNCTION portal.claim_payment(text),portal.finish_payment(text,
 GRANT EXECUTE ON FUNCTION portal.unmatched_transfers(integer) TO hub_app;
 GRANT EXECUTE ON FUNCTION portal.shop_admin(text,jsonb,text,text[],boolean) TO hub_app;
 GRANT EXECUTE ON FUNCTION portal.claim_delivery(),portal.deliver(uuid,uuid),portal.report_delivery_failure(uuid,uuid) TO hub_fulfill;
+GRANT EXECUTE ON FUNCTION portal.service_center(bytea,text,jsonb,uuid) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION portal.managed_resource(text,bigint),portal.check_binding(bigint,bigint,text,bigint) TO hub_app;
 COMMIT;

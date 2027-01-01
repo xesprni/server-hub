@@ -77,6 +77,7 @@ def accept(env):
                 PORTAL_ORIGIN=addr,
                 PORTAL_MAILBOX=str(directory),
                 PORTAL_WRITES="1",
+                SUBSCRIPTION_ORIGIN=env["TEST_HUB"],
                 PORTAL_KEY=env["PORTAL_KEY"],
                 DATABASE_URL=env["PORTAL_URL"],
             )

@@ -14,6 +14,10 @@ pub struct Model {
     pub expires_at: DateTimeUtc,
     pub active: bool,
     pub revision: i64,
+    pub access_version: i64,
+    pub issuance: Option<Uuid>,
+    pub paused: bool,
+    pub reset_at: Option<DateTimeUtc>,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
 pub enum Relation {}

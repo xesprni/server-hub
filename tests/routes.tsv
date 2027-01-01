@@ -169,6 +169,7 @@ portal	GET	/products
 portal	GET	/products/{slug}
 portal	GET	/ready
 portal	GET	/services
+portal	GET	/services/{id}/usage
 portal	GET	/site-config
 portal	GET	/wallet
 portal	GET	/wallet/ledger
@@ -193,6 +194,9 @@ portal	POST	/me/sessions/{id}/revoke
 portal	POST	/orders
 portal	POST	/orders/{id}/cancel
 portal	POST	/orders/{id}/resume
+portal	POST	/services/{id}/credentials/reset
+portal	POST	/services/{id}/links/reveal
+portal	POST	/services/{id}/links/rotate
 worker	GET	/live
 worker	POST	/configure
 worker	POST	/history

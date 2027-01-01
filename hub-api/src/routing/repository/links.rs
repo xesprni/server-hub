@@ -112,3 +112,34 @@ impl Tx {
         }
     }
 }
+
+impl Tx {
+    pub(in crate::routing) async fn managed_link(&self, id: i64) -> Result<bool> {
+        let row = self
+            .connection()
+            .query_one(statement(
+                "SELECT portal.managed_resource('routing_links',$1)",
+                [id.into()],
+            ))
+            .await?
+            .ok_or(MISSING)?;
+        Ok(row.try_get_by_index(0)?)
+    }
+    pub(in crate::routing) async fn check_binding(
+        &self,
+        id: i64,
+        sub: i64,
+        group: &str,
+        revision: i64,
+    ) -> Result<bool> {
+        let row = self
+            .connection()
+            .query_one(statement(
+                "SELECT portal.check_binding($1,$2,$3,$4)",
+                [id.into(), sub.into(), group.into(), revision.into()],
+            ))
+            .await?
+            .ok_or(MISSING)?;
+        Ok(row.try_get_by_index(0)?)
+    }
+}

@@ -83,7 +83,7 @@ pub(super) async fn get_config(
             ("vary", "User-Agent".to_owned()),
             (
                 "cache-control",
-                "private, no-cache, must-revalidate".to_owned(),
+                "private, no-cache, no-store, must-revalidate".to_owned(),
             ),
         ],
         if same { String::new() } else { rendered },

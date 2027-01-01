@@ -94,8 +94,8 @@ if __name__ == "__main__":
     from portal_acl import atomic_replay
 
     atomic_replay(sql)
-    assert sql("SELECT count(*) FROM public._sqlx_migrations") == "17"
-    assert sql("SELECT count(*) FROM portal._sqlx_migrations") == "22"
+    assert sql("SELECT count(*) FROM public._sqlx_migrations") == "18"
+    assert sql("SELECT count(*) FROM portal._sqlx_migrations") == "23"
     assert sql("SHOW search_path", "portal_runtime") == "pg_catalog, portal, pg_temp"
     assert sql("SHOW search_path", "hub_app") == "pg_catalog, public, pg_temp"
     assert sql("SELECT count(*) FROM portal.live_site", "portal_runtime") == "1"

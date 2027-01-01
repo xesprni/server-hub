@@ -1,6 +1,10 @@
 \set ON_ERROR_STOP on
 BEGIN;
 GRANT USAGE ON SCHEMA public TO portal_owner,hub_fulfill;
+ALTER FUNCTION public.service_usage(uuid,bigint,bigint,text,bigint) OWNER TO hub_owner;
+ALTER FUNCTION public.service_change(uuid,bigint,bigint,text,text,text,text) OWNER TO hub_owner;
+GRANT EXECUTE ON FUNCTION public.service_usage(uuid,bigint,bigint,text,bigint),
+ public.service_change(uuid,bigint,bigint,text,text,text,text) TO portal_owner;
 SET LOCAL ROLE hub_owner;
 -- Recheck review authority against the current principal without exposing
 -- credentials, memberships or other Hub tables to the portal owner.
@@ -52,7 +56,7 @@ BEGIN
       encode(sha256(uuid_send(gen_random_uuid())),'hex'),false,expiry,1) RETURNING id INTO lid;
    END IF;
  ELSE
-   UPDATE public.subscriptions SET expires=expiry,enabled=NOT disable,changed=clock_s
+   UPDATE public.subscriptions SET expires=expiry,enabled=enabled AND NOT disable,changed=clock_s
    WHERE id=sid AND name=service_name AND groups=ARRAY[grp_name] AND (enabled OR undo);
    IF NOT FOUND THEN RAISE EXCEPTION 'unowned subscription'; END IF;
    IF plan IS NOT NULL THEN
@@ -71,13 +75,13 @@ GRANT EXECUTE ON FUNCTION public.supply_service(uuid,jsonb,bigint,bigint,timesta
 RESET ROLE;
 -- A managed subscription cannot be repurposed by the legacy operator API.
 SET LOCAL ROLE portal_owner;
-CREATE OR REPLACE FUNCTION portal.protect_mapping() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+CREATE OR REPLACE FUNCTION portal.protect_mapping() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER
  SET search_path=pg_catalog,portal,pg_temp AS $$
 BEGIN
- IF session_user='hub_app' AND EXISTS(SELECT FROM customer_services WHERE
-   (TG_TABLE_NAME='subscriptions' AND subscription_id=OLD.id) OR
-   (TG_TABLE_NAME='routing_links' AND routing_link=OLD.id))
+ IF current_user='hub_app' THEN
+ IF portal.managed_resource(TG_TABLE_NAME,OLD.id)
  THEN RAISE EXCEPTION 'managed resource' USING ERRCODE='42501'; END IF;
+ END IF;
  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
  RETURN NEW;
 END $$;

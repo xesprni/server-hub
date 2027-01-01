@@ -65,6 +65,7 @@ impl From<sea_orm::DbErr> for Error {
         | DbErr::Exec(RuntimeErr::SqlxError(sqlx::Error::Database(d))) = &e
         {
             return match d.code().as_deref() {
+                Some("P4029") => Self::Rate,
                 Some("P4001") => Self::Funds,
                 Some("P4002") => Self::Unauthorized,
                 Some("P4003" | "23505" | "40001" | "40P01") => Self::Conflict,

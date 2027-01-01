@@ -2,6 +2,7 @@ use std::{env, path::PathBuf};
 pub struct Settings {
     pub(crate) sandbox: bool,
     pub(crate) live: bool,
+    pub(crate) downloads: Option<String>,
     pub(crate) origin: String,
     pub(crate) key: [u8; 32],
     pub(crate) mailbox: Option<PathBuf>,
@@ -43,7 +44,20 @@ impl Settings {
         }
         let sandbox = sandbox_enabled(bind)?;
         anyhow::ensure!(!sandbox || local, "development origin required");
+        let downloads = env::var("SUBSCRIPTION_ORIGIN").ok();
+        if let Some(address) = &downloads {
+            let remote = url::Url::parse(address)?;
+            anyhow::ensure!(
+                remote.origin().ascii_serialization() == *address
+                    && (remote.scheme() == "https"
+                        || local
+                            && remote.scheme() == "http"
+                            && remote.host_str() == Some("127.0.0.1")),
+                "invalid subscription origin"
+            );
+        }
         Ok(Self {
+            downloads,
             sandbox,
             live: env::var("ALLOW_LIVE_PAYMENTS").as_deref() == Ok("1"),
             proxy: crate::domain::proxy::Proxy::parse(
