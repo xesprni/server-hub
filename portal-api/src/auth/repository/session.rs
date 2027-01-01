@@ -4,6 +4,7 @@ fn active() -> sea_orm::Select<Entity> {
     let now = Utc::now();
     Entity::find()
         .filter(S::Revoked.eq(false))
+        .filter(S::ShopProof.is_not_null())
         .filter(S::ExpiresAt.gt(now))
         .filter(S::LastSeen.gt(now - Duration::minutes(30)))
 }

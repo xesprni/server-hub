@@ -19,6 +19,8 @@ ALTER ROLE hub_fulfill LOGIN NOINHERIT PASSWORD :'fulfillment';
 ALTER ROLE portal_settlement SET search_path=pg_catalog,portal,pg_temp;
 ALTER ROLE portal_hook SET search_path=pg_catalog,portal,pg_temp;
 ALTER ROLE hub_fulfill SET search_path=pg_catalog,public,pg_temp;
+ALTER ROLE portal_settlement SET timezone='UTC';
+ALTER ROLE portal_hook SET timezone='UTC';
 ALTER ROLE hub_fulfill SET timezone='UTC';
 SELECT format('REVOKE ALL ON DATABASE %I FROM portal_settlement,portal_hook,hub_fulfill',current_database()) \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO portal_settlement,portal_hook,hub_fulfill',current_database()) \gexec

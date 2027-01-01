@@ -193,6 +193,14 @@ if __name__ == "__main__":
     } <= {r["action"] for r in a.call("/me/security")}
     a.call("/auth/logout", {}, 204)
     a.call("/me", status=401)
+    uid = c.call("/me")["id"]
+    sql(f"UPDATE portal.sessions SET shop_proof=NULL WHERE customer_id='{uid}'")
+    for _ in range(2):
+        assert c.context()["profile"] is None
+        c.call("/cart", status=401)
+    c.call("/auth/login", foreign)
+    assert c.context()["profile"]["id"] == uid and c.call("/cart")["items"] == []
+    print("PASS legacy session stays signed out across context/shop until login")
     for _ in range(5):  # registration already used one send
         c.call("/auth/recovery", foreign, 202)
     c.call("/auth/recovery", foreign, 429)

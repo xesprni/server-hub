@@ -10,6 +10,7 @@ pub struct Model {
     pub command_key: Uuid,
     pub request_hash: Vec<u8>,
     pub result: Json,
+    pub created_at: DateTimeUtc,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
 pub enum Relation {}

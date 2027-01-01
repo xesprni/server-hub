@@ -56,6 +56,7 @@ export default function App() {
     bindProfile(p?.id);
     contextFailure("");
     set(p);
+    if (!p) cart(false);
     if (p && locale(p.locale)) startTransition(() => language(p.locale));
   };
   useEffect(() => {
@@ -76,6 +77,7 @@ export default function App() {
       contextFailure("");
       bindProfile();
       set(null);
+      cart(false);
     };
     const focus = () => {
       if (!document.hidden) sync();
@@ -266,7 +268,7 @@ export default function App() {
               <span>USD</span>
             </footer>
           )}
-          {bag && (
+          {bag && profile && (
             <Sheet close={() => cart(false)}>
               {profile ? (
                 <ChunkBoundary fallback={(retry) => <Problem retry={retry} />}>

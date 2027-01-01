@@ -22,15 +22,16 @@ export function Empty({ area, done }: { area: string; done?: () => void }) {
           : area === "account"
             ? CircleUser
             : Layers;
-  const guest = !profile && !["cart", "notFound"].includes(area);
-  const key =
-    area === "finance" || area === "services" ? area + "Guest" : "signInText";
+  const guest = !profile && area !== "notFound";
+  const key = ["finance", "services", "cart"].includes(area)
+    ? area + "Guest"
+    : "signInText";
   return (
     <section className="notice">
       <div className="symbol">
         <Icon />
       </div>
-      <h1>{t(area === "cart" ? "cartEmpty" : area)}</h1>
+      <h1>{t(area === "cart" && !guest ? "cartEmpty" : area)}</h1>
       {area !== "notFound" && <p>{t(guest ? key : area + "Text")}</p>}
       <div className="buttons">
         {guest && (

@@ -21,6 +21,7 @@
   "menu": "Menu",
   "retry": "Reload",
   "failed": "Unable to load. Check your connection and try again.",
+  "cartGuest": "Sign in to see your cart and check out.",
   "cartEmpty": "Your cart is empty",
   "cartText": "Choose a plan and return here to check out.",
   "financeText": "View balances, orders and receipts here.",
