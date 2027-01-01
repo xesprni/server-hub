@@ -37,7 +37,7 @@ pub(super) async fn change(
     op: Change,
 ) -> Result<Outcome> {
     let tx = api.tx().await?;
-    let initial = db::authenticate(&tx, &client.digest, false).await?;
+    let initial = db::authenticate(&tx, &client.digest, false, client.passive).await?;
     tx.commit().await?;
     let id = initial.user.profile.id;
     super::service::limit(api, &format!("factor-user:{id}"), 300, 10).await?;
@@ -54,7 +54,7 @@ pub(super) async fn change(
     let Session {
         user: u,
         id: current,
-    } = db::authenticate(&tx, &client.digest, true).await?;
+    } = db::authenticate(&tx, &client.digest, true, client.passive).await?;
     if current != initial.id || !u.unchanged(&initial.user) {
         return Err(Error::Unauthorized);
     }

@@ -8,7 +8,12 @@ fn active() -> sea_orm::Select<Entity> {
         .filter(S::ExpiresAt.gt(now))
         .filter(S::LastSeen.gt(now - Duration::minutes(30)))
 }
-pub(in crate::auth) async fn authenticate(tx: &Tx, digest: &[u8], write: bool) -> Result<Session> {
+pub(in crate::auth) async fn authenticate(
+    tx: &Tx,
+    digest: &[u8],
+    write: bool,
+    passive: bool,
+) -> Result<Session> {
     let row = active()
         .filter(S::Digest.eq(digest.to_vec()))
         .one(tx.connection())
@@ -27,7 +32,7 @@ pub(in crate::auth) async fn authenticate(tx: &Tx, digest: &[u8], write: bool) -
     .filter(|m| m.verified && !m.frozen)
     .map(user)
     .ok_or(Error::Unauthorized)?;
-    let touch = Utc::now() - row.last_seen > Duration::minutes(1);
+    let touch = !passive && Utc::now() - row.last_seen > Duration::minutes(1);
     let session = active()
         .filter(S::Id.eq(row.id))
         .filter(S::Digest.eq(digest.to_vec()));

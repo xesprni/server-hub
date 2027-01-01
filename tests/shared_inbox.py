@@ -126,7 +126,7 @@ def seen():
 old = age(29)
 for _ in range(4):
     assert a.call("/inbox/unread") == {"unread": 0}
-    for url in ("/inbox", "/services", "/orders?status=paid"):
+    for url in ("/auth/context", "/inbox", "/services", "/orders?status=paid"):
         a.call(url, passive=True)
     assert seen() == old
 a.call("/inbox")

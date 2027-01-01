@@ -4,7 +4,8 @@ import type { Context, Profile, Site, Offer } from "../client/types";
 export { change, bindProfile } from "../client/http";
 export const message = (e: unknown) =>
   e instanceof ApiError ? e.message : "unknown";
-export const context = () => read<Context>("/auth/context");
+export const context = (passive = false) =>
+  read<Context>("/auth/context", undefined, passive);
 export const config = (lang: string) =>
   read<Site>("/site-config?lang=" + encodeURIComponent(lang));
 export function useData<T>(path: string, revision = 0) {

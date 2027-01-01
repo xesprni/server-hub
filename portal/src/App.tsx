@@ -63,9 +63,9 @@ export default function App() {
   };
   useEffect(() => {
     let alive = true;
-    const sync = () => {
+    const sync = (passive = false) => {
       const n = revision.current;
-      context()
+      context(passive)
         .then((c) => {
           if (alive && n === revision.current) session(c.profile);
         })
@@ -82,7 +82,7 @@ export default function App() {
       cart(false);
     };
     const focus = () => {
-      if (!document.hidden) sync();
+      if (!document.hidden) sync(true);
     };
     const pageshow = (e: PageTransitionEvent) => {
       if (e.persisted) location.reload();
