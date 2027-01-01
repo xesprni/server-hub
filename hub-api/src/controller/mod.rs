@@ -41,6 +41,12 @@ impl IntoResponse for Error {
             StatusCode::from_u16(self.0.code() as u16).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
         let mut body = json!({"error":self.1});
         match self {
+            INSUFFICIENT_FUNDS => body["code"] = json!("insufficient_funds"),
+            REFUND_LIMIT => body["code"] = json!("refund_limit"),
+            FULL_REFUND => body["code"] = json!("full_refund"),
+            EXTERNAL_SHARE => body["code"] = json!("external_share"),
+            RENEWAL_CONFLICT => body["code"] = json!("renewal_conflict"),
+            DUPLICATE_TRANSFER => body["code"] = json!("duplicate_transfer"),
             FUTURE_USAGE => body["code"] = json!("future_usage"),
             USAGE_UNBOUND => body["code"] = json!("usage_unbound"),
             EVENT_CONFLICT => body["code"] = json!("event_conflict"),

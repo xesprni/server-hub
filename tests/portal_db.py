@@ -31,7 +31,7 @@ def sql(text, role="postgres", denied=False, keys=()):
     if denied:
         assert p.returncode != 0 and (
             "permission denied" in p.stderr or "must be" in p.stderr
-        ), text
+        ), (role, text, p.returncode, p.stderr.splitlines()[:1])
     else:
         if p.returncode:
             raise RuntimeError(p.stderr.splitlines()[0].split("LINE")[0][:100])
@@ -95,7 +95,7 @@ if __name__ == "__main__":
 
     atomic_replay(sql)
     assert sql("SELECT count(*) FROM public._sqlx_migrations") == "17"
-    assert sql("SELECT count(*) FROM portal._sqlx_migrations") == "19"
+    assert sql("SELECT count(*) FROM portal._sqlx_migrations") == "20"
     assert sql("SHOW search_path", "portal_runtime") == "pg_catalog, portal, pg_temp"
     assert sql("SHOW search_path", "hub_app") == "pg_catalog, public, pg_temp"
     assert sql("SELECT count(*) FROM portal.live_site", "portal_runtime") == "1"

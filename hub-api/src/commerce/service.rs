@@ -37,7 +37,14 @@ pub(super) async fn execute(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> 
                 .transpose()?;
             return db::customers(tx, pii, cursor).await;
         }
-        "commerce.customers.detail" => return db::detail(tx, resource(v)?, pii).await,
+        "commerce.customers.detail" => {
+            let mut customer = db::detail(tx, resource(v)?, pii).await?;
+            if a.can("commerce.global") && a.can("commerce.wallet.adjust") {
+                customer["customer"]["wallet_version"] =
+                    db::admin_money(tx, "wallet.version", v.clone(), a, true).await?;
+            }
+            return Ok(customer);
+        }
         _ => {}
     }
     let expected = num(v, "expected")?;

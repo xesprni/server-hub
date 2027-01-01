@@ -23,6 +23,9 @@ pub(super) fn audit(cmd: &Command<'_>, result: &V) -> V {
         "minor",
         "direction",
         "review_id",
+        "action",
+        "refund_id",
+        "observed",
     ] {
         if let Some(value) = cmd.body.get(key).filter(|v| {
             v.is_number() || v.is_boolean() || v.as_str().is_some_and(|s| s.len() <= 36)
@@ -165,14 +168,51 @@ pub(super) async fn execute(tx: &Tx, a: &Actor, cmd: &Command<'_>, op: &str) -> 
                 BAD,
             )?;
         }
+        "orders.propose" => {
+            ensure(global, DENY)?;
+            plain(string(&data, "evidence")?, 200)?;
+            match string(&data, "action")? {
+                "refund_post" | "refund_retry" | "refund_void" => {
+                    string(&data, "refund_id")?
+                        .parse::<uuid::Uuid>()
+                        .map_err(|_| BAD)?;
+                    if data["action"] == "refund_post" {
+                        key(&data, "external_id")?;
+                        let n = string(&data, "observed")?;
+                        ensure(n.len() <= 15 && n.bytes().all(|b| b.is_ascii_digit()), BAD)?;
+                    }
+                }
+                "close_returned" | "exception_returned" => {
+                    key(&data, "external_id")?;
+                }
+                "close_unpaid" => {}
+                _ => return Err(BAD),
+            }
+        }
         "wise.propose" => {
+            ensure(global, DENY)?;
             plain(string(&data, "evidence")?, 200)?;
             ensure(id(string(&data, "transaction_id")?), BAD)?;
         }
-        "wise.approve" | "wise.reject" => {
-            string(&data, "review_id")?
+        "wise.approve" | "wise.reject" | "orders.approve" | "orders.reject" => {
+            ensure(global, DENY)?;
+            let wise = op.starts_with("wise.");
+            if !wise {
+                plain(string(&data, "evidence")?, 200)?;
+            }
+            let rid = string(&data, "review_id")?
                 .parse::<uuid::Uuid>()
-                .map_err(|_| BAD)?;
+                .map_err(|_| BAD)?
+                .to_string();
+            let detail =
+                repository::admin_money(tx, "orders.detail", data.clone(), a, global).await?;
+            let proposal = detail[if wise { "reviews" } else { "resolutions" }]
+                .as_array()
+                .ok_or(DOWN)?
+                .iter()
+                .find(|r| r["id"] == rid && r["state"] == "proposed")
+                .ok_or(CONFLICT)?;
+            ensure(proposal["proposer"] != a.name, DENY)?;
         }
         _ => (),
     }

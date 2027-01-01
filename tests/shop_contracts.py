@@ -207,6 +207,17 @@ print(
 )
 
 before = wallet()
+# Crypto can only return the full external share. Exercise the same mixed
+# order on Stripe below for repeatable partial refunds and the final cent.
+crypto_order = order(combo)
+ready(crypto_order)
+simulate(crypto_order, "success")
+done(crypto_order)
+refund(crypto_order, 1, 409)
+assert admin_order(crypto_order)["refunds"] == []
+refund(crypto_order, cost)
+done(crypto_order,"refunded")
+assert wallet()==before
 for action, outcome in [
     ("timeout", "expired"),
     ("failure", "failed"),
@@ -242,7 +253,7 @@ print(
     flush=True,
 )
 
-oid = order(combo)
+oid = order(dict(single, channel="stripe", wallet=str(cost // 3)))
 ready(oid)
 simulate(oid, "confirming")
 done(oid, "processing")

@@ -99,7 +99,30 @@ impl From<DbErr> for Error {
         | DbErr::Exec(RuntimeErr::SqlxError(sqlx::Error::Database(d))) = &e
         {
             match d.code().as_deref() {
-                Some("P4001" | "P4003" | "40001" | "40P01") => return CONFLICT,
+                Some("P4001") => return INSUFFICIENT_FUNDS,
+                Some("P4010") => return REFUND_LIMIT,
+                Some("P4011") => return FULL_REFUND,
+                Some("P4012") => return EXTERNAL_SHARE,
+                Some("P4014") => return DUPLICATE_TRANSFER,
+                Some("P4003")
+                    if matches!(
+                        d.message(),
+                        "later term exists" | "renewal exists" | "term in use" | "reversal pending"
+                    ) =>
+                {
+                    return RENEWAL_CONFLICT;
+                }
+                Some("P4003") if d.message() == "claimed or mismatched receipt" => {
+                    return DUPLICATE_TRANSFER;
+                }
+                Some("23505")
+                    if d.constraint().is_some_and(|s| {
+                        s.starts_with("wise_reviews_") || s == "one_wise_proposal"
+                    }) =>
+                {
+                    return DUPLICATE_TRANSFER;
+                }
+                Some("P4003" | "40001" | "40P01") => return CONFLICT,
                 Some("P4004" | "P0002") => return MISSING,
                 Some("42501") => return DENY,
                 Some("22023" | "22P02" | "23514" | "22003") => return BAD,

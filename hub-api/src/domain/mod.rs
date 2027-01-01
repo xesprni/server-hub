@@ -25,6 +25,17 @@ pub const INVALID_USAGE: Error = Error(Failure::Invalid, "invalid usage entries"
 pub const AUTH: Error = Error(Failure::Unauthorized, "invalid credential");
 pub const DENY: Error = Error(Failure::Forbidden, "permission denied");
 pub const MISSING: Error = Error(Failure::Missing, "not found");
+pub const INSUFFICIENT_FUNDS: Error = Error(Failure::Conflict, "insufficient wallet balance");
+pub const REFUND_LIMIT: Error = Error(Failure::Conflict, "refund exceeds remaining amount");
+pub const FULL_REFUND: Error = Error(
+    Failure::Conflict,
+    "unfulfilled orders require a full refund",
+);
+pub const EXTERNAL_SHARE: Error =
+    Error(Failure::Conflict, "channel requires a full external refund");
+pub const RENEWAL_CONFLICT: Error = Error(Failure::Conflict, "service term in use");
+pub const DUPLICATE_TRANSFER: Error =
+    Error(Failure::Conflict, "transfer already claimed or mismatched");
 pub const CONFLICT: Error = Error(Failure::Conflict, "state changed, refresh and retry");
 pub const DOWN: Error = Error(Failure::Unavailable, "service unavailable");
 pub fn conflict(message: &'static str) -> Error {

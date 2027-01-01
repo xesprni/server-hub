@@ -17,6 +17,21 @@ pub(crate) fn routes() -> axum::Router<Hub> {
             "/commerce/orders/{resource}/refund",
             "commerce.orders.refund",
         ),
+        (
+            "post",
+            "/commerce/orders/{resource}/propose",
+            "commerce.orders.propose",
+        ),
+        (
+            "post",
+            "/commerce/orders/{resource}/approve",
+            "commerce.orders.approve",
+        ),
+        (
+            "post",
+            "/commerce/orders/{resource}/reject",
+            "commerce.orders.reject",
+        ),
         ("get", "/commerce/wise", "commerce.wise.read"),
         (
             "get",

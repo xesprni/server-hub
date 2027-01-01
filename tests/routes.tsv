@@ -91,7 +91,10 @@ hub	POST	/commerce/customers/{resource}/adjust
 hub	POST	/commerce/customers/{resource}/freeze
 hub	POST	/commerce/customers/{resource}/revoke
 hub	POST	/commerce/customers/{resource}/unfreeze
+hub	POST	/commerce/orders/{resource}/approve
+hub	POST	/commerce/orders/{resource}/propose
 hub	POST	/commerce/orders/{resource}/refund
+hub	POST	/commerce/orders/{resource}/reject
 hub	POST	/commerce/orders/{resource}/retry
 hub	POST	/commerce/products
 hub	POST	/commerce/products/{resource}/remove

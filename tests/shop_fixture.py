@@ -78,6 +78,9 @@ def finance_roles():
             [
                 "commerce.wise.read",
                 "commerce.orders.read",
+                "commerce.orders.propose",
+                "commerce.orders.approve",
+                "commerce.orders.reject",
                 "commerce.global",
                 "commerce.wise.approve",
                 "commerce.wise.reject",

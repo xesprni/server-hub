@@ -2,6 +2,20 @@
 BEGIN;
 GRANT USAGE ON SCHEMA public TO portal_owner,hub_fulfill;
 SET LOCAL ROLE hub_owner;
+-- Recheck review authority against the current principal without exposing
+-- credentials, memberships or other Hub tables to the portal owner.
+CREATE OR REPLACE FUNCTION public.commerce_authorized(actor_name text,op text) RETURNS boolean
+ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+ SELECT session_user='hub_app' AND EXISTS(
+    SELECT FROM public.principals p JOIN public.roles r ON p.role=r.name
+    WHERE p.name=actor_name AND p.enabled AND p.scope=''
+     AND (cardinality(r.menus)=0 OR 'commerce.customers'=ANY(r.menus))
+     AND ('admin'=ANY(r.permissions) OR r.permissions @> ARRAY['commerce.global','commerce.'||op,
+        'commerce.'||split_part(op,'.',1)||'.read']) FOR SHARE OF p,r)
+$$;
+REVOKE ALL ON FUNCTION public.commerce_authorized(text,text) FROM PUBLIC,hub_app,hub_fulfill;
+GRANT EXECUTE ON FUNCTION public.commerce_authorized(text,text) TO portal_owner;
+
 CREATE OR REPLACE FUNCTION public.supply_service(service_id uuid,offer jsonb,sub bigint,link bigint,
   deadline timestamptz,disable boolean,undo boolean) RETURNS jsonb
  LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
