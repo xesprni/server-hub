@@ -18,8 +18,18 @@ def test_rollback(order, single, wait, admin_order, done):
             f"UPDATE portal.fulfillment_jobs SET created_at=now()-interval '16 minutes' WHERE order_id='{oid}'"
         )
         wait(oid, lambda o: o["job"] == "alert")
-        assert sql(f"SELECT lease IS NULL AND lease_until IS NULL FROM portal.fulfillment_jobs WHERE order_id='{oid}'") == "t"
-        assert sql(f"SELECT count(*) FROM portal.shop_events WHERE order_id='{oid}' AND kind='delivery_overdue'") == "1"
+        assert (
+            sql(
+                f"SELECT lease IS NULL AND lease_until IS NULL FROM portal.fulfillment_jobs WHERE order_id='{oid}'"
+            )
+            == "t"
+        )
+        assert (
+            sql(
+                f"SELECT count(*) FROM portal.shop_events WHERE order_id='{oid}' AND kind='delivery_overdue'"
+            )
+            == "1"
+        )
     finally:
         sql(
             "DROP TRIGGER fail_test_issue ON public.audit; DROP FUNCTION public.fail_test_issue()"

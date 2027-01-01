@@ -106,6 +106,7 @@ def accept(env):
         check(env, "shop_release")
         check(env, "shop_fixture", "catalog")
         check(env, "shop_contracts")
+        check(env, "shop_recovery")
         check(env, "paths")
 
 

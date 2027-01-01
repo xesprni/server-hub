@@ -108,7 +108,7 @@ $$;
 -- Persist the boundary before a non-idempotent POST. An expired worker or
 -- a second claim can only observe the result, never obtain a second permit.
 CREATE FUNCTION finish_return(job text,rid uuid,token uuid,data jsonb) RETURNS text LANGUAGE plpgsql AS $$
-DECLARE o orders; r refunds; ch payment_channels; verdict text=data->>'state'; reason text;
+DECLARE o orders; r refunds; ch payment_channels; verdict text=data->>'state'; cause_code text;
  observed_minor bigint; highest bigint; ref text=nullif(data->>'external_id','');
 BEGIN
  SELECT * INTO o FROM orders WHERE id=(SELECT order_id FROM refunds WHERE id=rid) FOR UPDATE;
@@ -124,39 +124,39 @@ BEGIN
    RETURN 'dispatch';
  END IF;
  IF r.external_id IS NOT NULL AND ref IS NOT NULL AND r.external_id<>ref THEN
-    reason='identity'; ref=r.external_id;
+    cause_code='identity'; ref=r.external_id;
  END IF;
  ref=coalesce(r.external_id,ref);
  IF ch.environment='live' AND ch.kind='wise' THEN
     r.external_id=ref;
     SELECT min(minor),max(minor) INTO observed_minor,highest FROM return_debits(r);
     IF observed_minor IS NOT NULL AND (highest<>observed_minor OR observed_minor<>r.external_due) THEN
-        reason='debit_difference';
+        cause_code='debit_difference';
     ELSIF observed_minor IS NOT NULL AND o.external_due=r.external_due AND ref IS NOT NULL THEN verdict='succeeded';
     ELSIF verdict='succeeded' THEN verdict='pending';
     END IF;
  END IF;
- IF reason IS NULL AND verdict='succeeded' AND ref IS NOT NULL THEN
+ IF cause_code IS NULL AND verdict='succeeded' AND ref IS NOT NULL THEN
     UPDATE refunds SET observed=coalesce(observed_minor,r.external_due),note='' WHERE id=rid;
     RETURN complete_refund(rid,'succeeded',ref);
  END IF;
- IF reason IS NULL THEN
-    reason=CASE WHEN verdict IN ('failed','review') THEN 'rejected'
+ IF cause_code IS NULL THEN
+    cause_code=CASE WHEN verdict IN ('failed','review') THEN 'rejected'
      WHEN r.deadline<=now() THEN 'return_overdue'
      WHEN data ? 'error' AND r.attempts>=8 THEN 'retry_limit'
      WHEN data ? 'error' THEN 'transient'
      WHEN verdict='pending' THEN 'awaiting_return'
      ELSE 'unknown' END;
  END IF;
- verdict=CASE WHEN reason IN ('transient','awaiting_return') THEN 'pending' ELSE 'review' END;
- UPDATE refunds SET lease=NULL,lease_until=NULL,state=verdict,note=reason,external_id=ref,
+ verdict=CASE WHEN cause_code IN ('transient','awaiting_return') THEN 'pending' ELSE 'review' END;
+ UPDATE refunds SET lease=NULL,lease_until=NULL,state=verdict,note=cause_code,external_id=ref,
     observed=coalesce(observed_minor,observed),
-    attempts=CASE WHEN reason='awaiting_return' THEN 0 ELSE attempts END,
-    next_at=now()+CASE WHEN reason='transient' THEN retry_delay(r.attempts) ELSE interval '30 seconds' END
+    attempts=CASE WHEN cause_code='awaiting_return' THEN 0 ELSE attempts END,
+    next_at=now()+CASE WHEN cause_code='transient' THEN retry_delay(r.attempts) ELSE interval '30 seconds' END
     WHERE id=rid;
  IF verdict='review' THEN
    UPDATE orders SET revision=revision+1 WHERE id=o.id;
-   PERFORM checkout_event(o.id,'refund_review',jsonb_build_object('id',rid,'cause',reason,'observed',observed_minor::text));
+   PERFORM checkout_event(o.id,'refund_review',jsonb_build_object('id',rid,'cause',cause_code,'observed',observed_minor::text));
  END IF;
  RETURN verdict;
 END $$;

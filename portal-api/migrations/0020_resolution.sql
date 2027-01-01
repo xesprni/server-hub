@@ -26,7 +26,7 @@ CREATE TRIGGER stale_cases AFTER UPDATE OF revision ON orders FOR EACH ROW EXECU
 CREATE FUNCTION resolve_order(o orders,op text,arg jsonb,who text) RETURNS uuid LANGUAGE plpgsql AS $$
 DECLARE proposal resolutions; r refunds; intent payment_intents; verified bigint; delta bigint;
   proof text=btrim(arg->>'evidence'); why text=btrim(arg->>'reason'); choice text=arg->>'action';
-  ref text=nullif(btrim(arg->>'external_id'),''); amount bigint;
+  ref text=nullif(btrim(arg->>'external_id'),''); actual bigint;
 BEGIN
  IF coalesce(length(proof),0) NOT BETWEEN 1 AND 200 OR coalesce(length(why),0) NOT BETWEEN 1 AND 150
     OR coalesce(length(btrim(who)),0)=0 THEN RAISE EXCEPTION 'evidence required' USING ERRCODE='22023'; END IF;
@@ -41,11 +41,11 @@ BEGIN
      IF o.status<>'refunding' OR r.id IS NULL OR r.id IS DISTINCT FROM (arg->>'refund_id')::uuid
        OR r.lease_until>clock_timestamp() THEN RAISE EXCEPTION 'not in review' USING ERRCODE='P4003'; END IF;
      IF choice='refund_post' THEN
-       amount=cents(arg->>'observed');
-       IF ref IS NULL OR ref!~'^[a-zA-Z0-9_.-]{1,180}$' OR amount=0
+       actual=cents(arg->>'observed');
+       IF ref IS NULL OR ref!~'^[a-zA-Z0-9_.-]{1,180}$' OR actual=0
          OR (r.external_id IS NOT NULL AND ref<>r.external_id)
-         OR (r.observed IS NOT NULL AND amount<>r.observed)
-         OR (amount<>r.external_due AND NOT EXISTS(SELECT FROM payment_channels WHERE id=o.channel_id AND kind='wise'))
+         OR (r.observed IS NOT NULL AND actual<>r.observed)
+         OR (actual<>r.external_due AND NOT EXISTS(SELECT FROM payment_channels WHERE id=o.channel_id AND kind='wise'))
        THEN RAISE EXCEPTION 'invalid return evidence' USING ERRCODE='22023'; END IF;
      END IF;
      IF choice='refund_void' AND (r.observed>0 OR EXISTS(SELECT FROM return_debits(r)))
@@ -64,7 +64,7 @@ BEGIN
    IF choice IN ('close_returned','exception_returned') AND (ref IS NULL OR ref!~'^[a-zA-Z0-9_.-]{1,180}$')
       THEN RAISE EXCEPTION 'return proof required' USING ERRCODE='22023'; END IF;
    INSERT INTO resolutions(order_id,refund_id,revision,action,proposer,evidence,reason,external_id,observed)
-   VALUES(o.id,r.id,o.revision+1,choice,who,proof,why,ref,amount) RETURNING * INTO proposal;
+   VALUES(o.id,r.id,o.revision+1,choice,who,proof,why,ref,actual) RETURNING * INTO proposal;
    UPDATE orders SET revision=revision+1 WHERE id=o.id;
  ELSE
    SELECT * INTO proposal FROM resolutions WHERE order_id=o.id AND id=(arg->>'review_id')::uuid

@@ -216,8 +216,8 @@ done(crypto_order)
 refund(crypto_order, 1, 409)
 assert admin_order(crypto_order)["refunds"] == []
 refund(crypto_order, cost)
-done(crypto_order,"refunded")
-assert wallet()==before
+done(crypto_order, "refunded")
+assert wallet() == before
 for action, outcome in [
     ("timeout", "expired"),
     ("failure", "failed"),
@@ -348,6 +348,28 @@ ready(pending_renewal)
 refund(paid, cost, 409)
 send(orig + pending_renewal + "/cancel", {})
 done(pending_renewal, "canceled")
+# Rejecting evidence restores an unexpired Wise order and expires a past
+# deadline. Neither can strand the renewal slot or its wallet hold.
+for late in [False, True]:
+    prior = wallet()
+    pending = order(dict(renew, channel="wise", wallet="25"))
+    ready(pending)
+    review = proposal(pending, str(uuid4()))
+    current = admin_order(pending)
+    if late:
+        sql(
+            f"UPDATE portal.payment_intents SET quote_until=now()-interval '2s' WHERE order_id='{pending}'"
+        )
+    decision = dict(expected=current["revision"], review_id=review)
+    write("wise/" + pending + "/reject", decision, maker, 403)
+    write("wise/" + pending + "/reject", decision, checker)
+    x = done(pending, "expired" if late else "pending")
+    assert x["revision"] > current["revision"] and x["payment"] == x["status"]
+    if not late:
+        send(orig + pending + "/cancel", {})
+        done(pending, "canceled")
+    assert wallet() == prior
+sql(f"UPDATE public.routing_links SET enabled=true WHERE subscription={sub}")
 renewed = order(renew)
 done(renewed)
 assert sql(usage_query) == used
@@ -358,4 +380,18 @@ assert (
 )
 print("PASS renewal reuses subscription, route and traffic cycle", flush=True)
 
+assert sql(f"SELECT enabled FROM public.routing_links WHERE subscription={sub}") == "t"
+audit_cols = f"SELECT previous_expiry,granted_revision FROM portal.fulfillment_jobs WHERE order_id='{renewed}'"
+audit = sql(audit_cols)
+assert len(audit) > 10
+refund(renewed, cost)
+wait(renewed, lambda x: x["status"] == "refunded" and x["job"] == "done")
+assert sql(audit_cols) == audit
+assert sql(f"SELECT enabled FROM public.routing_links WHERE subscription={sub}") == "t"
+print(
+    "PASS Wise reject before/after expiry, renewable slot, routing state and reversal evidence"
+)
 test_rollback(order, single, wait, admin_order, done)
+from shop_locks import verify_locks
+
+verify_locks(user, paid)
