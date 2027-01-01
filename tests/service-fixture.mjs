@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { portal, register, admin, json } from "./portal-browser.mjs";
 import { hub } from "./console-browser.mjs";
-export async function buyer(b, lang = "zh-CN", both = true) {
+export async function buyer(b, lang = "zh-CN", both = true, quantity = 1) {
   const p = await b.newPage({ locale: lang });
   p.setDefaultTimeout(12000);
   const who = await register(p, lang);
@@ -29,6 +29,7 @@ export async function buyer(b, lang = "zh-CN", both = true) {
     );
     assert.equal(item.resolved_locale, lang);
     const price = item.prices[0];
+    const total = String(BigInt(price.minor) * BigInt(quantity));
     const result = await p.evaluate(
       async (body) => {
         await fetch("/api/auth/context");
@@ -51,9 +52,9 @@ export async function buyer(b, lang = "zh-CN", both = true) {
         kind: "purchase",
         sku_id: price.id,
         revision: item.revision,
-        quantity: 1,
-        expected_total: price.minor,
-        wallet: price.minor,
+        quantity,
+        expected_total: total,
+        wallet: total,
         channel: "balance",
       },
     );
@@ -63,10 +64,10 @@ export async function buyer(b, lang = "zh-CN", both = true) {
   let services = [];
   for (let n = 0; n < 80; n++) {
     services = await (await p.request.get(portal + "/api/services")).json();
-    if (services.length === orders.length) break;
+    if (services.length === orders.length * quantity) break;
     await p.waitForTimeout(150);
   }
-  assert.equal(services.length, orders.length);
+  assert.equal(services.length, orders.length * quantity);
   const ids = orders.map((id) => services.find((s) => s.order_id === id).id);
   return { who, p, uid, orders, ids };
 }

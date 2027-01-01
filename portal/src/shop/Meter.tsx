@@ -29,8 +29,11 @@ function Renewal({ s }: { s: Service }) {
       data-renew
       to={"/checkout?slug=" + p.slug + "&sku=" + price.id + "&renew=" + s.id}
     >
-      {t("renewNow")} · <Amount value={price.minor} />
-      <ArrowUpRight />
+      <span className="action-label">{t("renewNow")}</span>
+      <span className="renew-cost">
+        <Amount value={price.minor} />
+        <ArrowUpRight className="forward" />
+      </span>
     </Link>
   );
 }
@@ -124,7 +127,7 @@ export function Meter({ s, detail = false }: { s: Service; detail?: boolean }) {
       <div className="service-actions">
         {!detail && (
           <Link className="primary" data-manage to={"/services/" + s.id}>
-            {t("connect")}
+            <span className="action-label">{t("connect")}</span>
             <ArrowUpRight className="forward" />
           </Link>
         )}

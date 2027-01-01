@@ -14,7 +14,54 @@ const namespaces = [
   "shop",
   "inbox",
 ];
-let count = 0;
+let count = 0,
+  measured = 0;
+async function checkActions(p, lang, rtl) {
+  const renew = p.locator(".services-grid [data-renew]");
+  await renew.nth(2).waitFor();
+  const cards = await renew.evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const manage = button.parentElement.querySelector("[data-manage]");
+      const label = button.querySelector(".action-label"),
+        cost = button.querySelector(".renew-cost");
+      const amount = cost.querySelector(".usd"),
+        icon = cost.querySelector("svg");
+      const rect = (el) => el.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      const gap = (a, b) =>
+        Math.max(rect(b).left - rect(a).right, rect(a).left - rect(b).right);
+      return {
+        top: rect(button.closest(".service")).top,
+        lines: text.getClientRects().length,
+        label: label.textContent,
+        font: parseFloat(getComputedStyle(label).fontSize),
+        priceGap: gap(amount, icon),
+        wordGap: gap(label, cost),
+        inline: Math.abs(rect(manage).top - rect(button).top) < 1,
+        full: Math.abs(rect(button).width - rect(manage).width) < 1,
+        aligned: Math.abs(rect(button).height - rect(manage).height) < 1,
+        touch: Math.min(rect(button).height, rect(manage).height),
+        mirrored: rect(icon).left < rect(amount).left,
+      };
+    }),
+  );
+  assert.equal(cards.length, 3);
+  for (const card of cards) {
+    assert.equal(card.lines, 1);
+    assert(card.font >= 14 && card.priceGap >= 7 && card.wordGap >= 9);
+    assert(card.aligned && card.touch >= 44 && (card.inline || card.full));
+    assert.equal(card.mirrored, rtl);
+    if (lang === "zh-TW") assert.equal(card.label, "手動續訂");
+  }
+  if (p.viewportSize().width === 1440) {
+    assert.equal(new Set(cards.map((c) => c.top)).size, 1);
+    if (lang === "zh-TW") assert(cards.every((c) => !c.inline));
+  }
+  await renew.first().focus();
+  assert(await renew.first().evaluate((el) => el === document.activeElement));
+  measured += cards.length;
+}
 async function inspect(p, url, selector, lang, theme, rtl = false) {
   await p.goto(portal + url, { waitUntil: "domcontentloaded" });
   await p.locator(selector).first().waitFor();
@@ -30,6 +77,19 @@ async function inspect(p, url, selector, lang, theme, rtl = false) {
   );
   assert.equal(await p.locator("html").getAttribute("lang"), lang);
   assert.equal(await p.locator("html").getAttribute("data-theme"), theme);
+  if (url === "/services") await checkActions(p, lang, rtl);
+  if (url === "/account?tab=inbox") {
+    const copy = JSON.parse(
+      await readFile(
+        new URL("../portal/locales/" + lang + "/inbox.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    assert.deepEqual(
+      await p.locator(".mail-tabs button").allTextContents(),
+      ["every", "unread", "system", "billing", "alerts"].map((k) => copy[k]),
+    );
+  }
   const errors = await p.evaluate(() => {
     const issues = [];
     if (document.documentElement.scrollWidth > innerWidth)
@@ -115,7 +175,7 @@ async function locale(lang) {
     }
     messageSets[pack] = names[0];
   }
-  const { p, ids, orders } = await buyer(b, lang, false);
+  const { p, ids, orders } = await buyer(b, lang, false, 3);
   const verify = watch(p);
   const data = await json("/site-config?lang=" + lang);
   assert.equal(data.resolved_locale, lang);
@@ -159,6 +219,12 @@ try {
   for (let i = 0; i < 6; i += 2)
     await Promise.all(languages.slice(i, i + 2).map(locale));
   assert.equal(count, 336);
+  assert.equal(measured, 126);
+  console.log(
+    "PASS",
+    measured,
+    "service action pairs including Traditional Chinese three-column and narrow Russian",
+  );
   console.log(
     "PASS",
     count,

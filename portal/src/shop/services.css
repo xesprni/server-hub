@@ -36,8 +36,26 @@
 }
 .service-actions {
   margin-block-start: auto;
+  align-items: stretch;
 }
-.service-actions > a,
+/* Wrap entire actions at their intrinsic widths before wrapping the
+   caption and price inside a single exceptionally narrow action. */
+.service-actions > a {
+  flex: 1 1 max-content;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  text-align: center;
+}
+.service-actions .action-label,
+.service-actions .renew-cost {
+  flex: none;
+  white-space: nowrap;
+}
+.service-actions .renew-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .link-tools > button {
   flex: 1 1 150px;
   text-align: center;
