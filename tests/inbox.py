@@ -1,0 +1,176 @@
+"""Real scoped operators, service changes, messages, metering and reminder replay."""
+
+from service_center import (
+    run,
+    pull,
+    create,
+    Browser,
+    uuid4,
+    req,
+    sql,
+    ThreadPoolExecutor,
+)
+from commerce import write, role
+import json
+
+buyer, uid, sid, other, changed = run()
+prefix = "customers/" + uid + "/"
+foreign = Browser()
+create(foreign)
+fid = foreign.call("/me")["id"]
+
+
+def inbox(f="all", offset=0):
+    return buyer.call("/inbox?filter=" + f + "&offset=" + str(offset))
+
+
+def post(s, code=200):
+    return buyer.call(s, {}, code, key=str(uuid4()))
+
+
+def usage():
+    return buyer.call("/services/" + sid + "/usage")
+
+
+def parallel(job):
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return list(pool.map(lambda _: job(), range(4)))
+
+
+def count(t):
+    return sql(
+        f"SELECT count(*) FROM portal.inbox_items WHERE customer_id='{uid}' AND template='{t}'"
+    )
+
+
+lang = ["zh-CN", "zh-TW", "en", "ja", "ko", "ru"]
+copy = {l: dict(title=l + " title", body=l + " body") for l in lang}
+assert count("access_rotate") == count("access_reset") == "1"
+assert count("paid") == count("fulfilled") == "2"
+assert inbox()["unread"] == 6 and not foreign.call("/inbox")["items"]
+mid = inbox()["items"][0]["id"]
+foreign.call("/inbox/" + mid + "/read", {}, 404, key=str(uuid4()))
+parallel(lambda: post("/inbox/" + mid + "/read"))
+assert inbox()["unread"] == 5
+post("/inbox/read-all")
+assert not inbox("unread")["items"]
+print("PASS service events, read race and customer isolation", flush=True)
+restricted = role("catalog", ["commerce.products.read", "commerce.customers.read"])
+write("announcements", dict(expected=0, translations=copy), restricted, 403)
+write("announcements", dict(expected=0, translations={}), status=400)
+write(
+    "announcements",
+    dict(expected=0, translations={**copy, "en": dict(title="<script>", body="test")}),
+    status=400,
+)
+a = write("announcements", dict(expected=0, translations=copy))
+path = "announcements/" + a["id"]
+write(path, dict(expected=1, translations=copy), method="PUT")
+assert inbox()["unread"] == 0
+key = str(uuid4())
+for _ in range(2):
+    write(path + "/publish", dict(expected=2), event=key)
+assert inbox()["unread"] == 1 and foreign.call("/inbox")["unread"] == 1
+write(path + "/withdraw", dict(expected=3))
+assert inbox()["unread"] == 0 and foreign.call("/inbox")["unread"] == 0
+expected = buyer.call("/me")["revision"]
+for action in [
+    "javascript:alert(1)",
+    "//example.invalid",
+    "%2f%2fexample.invalid",
+    "/services/" + sid,
+]:
+    write(
+        prefix + "notify",
+        dict(action=action, expected=expected, translations=copy),
+        status=400,
+    )
+write(
+    "customers/" + fid + "/notify",
+    dict(
+        expected=foreign.call("/me")["revision"],
+        action="service",
+        target_id=sid,
+        translations=copy,
+    ),
+    status=404,
+)
+for i in range(22):
+    write(
+        prefix + "notify",
+        dict(expected=expected, action="renew", target_id=sid, translations=copy),
+    )
+assert (
+    len(inbox("system")["items"]) == 20
+    and len(inbox("system", 20)["items"]) == 2
+    and inbox()["unread"] == 22
+)
+assert foreign.call("/inbox")["unread"] == 0
+print(
+    "PASS six-language editorial lifecycle, audience, idempotency, pagination, unsafe destinations refused",
+    flush=True,
+)
+req("/commerce/" + prefix + "services", key=restricted, status=403)
+scoped = role(
+    "wrong",
+    [
+        "commerce.customers.read",
+        "commerce.customers.services.read",
+        "commerce.customers.pause",
+    ],
+    ["other"],
+)
+assert not req("/commerce/" + prefix + "services", key=scoped)
+row = next(s for s in req("/commerce/" + prefix + "services") if s["id"] == sid)
+sub = row["subscription_id"]
+assert req("/commerce/subscriptions/" + sub)["customer_id"] == uid
+cmd = dict(expected=usage()["access_version"], service_id=sid)
+write(prefix + "pause", cmd, scoped, 404)
+write(prefix + "pause", cmd)
+assert usage()["status"] == "paused"
+pull(changed["url"], 404)
+buyer.call(
+    "/services/" + sid + "/links/reveal",
+    dict(expected=5, mode="nodes"),
+    409,
+    key=str(uuid4()),
+)
+write(prefix + "restore", cmd, status=409)
+write(prefix + "restore", dict(cmd, expected=5))
+assert usage()["status"] == "active"
+pull(changed["url"])
+sql(f"UPDATE public.subscriptions SET quota=0 WHERE id={sub}")
+assert usage()["quota"] == "0" and not usage()["over"]
+sql(f"""UPDATE public.subscriptions SET quota=50 WHERE id={sub};
+WITH rec AS (INSERT INTO public.reports(node,event,at,received,digest)
+SELECT id,gen_random_uuid()::text,extract(epoch FROM now())::bigint,extract(epoch FROM now())::bigint,repeat('a',64) FROM public.nodes LIMIT 1 RETURNING id)
+INSERT INTO public.usage SELECT id,{sub},30,20 FROM rec;
+UPDATE portal.customer_services SET expires_at=now()+interval '1 day',remind_at=now() WHERE id='{sid}'""")
+assert usage()["status"] == "over" and usage()["used"] == "50"
+pull(changed["url"], 404)
+for _ in range(2):
+    sql(f"UPDATE portal.customer_services SET remind_at=now() WHERE id='{sid}'")
+    parallel(lambda: sql("SELECT portal.remind_services()", "hub_fulfill"))
+assert count("soon") == count("over") == "1"
+sql(f"UPDATE portal.customer_services SET active=false,paused=true WHERE id='{sid}'")
+write(prefix + "restore", dict(cmd, expected=6), status=409)
+print(
+    "PASS scoped pause and restore, no resurrection, unlimited and exhausted usage, reminder deduplication",
+    flush=True,
+)
+sql(
+    f"UPDATE portal.shop_requests SET created_at=now()-interval '2 minutes' WHERE customer_id='{uid}'"
+)
+for i in range(12):
+    buyer.call(
+        "/services/" + other + "/links/reveal",
+        dict(expected=1 if i == 0 else 2, mode="nodes"),
+        key=str(uuid4()),
+    )
+buyer.call(
+    "/services/" + other + "/links/reveal",
+    dict(expected=2, mode="nodes"),
+    429,
+    key=str(uuid4()),
+)
+print("PASS per-customer write budget")

@@ -1,6 +1,56 @@
 use crate::{controller::admin, service::Hub};
 pub(crate) fn routes() -> axum::Router<Hub> {
     admin::<super::Commerce>(&[
+        (
+            "get",
+            "/commerce/announcements",
+            "commerce.products.notices.read",
+        ),
+        (
+            "post",
+            "/commerce/announcements",
+            "commerce.products.announce",
+        ),
+        (
+            "put",
+            "/commerce/announcements/{resource}",
+            "commerce.products.announce",
+        ),
+        (
+            "post",
+            "/commerce/announcements/{resource}/publish",
+            "commerce.products.broadcast",
+        ),
+        (
+            "post",
+            "/commerce/announcements/{resource}/withdraw",
+            "commerce.products.withdraw",
+        ),
+        (
+            "get",
+            "/commerce/customers/{resource}/services",
+            "commerce.customers.services.read",
+        ),
+        (
+            "post",
+            "/commerce/customers/{resource}/pause",
+            "commerce.customers.pause",
+        ),
+        (
+            "post",
+            "/commerce/customers/{resource}/restore",
+            "commerce.customers.restore",
+        ),
+        (
+            "post",
+            "/commerce/customers/{resource}/notify",
+            "commerce.customers.notify",
+        ),
+        (
+            "get",
+            "/commerce/subscriptions/{resource}",
+            "commerce.customers.binding.detail",
+        ),
         ("get", "/commerce/orders", "commerce.orders.read"),
         (
             "get",

@@ -7,6 +7,7 @@ mod controller;
 mod domain;
 mod fulfillment;
 mod i18n;
+mod inbox;
 mod orders;
 mod payments;
 pub use payments::private;
@@ -18,6 +19,7 @@ use axum::{Router, middleware};
 pub async fn migrate(url: &str) -> anyhow::Result<()> {
     let names = [
         cart::tables(),
+        inbox::tables(),
         fulfillment::tables(),
         wallet::tables(),
         orders::tables(),
@@ -35,6 +37,7 @@ pub fn routes(portal: Portal) -> Router {
         .merge(auth::routes())
         .merge(account::routes())
         .merge(cart::routes())
+        .merge(inbox::routes())
         .merge(orders::routes())
         .merge(payments::routes())
         .merge(wallet::routes())

@@ -67,3 +67,28 @@ pub(in crate::commerce) async fn unmatched(tx: &Tx, offset: i32) -> Result<V> {
     .pop()
     .ok_or(DOWN)
 }
+
+pub(in crate::commerce) async fn operate(tx: &Tx, op: &str, v: V, a: &Actor) -> Result<V> {
+    projection(
+        tx.connection(),
+        "SELECT portal.customer_ops($1,$2,$3,$4,$5)",
+        [
+            op.into(),
+            v.into(),
+            a.name.clone().into(),
+            a.groups.clone().into(),
+            a.can("commerce.global").into(),
+        ],
+    )
+    .await?
+    .pop()
+    .ok_or(DOWN)
+}
+pub(in crate::commerce) async fn remind(db: &Store) -> Result<i32> {
+    let row = db
+        .connection()
+        .query_one(statement("SELECT portal.remind_services()", []))
+        .await?
+        .ok_or(DOWN)?;
+    Ok(row.try_get_by_index(0)?)
+}

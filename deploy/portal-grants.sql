@@ -29,4 +29,7 @@ GRANT EXECUTE ON FUNCTION portal.shop_admin(text,jsonb,text,text[],boolean) TO h
 GRANT EXECUTE ON FUNCTION portal.claim_delivery(),portal.deliver(uuid,uuid),portal.report_delivery_failure(uuid,uuid) TO hub_fulfill;
 GRANT EXECUTE ON FUNCTION portal.service_center(bytea,text,jsonb,uuid) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION portal.managed_resource(text,bigint),portal.check_binding(bigint,bigint,text,bigint) TO hub_app;
+GRANT EXECUTE ON FUNCTION portal.inbox(bytea,text,jsonb) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION portal.customer_ops(text,jsonb,text,text[],boolean) TO hub_app;
+GRANT EXECUTE ON FUNCTION portal.remind_services() TO hub_fulfill;
 COMMIT;

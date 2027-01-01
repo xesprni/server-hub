@@ -1,6 +1,7 @@
 mod delivery;
 mod domain;
 mod finance;
+mod operations;
 pub use delivery::fulfill;
 mod repository;
 mod routes;
@@ -35,6 +36,9 @@ impl Action for Commerce {
             DENY,
         )?;
         a.require(read)?;
+        if operations::handles(op) {
+            operations::authorize(a, op)?;
+        }
         if Self::idempotent(op) {
             let permission = match op {
                 "commerce.brand.rollback" => "commerce.brand.publish",
@@ -60,8 +64,9 @@ impl Action for Commerce {
         !op.ends_with(".read") && !op.ends_with(".detail")
     }
     async fn run(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> {
-        let product =
-            Self::idempotent(cmd.operation) && cmd.operation.starts_with("commerce.products.");
+        let product = Self::idempotent(cmd.operation)
+            && !operations::handles(cmd.operation)
+            && cmd.operation.starts_with("commerce.products.");
         let before = if product && cmd.operation != "commerce.products.create" {
             let id = string(cmd.body, "resource")?.parse().map_err(|_| BAD)?;
             repository::price_snapshot(tx, a, id).await?

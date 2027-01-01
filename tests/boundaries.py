@@ -9,6 +9,7 @@ PORTAL = {
     "catalog": {"i18n"},
     "orders": {"controller", "payments"},
     "cart": {"controller"},
+    "inbox": {"controller"},
     "wallet": {"controller"},
     "payments": {"controller"},
     "fulfillment": {"controller","auth"},

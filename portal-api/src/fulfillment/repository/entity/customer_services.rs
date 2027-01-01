@@ -17,6 +17,7 @@ pub struct Model {
     pub access_version: i64,
     pub issuance: Option<Uuid>,
     pub paused: bool,
+    pub remind_at: DateTimeUtc,
     pub reset_at: Option<DateTimeUtc>,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

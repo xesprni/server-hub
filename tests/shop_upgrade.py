@@ -67,7 +67,7 @@ def branch():
     setup()
     setup()
     current = sql(history).splitlines()
-    assert len(current) == 23 and current[:version] == before
+    assert len(current) == 25 and current[:version] == before
     assert sql("SELECT revoked FROM portal.sessions WHERE device='legacy'") == "t"
     assert (
         sql(

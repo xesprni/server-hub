@@ -18,6 +18,9 @@ async fn validate(tx: &Tx, a: &Actor, group: &str, plan: Option<i64>) -> Result<
 }
 pub(super) async fn execute(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> {
     let op = cmd.operation;
+    if super::operations::handles(op) {
+        return super::operations::execute(tx, a, cmd).await;
+    }
     if let Some(op) = super::finance::operation(op) {
         return super::finance::execute(tx, a, cmd, op).await;
     }
