@@ -1,6 +1,8 @@
 import { dictionary } from "../presentation/terms";
 
 export const eventName = dictionary({
+  access_reset: ["重置节点凭据", "Node credentials reset"],
+  access_rotate: ["重置订阅链接", "Subscription link reset"],
   verify: ["邮箱已验证", "Email verified"],
   login: ["登录成功", "Signed in"],
   failed: ["登录失败", "Failed sign-in"],

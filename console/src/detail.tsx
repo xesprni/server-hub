@@ -1,3 +1,5 @@
+import { useAccess } from "./shell/Access";
+import { useList } from "./commerce/useCommerce";
 import { ReleaseSnapshot } from "./operations/ReleaseSnapshot";
 import { ReleaseActions } from "./operations/ReleaseActions";
 import { phrase, txt } from "./locale";
@@ -9,6 +11,14 @@ import { Fields } from "./ui/fields";
 
 import { useConfirmation } from "./ui/confirmation";
 
+function CustomerLink({ sub }: { sub: string }) {
+  const { data } = useList<{ customer_id?: string }>("subscriptions/" + sub, 0);
+  return data?.customer_id ? (
+    <a href={"/commerce/customers?customer=" + data.customer_id}>
+      {txt("查看所属客户", "Open customer")} ↗
+    </a>
+  ) : null;
+}
 export function Detail({
   actor,
   canRoute,
@@ -34,6 +44,7 @@ export function Detail({
   edit: (f: Form) => void;
   path: string;
 }) {
+  const { canOpen, me } = useAccess();
   const { ask, dialog } = useConfirmation();
   const details = useDetail(detail, current, can, actor);
   const { subscription } = details;
@@ -45,6 +56,14 @@ export function Detail({
       ) : (
         <>
           <div className="actions">
+            {me?.commerce &&
+              canOpen("commerce/customers") &&
+              can("commerce.customers.read") &&
+              can("commerce.customers.services.read") &&
+              can("subscriptions") &&
+              /^\d+$/.test(detail) && (
+                <CustomerLink key={detail} sub={detail} />
+              )}
             <Button
               onClick={() =>
                 edit({

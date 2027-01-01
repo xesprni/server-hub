@@ -7,9 +7,11 @@ import { Pill } from "../ui/status";
 import { useList, dollars, type Shelf, type Item } from "./useCommerce";
 import { Status } from "./Shared";
 import { ProductDrawer } from "./ProductDrawer";
+import { Notices } from "./Notices";
 import { Branding } from "./Branding";
 export default function Products({ refreshAt }: { refreshAt: number }) {
   const { can } = useAccess();
+  const [notices, manage] = useState(false);
   const [brand, showBrand] = useState(!can("commerce.products.read"));
   return (
     <section className="commerce">
@@ -17,8 +19,11 @@ export default function Products({ refreshAt }: { refreshAt: number }) {
         {can("commerce.products.read") && (
           <Button
             variant={brand ? "ghost" : "outline"}
-            aria-pressed={!brand}
-            onClick={() => showBrand(false)}
+            aria-pressed={!notices && !brand}
+            onClick={() => {
+              manage(false);
+              showBrand(false);
+            }}
           >
             <Package />
             {txt("套餐货架", "Plans")}
@@ -27,15 +32,32 @@ export default function Products({ refreshAt }: { refreshAt: number }) {
         {can("commerce.brand.read") && (
           <Button
             variant={brand ? "outline" : "ghost"}
-            aria-pressed={brand}
-            onClick={() => showBrand(true)}
+            aria-pressed={!notices && brand}
+            onClick={() => {
+              manage(false);
+              showBrand(true);
+            }}
           >
             <Stamp />
             {txt("站点品牌", "Branding")}
           </Button>
         )}
+        {can("commerce.global") &&
+          can("commerce.products.read") &&
+          can("commerce.products.notices.read") && (
+            <Button
+              data-announcements
+              variant={notices ? "outline" : "ghost"}
+              aria-pressed={notices}
+              onClick={() => manage(true)}
+            >
+              {txt("站内公告", "Announcements")}
+            </Button>
+          )}
       </nav>
-      {brand ? (
+      {notices ? (
+        <Notices refreshAt={refreshAt} />
+      ) : brand ? (
         <Branding refreshAt={refreshAt} />
       ) : (
         <Catalog refreshAt={refreshAt} />

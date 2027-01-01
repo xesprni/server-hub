@@ -1,4 +1,6 @@
 import { ChevronRight } from "lucide-react";
+import { Direct } from "./Notices";
+import { CustomerServices } from "./CustomerServices";
 import { eventName } from "./events";
 import { useState } from "react";
 import { txt } from "../locale";
@@ -54,6 +56,17 @@ function Detail({
                   {ops.adjust}
                 </Button>
               )}
+            {user.verified &&
+              can("commerce.global") &&
+              can("commerce.customers.notify") && (
+                <Button
+                  data-notify
+                  variant="outline"
+                  onClick={() => choose("notify")}
+                >
+                  {txt("定向通知", "Direct message")}
+                </Button>
+              )}
             {user.frozen ? (
               can("commerce.customers.review") && (
                 <Button onClick={() => choose("unfreeze")}>
@@ -75,50 +88,61 @@ function Detail({
               </>
             )}
           </div>
-          {action && (
-            <form
-              key={action}
-              onSubmit={(e) => {
-                e.preventDefault();
-                void save.submit(
-                  e.currentTarget,
-                  "customers/" + id + "/" + action,
-                  (f) => ({
-                    expected:
-                      action === "adjust" ? user.wallet_version : user.revision,
-                    ...(action === "adjust"
-                      ? {
-                          direction: String(f.get("direction")),
-                          minor: cents(String(f.get("amount"))),
-                        }
-                      : {}),
-                  }),
-                );
-              }}
-            >
-              {action === "adjust" && (
-                <>
-                  <label>
-                    {txt("调账方向", "Direction")}
-                    <select name="direction">
-                      <option value="credit">
-                        {txt("增加余额", "Credit")}
-                      </option>
-                      <option value="debit">{txt("扣减余额", "Debit")}</option>
-                    </select>
-                  </label>
-                  <label>
-                    USD
-                    <input name="amount" inputMode="decimal" required />
-                  </label>
-                </>
-              )}
-              <Save
-                label={txt("确认", "Confirm") + " · " + ops[action]}
-                danger={action !== "unfreeze"}
-                {...save}
-              />
-            </form>
+          {action === "notify" ? (
+            <Direct customer={user} done={done} />
+          ) : (
+            action && (
+              <form
+                key={action}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void save.submit(
+                    e.currentTarget,
+                    "customers/" + id + "/" + action,
+                    (f) => ({
+                      expected:
+                        action === "adjust"
+                          ? user.wallet_version
+                          : user.revision,
+                      ...(action === "adjust"
+                        ? {
+                            direction: String(f.get("direction")),
+                            minor: cents(String(f.get("amount"))),
+                          }
+                        : {}),
+                    }),
+                  );
+                }}
+              >
+                {action === "adjust" && (
+                  <>
+                    <label>
+                      {txt("调账方向", "Direction")}
+                      <select name="direction">
+                        <option value="credit">
+                          {txt("增加余额", "Credit")}
+                        </option>
+                        <option value="debit">
+                          {txt("扣减余额", "Debit")}
+                        </option>
+                      </select>
+                    </label>
+                    <label>
+                      USD
+                      <input name="amount" inputMode="decimal" required />
+                    </label>
+                  </>
+                )}
+                <Save
+                  label={txt("确认", "Confirm") + " · " + ops[action]}
+                  danger={action !== "unfreeze"}
+                  {...save}
+                />
+              </form>
+            )
+          )}
+          {!action && can("commerce.customers.services.read") && (
+            <CustomerServices id={id} refreshAt={refreshAt} done={done} />
           )}
           <h3>{txt("安全记录", "Security history")}</h3>
           {data?.events.map((e, i) => (
@@ -133,7 +157,10 @@ function Detail({
   );
 }
 export default function Customers({ refreshAt }: { refreshAt: number }) {
-  const [id, open] = useState(""),
+  const [id, open] = useState(() => {
+      const value = new URLSearchParams(location.search).get("customer") ?? "";
+      return /^[a-f0-9-]{36}$/.test(value) ? value : "";
+    }),
     [version, refresh] = useState(0),
     [cursors, page] = useState<string[]>([]),
     [query, search] = useState("");

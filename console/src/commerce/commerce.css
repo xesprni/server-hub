@@ -190,3 +190,17 @@ button.commerce-row:hover {
 .commerce-body .split-preview {
   font-variant-numeric: tabular-nums;
 }
+
+.customer-services {
+  display: grid;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.customer-services a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.commerce-body textarea {
+  resize: vertical;
+  max-inline-size: 100%;
+}
