@@ -1,0 +1,230 @@
+.services-grid {
+  align-items: stretch;
+  gap: 24px;
+}
+.services-grid .service {
+  display: flex;
+  flex-direction: column;
+}
+.service .pill {
+  color: var(--ok);
+}
+.service[data-stage="soon"] .pill {
+  color: var(--muted);
+  background: #efa00020;
+}
+.service:is(
+    [data-stage="paused"],
+    [data-stage="revoked"],
+    [data-stage="expired"],
+    [data-stage="over"]
+  )
+  .pill {
+  color: var(--bad);
+  background: #e54e5717;
+}
+.service-actions,
+.link-tools,
+.segmented,
+.risk h2,
+.service .cycle small,
+.measure > div {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.service-actions {
+  margin-block-start: auto;
+}
+.service-actions > a,
+.link-tools > button {
+  flex: 1 1 150px;
+  text-align: center;
+}
+.measure > div,
+.cycle > .shop-row {
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.measure > div bdi {
+  font-size: clamp(1rem, 2vw, 1.24rem);
+  font-weight: 700;
+}
+.measure [role="progressbar"] {
+  block-size: 14px;
+  background: var(--subtle);
+  border-radius: 99px;
+  margin-block-start: 12px;
+  overflow: hidden;
+}
+.measure i {
+  block-size: 100%;
+  background: linear-gradient(90deg, #5379fd, #224aed);
+  border-radius: inherit;
+}
+.measure [data-fill="amber"] i {
+  background: #e6a11e;
+}
+.measure [data-fill="red"] i {
+  background: #de4551;
+}
+.cycle {
+  font-size: 0.88rem;
+}
+.cycle .shop-row + .shop-row {
+  border: 0;
+}
+.cycle span {
+  color: var(--muted);
+}
+.segmented {
+  gap: 6px;
+}
+.segmented button {
+  min-block-size: 42px;
+  padding: 8px 15px;
+  background: var(--subtle);
+  border: 1px solid transparent;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 620;
+  border-radius: 24px;
+}
+.segmented button[aria-pressed="true"] {
+  background: var(--cta);
+  color: var(--on);
+}
+.segmented button b {
+  margin-inline-start: 6px;
+  opacity: 0.82;
+  font-variant-numeric: tabular-nums;
+}
+.workbench {
+  display: grid;
+  gap: 22px;
+  max-inline-size: 900px;
+}
+.workbench .link {
+  justify-self: start;
+}
+.workbench :is(.access, .setup-guide, .risk),
+.confirm-access {
+  display: grid;
+  gap: 20px;
+}
+.access h3 {
+  font-size: 0.94rem;
+}
+.access .segmented button {
+  flex: 1 1 150px;
+}
+.protected-address {
+  padding: 14px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted);
+}
+.protected-address bdi,
+.confirm-access bdi {
+  font: 0.86rem/1.6 var(--mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+  color: var(--ink);
+}
+.link-tools button:has(.lucide-check),
+.confirm-access button:has(.lucide-check) {
+  color: var(--ok);
+}
+svg.access-code {
+  display: block;
+  inline-size: min(100%, 256px);
+  block-size: auto;
+  margin-inline: auto;
+  border-radius: 14px;
+  direction: ltr;
+}
+.risk.panel {
+  margin-block-start: 18px;
+  border-color: color-mix(in srgb, var(--bad) 30%, var(--line));
+}
+.risk h2,
+.risk .secondary {
+  color: var(--bad);
+}
+.risk > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--line);
+}
+.risk > div p {
+  flex: 1 1 310px;
+  color: var(--text);
+}
+.confirm-access label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.confirm-access input[type="checkbox"] {
+  inline-size: 20px;
+  block-size: 20px;
+  flex: none;
+  accent-color: var(--bad);
+}
+.confirm-access .danger {
+  background: #b32330;
+  color: white;
+}
+.setup-guide ol {
+  counter-reset: step;
+  display: grid;
+  gap: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.setup-guide li {
+  counter-increment: step;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+}
+.setup-guide li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 30px;
+  block-size: 30px;
+  font-weight: 700;
+  background: var(--tint);
+  color: var(--accent);
+  border-radius: 50%;
+}
+.sync-state {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 12px;
+  color: var(--text);
+}
+@media (max-width: 600px) {
+  .segmented button {
+    padding-inline: 12px;
+  }
+  .risk .secondary {
+    inline-size: 100%;
+  }
+  .workbench .panel {
+    padding: 20px;
+  }
+}

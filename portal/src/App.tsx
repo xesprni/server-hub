@@ -32,6 +32,7 @@ import {
 import { Ambient } from "./ui/Ambient";
 const Checkout = page("Checkout", () => import("./shop/Checkout")),
   Finance = page("Finance", () => import("./shop/Finance")),
+  Workspace = page("Workspace", () => import("./shop/Workspace")),
   Services = page("Services", () => import("./shop/Services")),
   Payment = page("Payment", () => import("./shop/Payment")),
   Cart = page("Cart", () => import("./shop/Cart"));
@@ -238,6 +239,7 @@ export default function App() {
                   />
                   {Object.entries({
                     services: Services,
+                    "services/:id": Workspace,
                     finance: Finance,
                     cart: Cart,
                     checkout: Checkout,
@@ -256,7 +258,9 @@ export default function App() {
                             area={
                               ["checkout", "payment/:id"].includes(key)
                                 ? "finance"
-                                : key
+                                : key === "services/:id"
+                                  ? "services"
+                                  : key
                             }
                           />
                         )

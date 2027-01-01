@@ -41,7 +41,7 @@ export function Invoice({ o }: { o: Order }) {
         <div key={r.id}>
           <div className="shop-row">
             <strong>
-              {t("entry_refund")} · {t("return_" + r.state)}
+              {t("refundLabel")} · {t("return_" + r.state)}
             </strong>
             <Amount value={r.amount} />
           </div>
@@ -71,7 +71,7 @@ export function Invoice({ o }: { o: Order }) {
           {t("deadline")} · {dateTime(o.expires_at, lang)}
         </small>
       )}
-      <small>{o.terms[o.locale] ?? o.terms.en}</small>
+      <small>{o.terms[lang] ?? t("terms_" + o.kind)}</small>
     </>
   );
 }

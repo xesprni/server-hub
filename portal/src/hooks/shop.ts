@@ -66,6 +66,18 @@ export type Order = {
   };
 };
 export type Service = {
+  status: "active" | "soon" | "over" | "expired" | "paused" | "revoked";
+  used: string;
+  quota: string;
+  reset_at: string | null;
+  report_at: string | null;
+  locked: boolean;
+  available: boolean;
+  allowed: boolean;
+  route: "mihomo" | "shadowrocket" | "";
+  access_version: number;
+  reset_at_request: string | null;
+  synced: boolean;
   id: string;
   offer: Snapshot;
   active: boolean;

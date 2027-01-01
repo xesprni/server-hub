@@ -157,3 +157,18 @@ html.changing-theme *::before,
 html.changing-theme *::after {
   transition: none !important;
 }
+
+:lang(ru):is(h1, h2, h3, p, button, a, small, span) {
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
+:lang(ru) :is(.primary, .secondary) {
+  white-space: normal;
+  text-align: center;
+}
+:lang(zh, ko, ja):is(h1, h2, h3) {
+  letter-spacing: -0.015em;
+}
+:lang(ko) {
+  word-break: keep-all;
+}
