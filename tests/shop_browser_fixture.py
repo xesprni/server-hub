@@ -25,6 +25,17 @@ if sys.argv[2:] == ["alerts"]:
         WHERE id='{UUID(sid)}' AND customer_id='{customer}';
       COMMIT;""")
     sql("SELECT portal.remind_services()", "hub_fulfill")
+elif sys.argv[2:] in (["idle"], ["expired"], ["seen"]):
+    if sys.argv[2] != "seen":
+        minutes = 29 if sys.argv[2] == "idle" else 30
+        sql(
+            f"UPDATE portal.sessions SET last_seen=clock_timestamp()-interval '{minutes} minutes' WHERE customer_id='{customer}' AND NOT revoked"
+        )
+    print(
+        sql(
+            f"SELECT last_seen FROM portal.sessions WHERE customer_id='{customer}' AND NOT revoked"
+        )
+    )
 elif sys.argv[2:] == ["legacy"]:
     sql(f"UPDATE portal.sessions SET shop_proof=NULL WHERE customer_id='{customer}'")
 else:
