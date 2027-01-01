@@ -389,10 +389,13 @@ def return_case(due):
 
 
 def debit(channel, ref, amount, account="10"):
-    sql(
-        f"""SELECT portal.record_bank_debit('{channel}','{uuid4()}',repeat('e',64),
+    assert (
+        sql(
+            f"""SELECT portal.record_bank_debit('{channel}','{uuid4()}','{uuid4().hex + uuid4().hex}',
           jsonb_build_object('transfer','{ref}','merchant','77','balance','{account}','currency','USD','minor','{amount}','occurred_at',now()))""",
-        "portal_hook",
+            "portal_hook",
+        )
+        == "t"
     )
 
 
