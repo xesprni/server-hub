@@ -272,8 +272,10 @@ export default function Channels({ refreshAt }: { refreshAt: number }) {
               className="commerce-row"
               onClick={() => open(kind)}
             >
-              <span className="method-title">
-                <Icon size={16} /> {title}
+              <span>
+                <span className="method-title">
+                  <Icon size={16} /> {title}
+                </span>
               </span>
               <span>
                 {c
