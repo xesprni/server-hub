@@ -31,8 +31,23 @@ const recovery: Plugin = {
     },
   },
 };
+// Both deployments are exclusively client-rendered. Promote the React
+// client boundary from dependency modules to each emitted browser chunk.
+const clientBoundary: Plugin = {
+  name: "browser-client-boundary",
+  apply: "build",
+  enforce: "pre",
+  transform(source, id) {
+    if (!id.includes("/node_modules/") || !id.endsWith(".mjs")) return;
+    const text = source.replace(/^(['"]use client['"];?)$/m, "");
+    if (source !== text) return { code: text, map: null };
+  },
+  renderChunk(code) {
+    return { code: '"use client";\n' + code, map: null };
+  },
+};
 export default defineConfig({
-  plugins: [recovery],
+  plugins: [clientBoundary, recovery],
   build: {
     rolldownOptions: {
       output: {

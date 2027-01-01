@@ -9,6 +9,7 @@ def verify_portal(root):
     directories = sorted(p.parent for p in (ui / "locales").glob("*/meta.json"))
     languages = {p.name for p in directories}
     assert {"en", "zh-CN", "zh-TW"} <= languages
+    assert {"ja","ko","ru"}<=languages
     reference = {}
     for directory in directories:
         meta = json.loads((directory / "meta.json").read_text())
@@ -30,7 +31,7 @@ def verify_portal(root):
             "catalog",
             "auth",
             "account",
-            "shop",
+            "shop","inbox",
         } <= namespaces.keys()
         for key, fields in namespaces.items():
             if key != "common":
