@@ -88,8 +88,10 @@ mod tests {
     #[test]
     fn order_and_escaping() {
         let key = Uuid::new_v4().to_string();
-        let digest =
-            super::super::verify::crypto_sign(r#"{"uuid":"x","memo":"a\/b"}"#.as_bytes(), &key);
+        let digest = crate::payments::domain::verify::crypto_sign(
+            r#"{"uuid":"x","memo":"a\/b"}"#.as_bytes(),
+            &key,
+        );
         let raw = format!(r#"{{"uuid": "x","sign":"{digest}", "memo":"a/b"}}"#);
         assert!(authenticate(raw.as_bytes(), &key).is_ok());
         assert!(authenticate(raw.replace("a/b", "a/c").as_bytes(), &key).is_err());
@@ -107,7 +109,7 @@ mod tests {
     fn nested_replays_share_the_signed_fingerprint() {
         let key = Uuid::new_v4().to_string();
         let body = r#"{"uuid":"x","convert":{"to":"a\/b","data":["支付\/USD",{"sign":true}]}}"#;
-        let sig = super::super::verify::crypto_sign(body.as_bytes(), &key);
+        let sig = crate::payments::domain::verify::crypto_sign(body.as_bytes(), &key);
         let raw = format!(
             r#"{{"sign":"{sig}", "uuid":"x","convert": {{ "to":"a/b", "data":["支付\/USD", {{"sign":true}}]}}}}"#
         );
@@ -115,7 +117,7 @@ mod tests {
             &raw,
             &raw.replace("a/b", r"a\/b").replace("支付", r"\u652f\u4ed8"),
         ] {
-            let (id, target, _) = super::super::verify::verify(
+            let (id, target, _) = crate::payments::domain::verify::verify(
                 enc.as_bytes(),
                 &json!({"kind":"crypto"}),
                 &key,
