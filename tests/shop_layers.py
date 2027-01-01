@@ -45,6 +45,11 @@ def verify_shop(root):
         assert all(key in section for key in required), name
         assert all(key not in section for key in forbidden), name
         assert "volumes:" not in section and "P2_SANDBOX" not in section
+    assert "SUBSCRIPTION_ORIGIN" in sections["portal-api"]
+    for folder in ["console", "portal"]:
+        assert (
+            "compatibility_flags" not in (root / folder / "wrangler.toml").read_text()
+        )
     edge = (root / "portal/edge.js").read_text()
     assert "webhooks" not in edge and "commerce/" not in edge
     assert '"idempotency-key"' in edge

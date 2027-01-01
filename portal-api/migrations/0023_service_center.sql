@@ -1,3 +1,6 @@
+-- Also retire null-proof sessions created by a legacy process during
+-- a rolling deployment after the original P2 backfill.
+UPDATE sessions SET revoked=true WHERE NOT revoked AND shop_proof IS NULL;
 -- Billing revision describes term order only. Never change it for access
 -- controls, otherwise a legitimate renewal reversal could no longer run.
 ALTER TABLE customer_services
@@ -60,6 +63,10 @@ BEGIN
  IF op NOT IN ('reveal','rotate','reset') OR idem IS NULL OR arg->>'mode' IS NULL
     OR arg->>'mode' NOT IN ('smart','nodes') OR (op<>'reveal' AND arg->>'confirm' IS DISTINCT FROM 'true')
  THEN RAISE EXCEPTION 'invalid command' USING ERRCODE='22023'; END IF;
+ -- The audit event references the purchase order. Match the order-first
+ -- lock sequence of reversal admission before locking its service.
+ PERFORM 1 FROM orders WHERE id=(SELECT l.order_id FROM customer_services cs JOIN order_items l ON l.id=cs.line_id
+   WHERE cs.id=target AND cs.customer_id=c) FOR KEY SHARE;
  SELECT * INTO s FROM customer_services WHERE customer_id=c AND id=target FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'not found' USING ERRCODE='P4004'; END IF;
  info=service_view(s);

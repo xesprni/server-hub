@@ -325,6 +325,19 @@ for automatic in (False, True):
     assert not any(
         e["transaction_id"] == txid for e in req("/commerce/wise/unmatched", key=maker)
     )
+    late = sql(f"""SET search_path=portal;
+        SELECT record_fact(i.id,i.channel_id,jsonb_build_object('state','paid','provider','wise',
+         'merchant',pc.merchant,'currency','USD','environment',pc.environment,'transaction','{txid}',
+         'amount','110','balance',pc.settings->>'balance','reference',i.reference,'at',now()))
+        FROM payment_intents i JOIN payment_channels pc ON pc.id=i.channel_id WHERE i.order_id='{oid}'""")
+    assert late == "contradiction"
+    assert (
+        sql(
+            f"SELECT count(*) FROM portal.payment_exceptions WHERE order_id='{oid}' AND cause='contradiction' AND resolved_at IS NULL"
+        )
+        == "1"
+    )
+    assert receipt_count(oid) == "1" and wallet() == (before[0] + 147, 0)
 print(
     "PASS Wise proposal, self-review refusal, economic identity and automatic/manual race",
     flush=True,
@@ -390,6 +403,24 @@ refund(renewed, cost)
 wait(renewed, lambda x: x["status"] == "refunded" and x["job"] == "done")
 assert sql(audit_cols) == audit
 assert sql(f"SELECT enabled FROM public.routing_links WHERE subscription={sub}") == "t"
+for topic in [
+    "paid",
+    "fulfilled",
+    "wise_rejected",
+    "wise_confirmed",
+    "refund_succeeded",
+]:
+    assert (
+        int(
+            sql(
+                f"SELECT count(*) FROM portal.inbox_items WHERE customer_id='{user}' AND template='{topic}'"
+            )
+        )
+        > 0
+    )
+print(
+    "PASS transactional inbox for payment, fulfillment, refund, Wise approval and rejection"
+)
 print(
     "PASS Wise reject before/after expiry, renewable slot, routing state and reversal evidence"
 )

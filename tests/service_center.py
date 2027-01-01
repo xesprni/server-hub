@@ -92,6 +92,24 @@ def run():
     doc = pull(smart)
     child = re.search(r'https?://[^"\s]+/routing/providers/[a-zA-Z0-9_/-]+', doc)[0]
     assert pull(child)
+    if os.environ.get("MIHOMO_BINARY"):
+        import tempfile, subprocess
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "plan.yaml"
+            f.write_text(doc)
+            # Never emit command output. Even a validation failure may
+            # contain generated provider URLs.
+            assert (
+                subprocess.run(
+                    [os.environ["MIHOMO_BINARY"], "-t", "-d", tmp, "-f", str(f)],
+                    capture_output=True,
+                    timeout=15,
+                ).returncode
+                == 0
+            )
+        print("PASS local Mihomo validates the merged customer profile")
     plain = c.call(
         path + "links/reveal", dict(mode="nodes", expected=2), key=str(uuid4())
     )["url"]

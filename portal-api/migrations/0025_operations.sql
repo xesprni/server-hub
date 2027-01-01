@@ -76,6 +76,8 @@ BEGIN
    RETURN jsonb_build_object('id',c);
  END IF;
  IF op NOT IN ('customers.pause','customers.restore') THEN RAISE EXCEPTION 'unsupported' USING ERRCODE='22023'; END IF;
+ PERFORM 1 FROM orders WHERE id=(SELECT l.order_id FROM customer_services cs JOIN order_items l ON l.id=cs.line_id
+   WHERE cs.id=(arg->>'service_id')::uuid AND cs.customer_id=c) FOR KEY SHARE;
  SELECT * INTO s FROM customer_services WHERE customer_id=c AND id=(arg->>'service_id')::uuid FOR UPDATE;
  IF NOT FOUND OR NOT (global_scope OR coalesce(s.snapshot->>'group_code'=ANY(groups_allowed),false))
    THEN RAISE EXCEPTION 'missing' USING ERRCODE='P4004'; END IF;

@@ -82,6 +82,13 @@ def shop_denials(sql):
         for query in (
             "SELECT * FROM portal.payment_channels",
             "SELECT * FROM portal.resolutions",
+            "SELECT * FROM portal.inbox_items",
+            "SELECT * FROM portal.announcements",
+            "UPDATE portal.customer_services SET paused=false",
+            "SELECT portal.service_view(null)",
+            "SELECT public.service_change(null,null,null,null,null,null,null)",
+            "SELECT public.service_usage(null,null,null,null,null)",
+            "SELECT public.service_role(null,null,null,null)",
             "SELECT portal.finish_return(null,null,null,null)",
             "SELECT portal.resolve_order(null,null,null,null)",
             "SELECT portal.shop_reader(null)",
@@ -109,6 +116,16 @@ def shop_denials(sql):
                 n += 1
             elif role != "portal_runtime":
                 sql(query, role)
+        for owner, statement in [
+            ("portal_runtime", "SELECT portal.inbox(null,'list','{}')"),
+            ("portal_runtime", "SELECT portal.service_center(null,'list','{}',null)"),
+            ("hub_app", "SELECT portal.customer_ops(null,null,null,null,null)"),
+            ("hub_app", "SELECT portal.check_binding(null,null,null,null)"),
+            ("hub_fulfill", "SELECT portal.remind_services()"),
+        ]:
+            if role != owner:
+                sql(statement, role, True)
+                n += 1
         if role != "portal_hook":
             sql("SELECT portal.record_bank_debit(null,null,null,null)", role, True)
             n += 1

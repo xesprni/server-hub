@@ -5,6 +5,7 @@ ALTER FUNCTION public.service_usage(uuid,bigint,bigint,text,bigint) OWNER TO hub
 ALTER FUNCTION public.service_change(uuid,bigint,bigint,text,text,text,text) OWNER TO hub_owner;
 GRANT EXECUTE ON FUNCTION public.service_usage(uuid,bigint,bigint,text,bigint),
  public.service_change(uuid,bigint,bigint,text,text,text,text) TO portal_owner;
+ALTER FUNCTION public.service_role(text,text,boolean,text[]) OWNER TO hub_owner;
 SET LOCAL ROLE hub_owner;
 -- Recheck review authority against the current principal without exposing
 -- credentials, memberships or other Hub tables to the portal owner.
@@ -20,19 +21,6 @@ $$;
 REVOKE ALL ON FUNCTION public.commerce_authorized(text,text) FROM PUBLIC,hub_app,hub_fulfill;
 GRANT EXECUTE ON FUNCTION public.commerce_authorized(text,text) TO portal_owner;
 
-CREATE OR REPLACE FUNCTION public.service_role(actor_name text,op text,global_scope boolean,allowed text[])
- RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
- SELECT session_user='hub_app' AND EXISTS(
-   SELECT FROM principals p JOIN roles r ON p.role=r.name WHERE p.name=actor_name AND p.enabled AND p.scope=''
-    AND (cardinality(r.menus)=0 OR 'commerce.'||split_part(op,'.',1)=ANY(r.menus))
-    AND ('admin'=ANY(r.permissions) OR
-     ((NOT global_scope OR 'commerce.global'=ANY(r.permissions)) AND allowed<@r.groups
-      AND 'commerce.'||split_part(op,'.',1)||'.read'=ANY(r.permissions)
-      AND CASE WHEN op='customers.binding.detail' THEN r.permissions @> ARRAY['commerce.customers.services.read','subscriptions']
-         AND (cardinality(r.menus)=0 OR 'subscriptions'=ANY(r.menus))
-        ELSE 'commerce.'||op=ANY(r.permissions) END))
-    FOR SHARE OF p,r)
-$$;
 REVOKE ALL ON FUNCTION public.service_role(text,text,boolean,text[]) FROM PUBLIC,hub_app,hub_fulfill;
 GRANT EXECUTE ON FUNCTION public.service_role(text,text,boolean,text[]) TO portal_owner;
 

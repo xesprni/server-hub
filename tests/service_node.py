@@ -72,7 +72,6 @@ def run(stack):
         f"panel:\n  url: http://127.0.0.1:19818\n  token: {node_key}\n  node_id: {n['id']}\nnode:\n  push_interval: 2\n  pull_interval: 2\nlog:\n  level: info\n"
     )
     (work / "first.json").write_text(profile(first["url"], 19910))
-    (work / "stream.py").write_text(stream)
     name = "hub-lab-isolated-" + secrets.token_hex(6)
     target = name + "-echo"
     for network_start in range(96, 256, 16):
@@ -170,7 +169,7 @@ def run(stack):
             if c.call(path + "usage")["synced"]:
                 return
             time.sleep(0.5)
-            if proc.poll() != None:
+            if proc.poll() is not None:
                 print("early exit", proc.returncode)
                 break
         raise AssertionError("credential acknowledgement missing")
@@ -217,6 +216,13 @@ def run(stack):
     engine("exec", "-d", name, "/lab/client", "run", "-c", "/lab/next.json")
     time.sleep(1)
     assert connected(19911)
+    for _ in range(40):
+        measured = c.call(path + "usage")
+        if int(measured["used"]) > 0:
+            break
+        time.sleep(0.5)
+    assert int(measured["used"]) > 0
+    print("PASS real client traffic reached the owned service meter")
     print(
         "PASS real node and client, persistent stream survives token rotation and closes on credential reset, old login fails and new login works, sync seconds",
         round(elapsed, 2),

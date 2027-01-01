@@ -23,7 +23,7 @@ fn capability(root: &[u8], service: Uuid, issuance: Uuid, mode: &str) -> String 
 }
 pub(super) async fn read(api: &Portal, c: &Client, id: Option<Uuid>, args: V) -> Result<V> {
     let tx = api.tx().await?;
-    let value = repository::center(
+    let mut value = repository::center(
         &tx,
         c,
         if id.is_some() { "usage" } else { "list" },
@@ -32,6 +32,15 @@ pub(super) async fn read(api: &Portal, c: &Client, id: Option<Uuid>, args: V) ->
     )
     .await?;
     tx.commit().await?;
+    if api.config.downloads.is_none() {
+        if let Some(list) = value.as_array_mut() {
+            for item in list {
+                item["available"] = json!(false);
+            }
+        } else {
+            value["available"] = json!(false);
+        }
+    }
     Ok(value)
 }
 pub(super) async fn command(

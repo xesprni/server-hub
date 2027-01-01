@@ -9,7 +9,7 @@ def verify_portal(root):
     directories = sorted(p.parent for p in (ui / "locales").glob("*/meta.json"))
     languages = {p.name for p in directories}
     assert {"en", "zh-CN", "zh-TW"} <= languages
-    assert {"ja","ko","ru"}<=languages
+    assert {"ja", "ko", "ru"} <= languages
     reference = {}
     for directory in directories:
         meta = json.loads((directory / "meta.json").read_text())
@@ -25,13 +25,22 @@ def verify_portal(root):
                 data = json.loads(package.read_text())
                 assert all(isinstance(v, str) and v.strip() for v in data.values())
                 namespaces[package.stem] = set(data)
+                # Verify all fallback keys exist on each loaded language.
+                if package.stem == "common":
+                    assert {
+                        "SESSION_EXPIRED",
+                        "STALE",
+                        "INSUFFICIENT_FUNDS",
+                        "UNAVAILABLE",
+                    } <= set(data)
         assert {
             "common",
             "home",
             "catalog",
             "auth",
             "account",
-            "shop","inbox",
+            "shop",
+            "inbox",
         } <= namespaces.keys()
         for key, fields in namespaces.items():
             if key != "common":

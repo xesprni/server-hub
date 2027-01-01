@@ -1,6 +1,17 @@
 use std::{env, net::SocketAddr};
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    #[cfg(not(debug_assertions))]
+    {
+        anyhow::ensure!(
+            env::var_os("PORTAL_MAILBOX").is_none(),
+            "local delivery forbidden"
+        );
+        anyhow::ensure!(
+            env::var("P2_SANDBOX").as_deref() != Ok("1"),
+            "local sandbox forbidden"
+        );
+    }
     let url = env::var("DATABASE_URL")?;
     if env::args().nth(1).as_deref() == Some("migrate") {
         return portal_api::migrate(&url).await;

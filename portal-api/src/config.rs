@@ -44,7 +44,9 @@ impl Settings {
         }
         let sandbox = sandbox_enabled(bind)?;
         anyhow::ensure!(!sandbox || local, "development origin required");
-        let downloads = env::var("SUBSCRIPTION_ORIGIN").ok();
+        let downloads = env::var("SUBSCRIPTION_ORIGIN")
+            .ok()
+            .filter(|s| !s.is_empty());
         if let Some(address) = &downloads {
             let remote = url::Url::parse(address)?;
             anyhow::ensure!(

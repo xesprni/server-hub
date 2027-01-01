@@ -12,7 +12,7 @@ PORTAL = {
     "inbox": {"controller"},
     "wallet": {"controller"},
     "payments": {"controller"},
-    "fulfillment": {"controller","auth"},
+    "fulfillment": {"controller", "auth"},
     "auth": {"i18n", "site"},
     "account": {"i18n", "auth"},
     "i18n": set(),

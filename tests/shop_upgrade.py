@@ -40,6 +40,9 @@ def branch():
     if version >= 15:
         script("fulfillment")
     history = "SELECT version,encode(checksum,'hex') FROM portal._sqlx_migrations WHERE success ORDER BY version"
+    hub_history = history.replace("portal._sqlx_migrations", "public._sqlx_migrations")
+    hub_before = sql(hub_history).splitlines()
+    assert len(hub_before) == 17
     before = sql(history).splitlines()
     assert len(before) == version
     uid = str(uuid4())
@@ -64,9 +67,20 @@ def branch():
         SELECT request_refund(o,125,'admin','test') FROM orders o WHERE id='{topup}';
         UPDATE refunds SET state='review';
         SELECT post_pair('{uid}','{stuck}','old-hold','hold','available','held',75);""")
+    if version == 21:
+        # This installed release already tracks dispatch. Seed a sent request
+        # and compare the exact marker (the 15-migration version backfills it).
+        marker = sql(
+            "UPDATE portal.refunds SET dispatched_at=created_at RETURNING dispatched_at"
+        )
+        assert marker
     setup()
     setup()
+    if version == 21:
+        assert sql("SELECT dispatched_at FROM portal.refunds") == marker
     current = sql(history).splitlines()
+    hub_after = sql(hub_history).splitlines()
+    assert len(hub_after) == 18 and hub_after[:17] == hub_before
     assert len(current) == 26 and current[:version] == before
     assert sql("SELECT revoked FROM portal.sessions WHERE device='legacy'") == "t"
     assert (
