@@ -30,6 +30,15 @@ export type Order = {
   wallet: string;
   external: string;
   refunded: string;
+  refunds: {
+    id: string;
+    state: string;
+    amount: string;
+    wallet: string;
+    external: string;
+    difference: string | null;
+    created_at: string;
+  }[];
   brand: { name: string; receipt: string };
   terms: Record<string, string>;
   locale: string;
@@ -87,6 +96,7 @@ export function title(v: Snapshot, lang: string) {
   );
 }
 export function parseAmount(s: string) {
+  s = s.trim();
   if (!/^(0|[1-9]\d{0,8})(\.\d{1,2})?$/.test(s)) return 0n;
   const [whole, fraction = ""] = s.split(".");
   return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));

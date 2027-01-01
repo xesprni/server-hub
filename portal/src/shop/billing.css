@@ -254,3 +254,21 @@
     padding: 12mm;
   }
 }
+
+.fund .presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fund .presets button {
+  flex: 1;
+  min-block-size: 40px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.fund .presets button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}

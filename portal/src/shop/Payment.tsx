@@ -115,26 +115,30 @@ export default function Payment() {
   const { id } = useParams(),
     { t } = useI18n();
   const [tick, set] = useState(0),
-    { data: o, error } = useData<Order>("/orders/" + id, tick);
+    { data: o, error, revision } = useData<Order>("/orders/" + id, tick);
   const final =
     o &&
     ["failed", "expired", "canceled", "fulfilled", "refunded"].includes(
       o.status,
     );
   useEffect(() => {
-    if (!o || final) return;
-    const n = setInterval(() => {
-      if (!document.hidden) set((v) => v + 1);
-    }, 1800);
-    return () => clearInterval(n);
-  }, [!!o, final]);
+    if (!o || final || error || revision !== tick) return;
+    let n = 0;
+    const poll = () => {
+      if (document.hidden) n = window.setTimeout(poll, 1800);
+      else set((v) => v + 1);
+    };
+    n = window.setTimeout(poll, 1800);
+    return () => clearTimeout(n);
+  }, [o, revision, tick, final, error]);
   if (error) return <Problem code={error} retry={() => set(tick + 1)} />;
   if (!o) return <Loading />;
   const ok = o.status === "fulfilled",
     pending = ["pending", "processing"].includes(o.status);
+  const canceling = o.payment === "canceling";
   const Icon = ok
     ? CircleCheck
-    : final || o.status === "review"
+    : final || (o.status === "review" && o.channel !== "wise")
       ? TriangleAlert
       : Clock3;
   const review = o.channel === "wise" && o.status === "review";
@@ -145,18 +149,20 @@ export default function Payment() {
         <Tag status={o.status} />
         <h1 aria-live="polite">
           {t(
-            review
-              ? "wiseReview"
-              : o.payment === "confirming"
-                ? "confirming"
-                : "pay_" + o.status,
+            canceling
+              ? "canceling"
+              : review
+                ? "wiseReview"
+                : o.payment === "confirming"
+                  ? "confirming"
+                  : "pay_" + o.status,
           )}
         </h1>
         <b className="pay-total">
           USD <Amount value={pending || review ? o.external : o.total} />
         </b>
         <p>{t(o.channel)}</p>
-        {pending && <Instructions order={o} />}
+        {pending && !canceling && <Instructions order={o} />}
         {review && <CopyValue value={o.reference} />}
         {o.job === "alert" && <p>{t("fulfillAlert")}</p>}
         {o.sandbox &&

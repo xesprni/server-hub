@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Plus,
@@ -49,6 +49,18 @@ function Fund({ close }: { close: () => void }) {
             required
           />
         </label>
+        <div className="presets" role="group" aria-label={t("amount")}>
+          {[10, 25, 50, 100].map((n) => (
+            <button
+              type="button"
+              key={n}
+              aria-pressed={amount === BigInt(n) * 100n}
+              onClick={() => change(String(n))}
+            >
+              ${n}
+            </button>
+          ))}
+        </div>
         <small>{t("terms_topup")}</small>
         <button className="primary take" disabled={amount < 1n}>
           {t("checkoutTitle")}
@@ -70,26 +82,34 @@ function Detail({
     write = useWrite(),
     [tick, set] = useState(0),
     [confirm, prompt] = useState(false);
-  const { data: o, error } = useData<Order>("/orders/" + id, tick);
+  const watching = useRef(false);
+  const [sent, submitted] = useState(false);
+  const { data: o, error, revision } = useData<Order>("/orders/" + id, tick);
   useEffect(() => {
-    if (o?.payment !== "canceling") return;
-    const timer = setTimeout(() => {
-      set((t) => t + 1);
+    if (!o || error || revision !== tick) return;
+    if (o.payment === "canceling") watching.current = true;
+    if (!watching.current) return;
+    if (!["pending", "processing"].includes(o.status)) {
+      watching.current = false;
       refresh();
-    }, 1200);
+      return;
+    }
+    const timer = setTimeout(() => set((v) => v + 1), 1200);
     return () => clearTimeout(timer);
-  }, [o]);
+  }, [o, revision, tick, error]);
+  const canceling = sent || o?.payment === "canceling";
   const cancel = async () => {
     if (await write.run("/orders/" + id + "/cancel")) {
       prompt(false);
-      set(tick + 1);
-      refresh();
+      watching.current = true;
+      submitted(true);
+      set((v) => v + 1);
     }
   };
   return (
     <Panel title={t("viewOrder")} drawer close={close}>
       {error ? (
-        <Problem code={error} />
+        <Problem code={error} retry={() => set((v) => v + 1)} />
       ) : !o ? (
         <Loading />
       ) : (
@@ -102,18 +122,22 @@ function Detail({
               </article>,
               document.body,
             )}
+          {canceling && o.status === "pending" && (
+            <p role="status">{t("canceling")}</p>
+          )}
           <div className="buttons">
-            {["pending", "processing", "paid", "review", "refunding"].includes(
-              o.status,
-            ) && (
-              <Link className="primary" to={"/payment/" + id}>
-                {t(o.status === "pending" ? "resume" : "track")}
-              </Link>
-            )}
-            {o.status === "pending" && (
+            {(!canceling || o.status !== "pending") &&
+              ["pending", "processing", "paid", "review", "refunding"].includes(
+                o.status,
+              ) && (
+                <Link className="primary" to={"/payment/" + id}>
+                  {t(o.status === "pending" ? "resume" : "track")}
+                </Link>
+              )}
+            {o.status === "pending" && !canceling && (
               <button
                 className="secondary"
-                disabled={write.busy || o.payment === "canceling"}
+                disabled={write.busy}
                 onClick={confirm ? cancel : () => prompt(true)}
               >
                 {t(confirm ? "confirmCancel" : "cancelOrder")}
@@ -255,9 +279,9 @@ export default function Finance() {
   const { data: w, error } = useData<Wallet>("/wallet", rev);
   const ledger = params.get("tab") === "ledger",
     order = params.get("order");
-  if (error) return <Problem code={error} />;
+  if (error) return <Problem code={error} retry={() => update((v) => v + 1)} />;
   if (!w) return <Loading />;
-  const close = () => set({}, { replace: true });
+  const close = () => set(ledger ? { tab: "ledger" } : {}, { replace: true });
   return (
     <section className="frame page-space shop finance">
       <Heading title={t("finance")} />
@@ -277,7 +301,9 @@ export default function Finance() {
         <button
           className="primary"
           data-fund
-          onClick={() => set({ fund: "1" })}
+          onClick={() =>
+            set(ledger ? { tab: "ledger", fund: "1" } : { fund: "1" })
+          }
         >
           <Plus />
           {t("fund")}
@@ -302,7 +328,12 @@ export default function Finance() {
       />
       {params.has("fund") && <Fund close={close} />}
       {order && (
-        <Detail id={order} close={close} refresh={() => update(rev + 1)} />
+        <Detail
+          key={order}
+          id={order}
+          close={close}
+          refresh={() => update((v) => v + 1)}
+        />
       )}
     </section>
   );

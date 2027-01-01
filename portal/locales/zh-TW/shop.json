@@ -1,4 +1,10 @@
 {
+  "canceling": "正在取消，請勿繼續付款",
+  "return_pending": "退款處理中",
+  "return_review": "待核對",
+  "return_succeeded": "已退回",
+  "return_failed": "已撤回",
+  "difference": "通道差額",
   "checkoutTitle": "確認結帳",
   "fewer": "減少一件",
   "moreUnits": "增加一件",

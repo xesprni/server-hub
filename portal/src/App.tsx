@@ -1,6 +1,7 @@
 import {
   Suspense,
   useEffect,
+  useLayoutEffect,
   useState,
   useMemo,
   startTransition,
@@ -129,8 +130,16 @@ export default function App() {
       document.removeEventListener("visibilitychange", update);
     };
   }, [lang, retry]);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (root.dataset.theme === theme) return;
+    root.classList.add("changing-theme");
+    root.dataset.theme = theme;
+    // Flush both the root and descendant palette before restoring hover transitions.
+    void root.offsetWidth;
+    root.classList.remove("changing-theme");
+  }, [theme]);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
     saveTheme(theme);
     if (site) favicon(site.logo, theme);
   }, [theme, site]);

@@ -150,3 +150,10 @@ small {
   font-size: 0.78rem;
   color: var(--muted);
 }
+
+html.changing-theme,
+html.changing-theme *,
+html.changing-theme *::before,
+html.changing-theme *::after {
+  transition: none !important;
+}

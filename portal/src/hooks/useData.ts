@@ -8,23 +8,28 @@ export const context = () => read<Context>("/auth/context");
 export const config = (lang: string) =>
   read<Site>("/site-config?lang=" + encodeURIComponent(lang));
 export function useData<T>(path: string, revision = 0) {
-  const [state, set] = useState<{ path: string; data?: T; error?: string }>({
+  const [state, set] = useState<{
+    path: string;
+    revision?: number;
+    data?: T;
+    error?: string;
+  }>({
     path,
   });
   useEffect(() => {
     const ctl = new AbortController();
     read<T>(path, ctl.signal)
       .then((data) => {
-        if (!ctl.signal.aborted) set({ path, data });
+        if (!ctl.signal.aborted) set({ path, revision, data });
       })
       .catch((e) => {
         if (!ctl.signal.aborted && e?.name !== "AbortError")
-          set({ path, error: message(e) });
+          set({ path, revision, error: message(e) });
       });
     return () => ctl.abort();
   }, [path, revision]);
   return state.path === path
     ? state
-    : { path, data: undefined, error: undefined };
+    : { path, revision: undefined, data: undefined, error: undefined };
 }
 export type { Context, Profile, Site, Offer };

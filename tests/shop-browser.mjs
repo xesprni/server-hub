@@ -47,7 +47,7 @@ try {
     await p.goto(portal + "/finance");
     await p.locator("[data-fund]").click();
     await fill(p, "amount", n);
-    await p.locator(".fund button").click();
+    await p.locator(".fund button.take").click();
   };
   await fund("2.51");
   await order(p, "stripe");

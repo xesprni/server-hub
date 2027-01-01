@@ -37,6 +37,26 @@ export function Invoice({ o }: { o: Order }) {
           <Amount value={o.refunded} />
         </div>
       )}
+      {o.refunds?.map((r) => (
+        <div key={r.id}>
+          <div className="shop-row">
+            <strong>
+              {t("entry_refund")} · {t("return_" + r.state)}
+            </strong>
+            <Amount value={r.amount} />
+          </div>
+          <small>
+            {dateTime(r.created_at, lang)} · {t("balance")}{" "}
+            <Amount value={r.wallet} /> · {t(o.channel)}{" "}
+            <Amount value={r.external} />
+          </small>
+          {r.difference && r.difference !== "0" && (
+            <small>
+              {t("difference")} <Amount value={r.difference} />
+            </small>
+          )}
+        </div>
+      ))}
       {o.reference && (
         <small>
           {t("reference")} · {o.reference}

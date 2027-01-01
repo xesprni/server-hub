@@ -1,4 +1,10 @@
 {
+  "canceling": "Canceling. Please do not pay.",
+  "return_pending": "Processing",
+  "return_review": "Under review",
+  "return_succeeded": "Returned",
+  "return_failed": "Withdrawn",
+  "difference": "Provider difference",
   "checkoutTitle": "Checkout",
   "fewer": "Decrease quantity",
   "moreUnits": "Increase quantity",
