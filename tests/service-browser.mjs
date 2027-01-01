@@ -71,6 +71,7 @@ try {
   await p.goto(portal + "/services");
   await p.locator("[data-manage]").nth(1).waitFor();
   assert.equal(await p.locator(".segmented button").count(), 5);
+  await p.locator("[data-renew]").nth(1).waitFor();
   await shot(p, ".services-grid", "services");
   await p.goto(portal + "/services/" + plain);
   await p.locator(".access").waitFor();
@@ -220,7 +221,22 @@ try {
     "订单与账单",
     "到期与安全",
   ]);
-  await p.locator("[data-filter=alerts]").click();
+  const [filtered] = await Promise.all([
+    p.waitForResponse((r) => {
+      const url = new URL(r.url());
+      return (
+        url.pathname === "/api/inbox" &&
+        url.searchParams.get("filter") === "alerts"
+      );
+    }),
+    p.locator("[data-filter=alerts]").click(),
+  ]);
+  assert.equal(filtered.status(), 200);
+  const page = await filtered.json();
+  assert.equal(page.total, 4);
+  assert.equal(page.unread, 0);
+  assert(page.items.every((m) => m.read));
+  await p.locator("[data-filter=alerts][aria-pressed=true]").waitFor();
   const alerts = p.locator(".mail-list .mail-row");
   await alerts.nth(3).waitFor();
   assert.equal(await alerts.count(), 4);
