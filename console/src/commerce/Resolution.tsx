@@ -189,11 +189,26 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
         : term(k);
   const op = (k: string) => (proposal ? k : "propose");
   const post = action === "refund_post";
+  const wise = post && o.channel === "wise" && refund;
+  const due = BigInt(refund?.external ?? 0);
+  const fifth = due / 5n;
+  const limit = fifth < 100n ? 100n : fifth > 10000n ? 10000n : fifth;
+  const low = due > limit ? due - limit : 1n;
+  const high = due + limit;
+  let blocked = false;
   let diff = "";
   if (post && refund && observed)
     try {
-      diff = difference(cents(observed), refund.external);
+      const value = cents(observed);
+      diff = difference(value, refund.external);
+      if (wise) {
+        const debits = refund.debits ?? [];
+        blocked = debits.length
+          ? debits.some((d) => d.minor !== value)
+          : BigInt(value) < low || BigInt(value) > high;
+      }
     } catch {
+      blocked = true;
       diff = txt("请输入正确金额", "Check amount");
     }
   return (
@@ -228,6 +243,7 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
           key={action}
           onSubmit={(e) => {
             e.preventDefault();
+            if (blocked) return;
             void save.submit(
               e.currentTarget,
               "orders/" + o.id + "/" + op(action),
@@ -277,6 +293,31 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
                       "The external amount must match. No fee difference is allowed.",
                     )}
               </small>
+              {wise && (
+                <small data-tolerance>
+                  {refund.debits?.length
+                    ? txt(
+                        "已有银行借记，金额须完全匹配",
+                        "Match the verified bank debit exactly",
+                      )
+                    : txt(
+                        "无银行借记凭证时，双向容限 20%（最低 1 美元，最高 100 美元）",
+                        "Without a bank debit, allow ±20% (minimum $1, maximum $100)",
+                      ) +
+                      " · USD " +
+                      dollars(String(low)) +
+                      " – " +
+                      dollars(String(high))}
+                  {blocked && (
+                    <strong role="alert">
+                      {txt(
+                        "金额不符，请核实银行借记",
+                        "Check the bank debit amount",
+                      )}
+                    </strong>
+                  )}
+                </small>
+              )}
             </label>
           )}
           <label>
@@ -293,6 +334,7 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
           <Save
             {...save}
             danger
+            disabled={blocked}
             label={
               proposal
                 ? name(action)

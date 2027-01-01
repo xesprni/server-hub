@@ -42,6 +42,8 @@ impl IntoResponse for Error {
         let mut body = json!({"error":self.1});
         match self {
             INSUFFICIENT_FUNDS => body["code"] = json!("insufficient_funds"),
+            RETURN_EVIDENCE => body["code"] = json!("return_evidence"),
+            RETURN_CONFLICT => body["code"] = json!("return_conflict"),
             REFUND_LIMIT => body["code"] = json!("refund_limit"),
             FULL_REFUND => body["code"] = json!("full_refund"),
             EXTERNAL_SHARE => body["code"] = json!("external_share"),

@@ -91,6 +91,14 @@ const conflicts: Record<string, string> = {
     "可用余额不足，请核对账户余额",
     "Insufficient available balance",
   ),
+  return_evidence: txt(
+    "金额超出容限，请先核实匹配的银行借记凭证",
+    "Outside tolerance. Verify a matching bank debit first.",
+  ),
+  return_conflict: txt(
+    "金额与银行借记记录不符，请重新核对",
+    "Amount conflicts with bank debit records. Recheck the evidence.",
+  ),
   refund_limit: txt(
     "退款金额超过可退余额",
     "Amount exceeds the remaining refund",

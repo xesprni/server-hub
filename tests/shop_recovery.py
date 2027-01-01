@@ -100,7 +100,7 @@ def approve(oid, action, **args):
     return detail(oid)
 
 
-def fixture(kind="stripe", state="queued", paid=False, transfer="123"):
+def fixture(kind="stripe", state="queued", paid=False, transfer="123", amount=100):
     oid, channel, pi = str(uuid4()), str(uuid4()), str(uuid4())
     ref = oid.split("-")[0].upper()
     # Only the sandbox worker exists. A separate isolated namespace lets
@@ -109,7 +109,7 @@ def fixture(kind="stripe", state="queued", paid=False, transfer="123"):
     INSERT INTO payment_channels(id,kind,environment,merchant,version,enabled,current_version,settings,key_id,credential,hook_secret)
       SELECT '{channel}','{kind}','live','77',coalesce(max(version),0)+1,false,false,'{{"balance":"10"}}','test','test','test' FROM payment_channels WHERE kind='{kind}';
     INSERT INTO orders(id,customer_id,kind,status,total,wallet,external_due,channel_id,brand,locale,terms,expires_at)
-      SELECT '{oid}','{uid}','{"topup" if paid else "purchase"}','pending',{100 if paid else 140},{0 if paid else 40},100,'{channel}','{{}}','en',terms,now()+interval '15 minutes' FROM commerce_policy;
+      SELECT '{oid}','{uid}','{"topup" if paid else "purchase"}','pending',{amount if paid else 140},{0 if paid else 40},{amount},'{channel}','{{}}','en',terms,now()+interval '15 minutes' FROM commerce_policy;
     INSERT INTO payment_intents(id,order_id,channel_id,reference,state,external_id,quote_until)
       VALUES('{pi}','{oid}','{channel}','{ref}','{state}',{"NULL" if state == "queued" else "'" + pi + "'"},now()+interval '15 minutes');
     """)
@@ -375,4 +375,132 @@ assert (
 )
 print(
     "PASS late Wise contradictions, refund anchor and cap, expired eighth webhook lease"
+)
+
+
+# Both stages check the bank facts. Seed old proposals directly to exercise
+# approval of amounts that a new proposal cannot submit anymore.
+def return_case(due):
+    ref = str(uuid4().int % 10**18)
+    oid, _, channel = fixture("wise", "pending", True, ref, due)
+    rid = refund(oid, due)["operation_id"]
+    db(f"UPDATE refunds SET state='review' WHERE id='{rid}'")
+    return oid, rid, channel, ref
+
+
+def debit(channel, ref, amount, account="10"):
+    sql(
+        f"""SELECT portal.record_bank_debit('{channel}','{uuid4()}',repeat('e',64),
+          jsonb_build_object('transfer','{ref}','merchant','77','balance','{account}','currency','USD','minor','{amount}','occurred_at',now()))""",
+        "portal_hook",
+    )
+
+
+def reject(oid, rid, ref, actual, code, approval=False):
+    current = detail(oid)
+    before = balance()
+    data = dict(expected=current["revision"], evidence="review")
+    if approval:
+        event = db(f"""INSERT INTO resolutions(order_id,refund_id,revision,action,proposer,evidence,reason,external_id,observed)
+         VALUES('{oid}','{rid}',{current["revision"]},'refund_post','legacy','old','old','{ref}',{actual}) RETURNING id""")
+        data.update(review_id=event)
+    else:
+        data.update(
+            action="refund_post", external_id=ref, refund_id=rid, observed=str(actual)
+        )
+    route = "orders/" + oid + ("/approve" if approval else "/propose")
+    assert (
+        json.loads(write(route, data, checker if approval else maker, 409))["code"]
+        == code
+    )
+    after = detail(oid)
+    assert balance() == before and after["revision"] == current["revision"]
+    assert after["refunds"][0]["state"] == "review" and after["status"] == "refunding"
+    if approval:
+        assert after["resolutions"][0]["state"] == "proposed"
+        write("orders/" + oid + "/reject", data, checker)
+
+
+for due, limit in [(375, 100), (5003, 1000), (200000, 10000)]:
+    for sign in [-1, 1]:
+        edge = due + sign * limit
+        oid, rid, channel, ref = return_case(due)
+        for stage in [False, True]:
+            reject(oid, rid, ref, edge + sign, "return_evidence", stage)
+        assert (
+            approve(
+                oid, "refund_post", refund_id=rid, external_id=ref, observed=str(edge)
+            )["status"]
+            == "refunded"
+        )
+
+oid, rid, channel, ref = return_case(200000)
+for n in [1, 999999999999999]:
+    reject(oid, rid, ref, n, "return_evidence")
+for n in ["0", "-1", "9223372036854775808"]:
+    write(
+        "orders/" + oid + "/propose",
+        dict(
+            action="refund_post",
+            refund_id=rid,
+            external_id=ref,
+            observed=n,
+            expected=detail(oid)["revision"],
+            evidence="review",
+        ),
+        maker,
+        400,
+    )
+debit(channel, "88", 1)
+reject(oid, rid, ref, 1, "return_evidence")
+wrong = db("""INSERT INTO payment_channels(kind,environment,merchant,version,enabled,current_version,settings,key_id,credential,hook_secret)
+ SELECT 'wise','live','77',max(version)+1,false,false,'{"balance":"11"}','test','test','test' FROM payment_channels WHERE kind='wise' RETURNING id""")
+debit(wrong, ref, 1, "11")
+reject(oid, rid, ref, 1, "return_evidence")
+debit(channel, ref, 1)
+reject(oid, rid, ref, 200000, "return_conflict")
+assert (
+    approve(oid, "refund_post", refund_id=rid, external_id=ref, observed="1")["status"]
+    == "refunded"
+)
+oid, rid, channel, ref = return_case(5000)
+event = write(
+    "orders/" + oid + "/propose",
+    dict(
+        action="refund_post",
+        external_id=ref,
+        refund_id=rid,
+        expected=detail(oid)["revision"],
+        observed="5000",
+        evidence="test",
+    ),
+    maker,
+)["operation_id"]
+debit(channel, ref, 8000)
+before = balance()
+reply = write(
+    "orders/" + oid + "/approve",
+    dict(expected=detail(oid)["revision"], review_id=event, evidence="test"),
+    checker,
+    409,
+)
+assert json.loads(reply)["code"] == "return_conflict" and before == balance()
+assert detail(oid)["resolutions"][0]["state"] == "proposed"
+late = db(f"SELECT transaction_id FROM receipts WHERE order_id='{oid}'")
+db(f"""SELECT record_fact(NULL,'{channel}',jsonb_build_object('amount','2','merchant','77','environment','live',
+ 'currency','USD','provider','wise','balance','10','transaction','{late}','state','paid'))""")
+assert any(
+    r["transaction_id"] == late
+    and r["order_id"] == oid
+    and r["cause"] == "contradiction"
+    for r in req("/commerce/wise/unmatched")
+)
+assert (
+    db(
+        "SELECT count(*) FROM (SELECT id FROM journal_lines GROUP BY id HAVING sum(minor)<>0 OR count(*)<>2) b"
+    )
+    == "0"
+)
+print(
+    "PASS six inclusive Wise edges, twelve one-cent denials, extreme values, rotated and late debit evidence, unreferenced contradiction"
 )

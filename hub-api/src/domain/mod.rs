@@ -26,6 +26,8 @@ pub const AUTH: Error = Error(Failure::Unauthorized, "invalid credential");
 pub const DENY: Error = Error(Failure::Forbidden, "permission denied");
 pub const MISSING: Error = Error(Failure::Missing, "not found");
 pub const INSUFFICIENT_FUNDS: Error = Error(Failure::Conflict, "insufficient wallet balance");
+pub const RETURN_EVIDENCE: Error = Error(Failure::Conflict, "verified bank debit required");
+pub const RETURN_CONFLICT: Error = Error(Failure::Conflict, "bank debit mismatch");
 pub const REFUND_LIMIT: Error = Error(Failure::Conflict, "refund exceeds remaining amount");
 pub const FULL_REFUND: Error = Error(
     Failure::Conflict,

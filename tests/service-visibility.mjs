@@ -156,6 +156,56 @@ try {
   assert.equal(body.observed, "375");
   await a.locator(".commerce-body").waitFor({ state: "detached" });
   verify();
+  const wise = execFileSync(
+    "python3",
+    ["tests/shop_browser_fixture.py", uid, "wise"],
+    { encoding: "utf8" },
+  ).trim();
+  const w = await open(browser, admin, "/commerce/customers");
+  const checkWise = watch(w, [409]);
+  await w.locator("[data-shop-tab=orders]").click();
+  await w.locator('[data-order="' + wise + '"]').click();
+  await w.locator("[data-resolution=refund_post]").click();
+  const card = w.locator(".commerce-body");
+  const amount = card.locator("input[inputmode=decimal]");
+  assert.match(
+    await card.locator("[data-tolerance]").innerText(),
+    /20%.*1 美元.*100 美元.*2\.75.*4\.75/,
+  );
+  await fill(w, "external_id", "302");
+  await fill(w, "evidence", "review");
+  await fill(w, "reason", "check");
+  await card.locator("input[type=checkbox]").check();
+  const submit = card.locator("button[type=submit]");
+  for (const [n, disabled] of [
+    ["2.74", true],
+    ["2.75", false],
+    ["4.76", true],
+    ["4.75", false],
+  ]) {
+    await amount.fill(n);
+    assert.equal(await submit.isDisabled(), disabled);
+  }
+  // An operator may receive new evidence after the drawer was opened.
+  const endpoint = hub + "/commerce/orders/" + wise + "/propose";
+  for (const [code, notice] of [
+    ["return_evidence", "金额超出容限"],
+    ["return_conflict", "金额与银行借记记录不符"],
+    ["", "记录已变更"],
+  ]) {
+    await w.route(endpoint, (r) =>
+      r.request().method() === "POST"
+        ? r.fulfill({ status: 409, json: { code } })
+        : r.continue(),
+    );
+    await submit.click();
+    await card.locator("[role=alert]").filter({ hasText: notice }).waitFor();
+    await w.unroute(endpoint);
+  }
+  checkWise();
+  console.log(
+    "PASS Wise inclusive bounds and distinct evidence, conflict and stale errors",
+  );
   console.log(
     "PASS locked non-bank refund amount, trimmed reference and real proposal",
   );

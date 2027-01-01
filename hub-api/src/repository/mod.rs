@@ -100,6 +100,8 @@ impl From<DbErr> for Error {
         {
             match d.code().as_deref() {
                 Some("P4001") => return INSUFFICIENT_FUNDS,
+                Some("P4015") => return RETURN_EVIDENCE,
+                Some("P4016") => return RETURN_CONFLICT,
                 Some("P4010") => return REFUND_LIMIT,
                 Some("P4011") => return FULL_REFUND,
                 Some("P4012") => return EXTERNAL_SHARE,
