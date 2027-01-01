@@ -27,6 +27,11 @@ async function review(key, oid, action) {
   const verify = watch(p);
   await p.locator("[data-shop-tab=orders]").click();
   await row(p, oid).click();
+  let submitted = 0;
+  p.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/commerce/orders/"))
+      submitted++;
+  });
   const form = p.locator(".commerce-body form");
   await p.locator("[data-resolution=" + action + "]").click();
   if (action === "close_returned")
@@ -39,6 +44,7 @@ async function review(key, oid, action) {
     f.requestSubmit();
   });
   await form.waitFor({ state: "detached" });
+  assert.equal(submitted, 1);
   if (action !== "approve") {
     await row(p, oid).click();
     await p.locator(".commerce-body h3").waitFor();
@@ -69,6 +75,25 @@ try {
     await p.locator(".fund").screenshot({ path: P2_EVIDENCE + "/amounts.png" });
   await p.keyboard.press("Escape");
   assert.equal(new URL(p.url()).searchParams.get("tab"), "ledger");
+  const toggle = button(p, "切换明暗外观");
+  for (let i = 0; i < 2; i++) {
+    const before = await p.locator("html").getAttribute("data-theme");
+    await toggle.click();
+    await p.waitForFunction(
+      (t) => document.documentElement.dataset.theme !== t,
+      before,
+    );
+    assert(
+      !(await p.evaluate(() =>
+        document
+          .getAnimations()
+          .some(
+            (x) =>
+              x instanceof CSSTransition && x.transitionProperty === "color",
+          ),
+      )),
+    );
+  }
   const oid = fixture(uid, "review");
   await review(MAKER, oid, "refund_void");
   await review(CHECKER, oid, "approve");
@@ -264,6 +289,9 @@ try {
     await p.locator('a[href="/auth?next=cart"]').waitFor();
     await p.reload();
   }
+  await button(p, "购物车").click();
+  await p.locator('dialog.sheet a[href="/auth?next=cart"]').waitFor();
+  await p.keyboard.press("Escape");
   await p.locator('a[href="/auth?next=cart"]').click();
   await fill(p, "email", user.email);
   await fill(p, "password", user.secret);

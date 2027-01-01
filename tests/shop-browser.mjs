@@ -158,6 +158,7 @@ try {
   assert.match(ref, /^[A-Z0-9]{16}$/);
   await sim(p, "manual");
   await wait(p, "review");
+  await p.locator(".payment svg.lucide-clock-3.outcome").waitFor();
   for (const key of [MAKER, CHECKER]) {
     const q = await open(b, key, "/commerce/customers"),
       done = watch(q);

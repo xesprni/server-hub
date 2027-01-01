@@ -126,7 +126,9 @@ function Detail({
             <p role="status">{t("canceling")}</p>
           )}
           <div className="buttons">
-            {(!canceling || o.status !== "pending") &&
+            {!write.busy &&
+              o.payment !== "canceling" &&
+              (!sent || o.status !== "pending") &&
               ["pending", "processing", "paid", "review", "refunding"].includes(
                 o.status,
               ) && (

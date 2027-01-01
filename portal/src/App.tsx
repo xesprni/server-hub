@@ -277,7 +277,7 @@ export default function App() {
               <span>USD</span>
             </footer>
           )}
-          {bag && profile && (
+          {bag && (
             <Sheet close={() => cart(false)}>
               {profile ? (
                 <ChunkBoundary fallback={(retry) => <Problem retry={retry} />}>
