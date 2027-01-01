@@ -1,4 +1,4 @@
-"""Black-box Agent regression. Run with TRANSFER_SECONDS=5."""
+"""Black-box Agent regression. Run with TRANSFER_SECONDS=5 and SYNC_SECONDS=1."""
 
 import json, os, subprocess, time
 from lab import role, agent, req, prefix, work, hub, root, adopt, task
@@ -102,6 +102,22 @@ try:
         assert before["state"] == ("cancelled" if cancel else "unknown"), before[
             "state"
         ]
+        if not cancel:
+            # Poll can mark a sent task unknown just before retention removes
+            # its transient expiry error. Observe that cleanup before writing
+            # the real Agent receipt, then compare the complete response below.
+            assert before["expired"]
+            if before["result"] is not None:
+                assert before["result"] == {"ok": False, "error": "expired"}
+                retired = {**before, "result": None}
+                for _ in range(40):
+                    time.sleep(0.1)
+                    current = req(chunk["url"])
+                    if current == retired:
+                        before = current
+                        break
+                    assert current == before
+                assert before == retired
         record = state / "receipt.json"
         record.write_text(json.dumps(late))
         record.chmod(0o600)
