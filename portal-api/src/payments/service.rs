@@ -38,7 +38,12 @@ impl Hooks {
         if let Some(fact) = debit {
             return db::record_debit(&self.db, id, event, shared::hash(raw), fact).await;
         }
-        db::record(&self.db, id, event, shared::hash(raw), lookup).await
+        let digest = if channel["kind"] == "crypto" {
+            event.clone()
+        } else {
+            shared::hash(raw)
+        };
+        db::record(&self.db, id, event, digest, lookup).await
     }
 }
 struct Worker {

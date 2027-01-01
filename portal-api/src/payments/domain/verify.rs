@@ -89,8 +89,8 @@ pub(in crate::payments) fn verify(
             )
         }
         "crypto" => {
-            let v = super::cryptomus::authenticate(raw, key)?;
-            (shared::hash(raw), field(&v, "uuid")?.to_owned())
+            let (v, fingerprint) = super::cryptomus::authenticate(raw, key)?;
+            (fingerprint, field(&v, "uuid")?.to_owned())
         }
         _ => return Err(Error::Denied),
     };
