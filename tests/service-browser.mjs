@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import {
   launch,
@@ -176,6 +177,7 @@ try {
       ),
     )),
   );
+  execFileSync("python3", ["tests/shop_browser_fixture.py", uid, "alerts"]);
   await button(p, "站内消息").click();
   await p.locator(".recent-mail .mail-row").nth(4).waitFor();
   assert.equal(await p.locator(".recent-mail .mail-row").count(), 5);
@@ -184,9 +186,26 @@ try {
   await p.locator(".mail-row[aria-pressed=true][data-unread=false]").waitFor();
   await button(p, "全部已读").click();
   await p.locator(".bell-count").waitFor({ state: "detached" });
-  await p.locator("[data-filter=security]").click();
-  await p.locator(".mail-row").nth(1).waitFor();
-  await p.locator(".mail-row").first().click();
+  assert.deepEqual(await p.locator(".mail-tabs button").allTextContents(), [
+    "全部",
+    "未读",
+    "系统公告",
+    "订单与账单",
+    "到期与安全",
+  ]);
+  await p.locator("[data-filter=alerts]").click();
+  const alerts = p.locator(".mail-list .mail-row");
+  await alerts.nth(3).waitFor();
+  assert.equal(await alerts.count(), 4);
+  for (const name of [
+    "套餐即将到期",
+    "已用完本期流量",
+    "订阅链接已重置",
+    "已请求更换节点凭据",
+  ]) {
+    assert.equal(await alerts.filter({ hasText: name }).count(), 1);
+  }
+  await alerts.filter({ hasText: "已请求更换节点凭据" }).click();
   await p.locator(".mail-panel").waitFor();
   await shot(p, ".inbox", "inbox");
   console.log(

@@ -73,13 +73,18 @@ export function Recent({ close }: { close: () => void }) {
     </div>
   );
 }
-const filters = ["all", "unread", "system", "billing", "expiry", "security"];
+const filters = ["all", "unread", "system", "billing", "alerts"];
 export default function Inbox() {
   const { t, lang } = useI18n(),
     [q, nav] = useSearchParams(),
     copy = useCopy();
   const scope = q.get("filter") ?? "all",
-    filter = filters.includes(scope) ? scope : "all";
+    filter =
+      scope === "expiry" || scope === "security"
+        ? "alerts"
+        : filters.includes(scope)
+          ? scope
+          : "all";
   const offset = /^\d{1,7}$/.test(q.get("offset") ?? "")
     ? Number(q.get("offset"))
     : 0;
@@ -130,7 +135,7 @@ export default function Inbox() {
               nav({ tab: "inbox", filter: k });
             }}
           >
-            {t(k === "security" ? "securityNews" : k === "all" ? "every" : k)}
+            {t(k === "all" ? "every" : k)}
           </button>
         ))}
       </div>

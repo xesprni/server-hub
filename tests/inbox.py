@@ -152,6 +152,46 @@ for _ in range(2):
     sql(f"UPDATE portal.customer_services SET remind_at=now() WHERE id='{sid}'")
     parallel(lambda: sql("SELECT portal.remind_services()", "hub_fulfill"))
 assert count("soon") == count("over") == "1"
+
+# Put real service decisions between two reminder runs. Ordering and
+# pagination must cross category boundaries, even on the second page.
+for i in range(20):
+    action = "restore" if i % 2 else "pause"
+    write(prefix + action, dict(service_id=other, expected=1 + i))
+sql(
+    f"UPDATE portal.customer_services SET expires_at=now()+interval '2 days',remind_at=now() WHERE id='{sid}'"
+)
+sql("SELECT portal.remind_services()", "hub_fulfill")
+pages = [inbox("alerts", offset) for offset in [0, 20, 40]]
+assert [len(page["items"]) for page in pages] == [20, 7, 0]
+assert all(
+    page["total"] == 27 and page["unread"] == inbox()["unread"] for page in pages
+)
+for page in pages[:2]:
+    assert {m["category"] for m in page["items"]} == {"security", "expiry"}
+items = pages[0]["items"] + pages[1]["items"]
+expected_ids = sql(f"""SELECT id FROM portal.inbox_items WHERE customer_id='{uid}'
+    AND category IN ('security','expiry') ORDER BY created_at DESC,id""").splitlines()
+assert [m["id"] for m in items] == expected_ids and len(set(expected_ids)) == 27
+assert {"access_rotate", "access_reset", "soon", "over"} <= {
+    m["template"] for m in items
+}
+assert inbox("expiry")["total"] == 3 and inbox("security")["total"] == 24
+assert foreign.call("/inbox?filter=alerts")["total"] == 0
+mid = next(m["id"] for m in pages[1]["items"] if not m["read"])
+foreign.call("/inbox/" + mid + "/read", {}, 404, key=str(uuid4()))
+parallel(lambda: post("/inbox/" + mid + "/read"))
+after = inbox("alerts", 20)
+assert after["unread"] == pages[1]["unread"] - 1 and after["total"] == 27
+assert next(m for m in after["items"] if m["id"] == mid)["read"]
+assert inbox("unread")["total"] == after["unread"]
+post("/inbox/read-all")
+assert inbox("alerts")["total"] == 27 and inbox("alerts")["unread"] == 0
+assert inbox("unread")["total"] == 0
+print(
+    "PASS merged expiry and security, two mixed pages 20 + 7, stable IDs, ownership and concurrent reads",
+    flush=True,
+)
 sql(f"UPDATE portal.customer_services SET active=false,paused=true WHERE id='{sid}'")
 write(prefix + "restore", dict(cmd, expected=6), status=409)
 print(
@@ -161,15 +201,17 @@ print(
 sql(
     f"UPDATE portal.shop_requests SET created_at=now()-interval '2 minutes' WHERE customer_id='{uid}'"
 )
+version = buyer.call("/services/" + other + "/usage")["access_version"]
+assert version == 21
 for i in range(12):
     buyer.call(
         "/services/" + other + "/links/reveal",
-        dict(expected=1 if i == 0 else 2, mode="nodes"),
+        dict(expected=version if i == 0 else version + 1, mode="nodes"),
         key=str(uuid4()),
     )
 buyer.call(
     "/services/" + other + "/links/reveal",
-    dict(expected=2, mode="nodes"),
+    dict(expected=version + 1, mode="nodes"),
     429,
     key=str(uuid4()),
 )
