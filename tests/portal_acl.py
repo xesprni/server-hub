@@ -68,3 +68,55 @@ def atomic_replay(sql):
     print(
         "PASS rollback, independent reader during REVOKE, exact ACL replay, owners and two security barriers"
     )
+
+
+def shop_denials(sql):
+    n = 0
+    for role in [
+        "portal_runtime",
+        "hub_app",
+        "portal_settlement",
+        "portal_hook",
+        "hub_fulfill",
+    ]:
+        for query in (
+            "SELECT * FROM portal.payment_channels",
+            "SELECT * FROM portal.resolutions",
+            "SELECT portal.finish_return(null,null,null,null)",
+            "SELECT portal.resolve_order(null,null,null,null)",
+            "SELECT portal.shop_reader(null)",
+            "DELETE FROM portal.wallet_ledger",
+            "UPDATE portal.wallet_accounts SET available=1",
+            "SELECT * FROM portal.orders",
+            "UPDATE portal.orders SET status='paid'",
+            "DELETE FROM portal.receipts",
+            "UPDATE portal.wise_reviews SET state='approved'",
+            "SELECT portal.post_pair(null,null,null,null,null,null,0)",
+            "SELECT portal.mark_paid(null,null,null)",
+            "SELECT portal.record_fact(null,null,null)",
+        ):
+            sql(query, role, True)
+            n += 1
+        for owner, query in {
+            "portal_runtime": "SELECT portal.shop_read(null,'cart','{}')",
+            "portal_settlement": "SELECT portal.claim_payment('live')",
+            "portal_hook": "SELECT portal.hook_channel(null)",
+            "hub_fulfill": "SELECT portal.claim_delivery()",
+            "hub_app": "SELECT portal.shop_admin('channels.read','{}','fixture','{}',true)",
+        }.items():
+            if role != owner:
+                sql(query, role, True)
+                n += 1
+            elif role != "portal_runtime":
+                sql(query, role)
+        if role != "portal_hook":
+            sql("SELECT portal.record_bank_debit(null,null,null,null)", role, True)
+            n += 1
+        if role != "portal_settlement":
+            sql("SELECT portal.bank_debit_seen(null,null)", role, True)
+            n += 1
+        if role != "hub_app":
+            sql("INSERT INTO public.subscriptions DEFAULT VALUES", role, True)
+            sql("SELECT secret FROM public.nodes", role, True)
+            n += 2
+    return n
