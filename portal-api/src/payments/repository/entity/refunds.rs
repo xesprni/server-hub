@@ -15,6 +15,13 @@ pub struct Model {
     pub lease_until: Option<DateTimeUtc>,
     pub actor: String,
     pub reason: String,
+    pub attempts: i32,
+    pub next_at: DateTimeUtc,
+    pub dispatched_at: Option<DateTimeUtc>,
+    pub deadline: DateTimeUtc,
+    pub note: String,
+    pub observed: Option<i64>,
+    pub finished_at: Option<DateTimeUtc>,
     pub created_at: DateTimeUtc,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

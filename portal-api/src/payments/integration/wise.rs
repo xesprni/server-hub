@@ -62,7 +62,7 @@ impl Gateway for Wise {
         fact["return_ref"] = v["reconciliationReference"].clone();
         Ok(fact)
     }
-    async fn refund(&self, c: &Context<'_>) -> Result<V> {
+    async fn prepare_return(&self, c: &Context<'_>) -> Result<V> {
         let observed;
         let reference = if c.job["receipt"]["manual"] == true {
             let transfer = field(c.job, "transaction")?;
@@ -93,7 +93,12 @@ impl Gateway for Wise {
         };
         let id = reference.strip_prefix("TRANSFER-").ok_or(Error::Invalid)?;
         check(id.parse::<u64>().is_ok() && c.job["refund_minor"] == c.job["amount"])?;
-        if c.job["refund_external"].is_null() {
+        Ok(json!(id))
+    }
+    async fn refund(&self, c: &Context<'_>) -> Result<V> {
+        let id = field(c.job, "refund_external")?;
+        check(id.parse::<u64>().is_ok() && c.job["refund_minor"] == c.job["amount"])?;
+        if c.job["dispatched"] == false {
             let path = format!(
                 "profiles/{}/account-details/payments/{id}/returns",
                 c.merchant()?

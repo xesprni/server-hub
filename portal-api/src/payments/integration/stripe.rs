@@ -62,7 +62,10 @@ impl Gateway for Stripe {
                             .map_err(|_| Error::Invalid)?,
                     ),
         )?;
-        if v["status"] == "expired" {
+        if v["status"] == "expired"
+            && v["payment_status"] == "unpaid"
+            && v["payment_intent"].is_null()
+        {
             return Ok(c.fact(
                 if c.job["job"] == "cancel" {
                     "canceled"
@@ -105,12 +108,40 @@ impl Gateway for Stripe {
     async fn refund(&self, c: &Context<'_>) -> Result<V> {
         let pi = field(c.job, "transaction")?;
         let amount = field(c.job, "refund_minor")?;
-        let v = if let Some(id) = c.job["refund_external"].as_str() {
+        let rid = field(c.job, "refund")?;
+        check(pi.starts_with("pi_") && shared::id(pi))?;
+        let mut result = None;
+        if let Some(id) = c.job["refund_external"].as_str() {
             check(shared::id(id))?;
-            send(request(c, &format!("refunds/{id}"), false)?).await?
-        } else {
-            send(request(c, "refunds", true)?.form(&[("payment_intent", pi), ("amount", amount)]))
+            let v = send(request(c, &format!("refunds/{id}"), false)?).await?;
+            check(v["id"] == id)?;
+            result = Some(v);
+        } else if c.job["dispatched"] == true {
+            // Verify the previous attempt first. Never replay beyond the
+            // provider's retention window, or against an incomplete list.
+            let list = send(
+                request(c, "refunds", false)?.query(&[("payment_intent", pi), ("limit", "100")]),
+            )
+            .await?;
+            let rows = list["data"].as_array().ok_or(Error::Invalid)?;
+            result = rows
+                .iter()
+                .find(|v| v["metadata"]["return_id"] == rid)
+                .cloned();
+            if result.is_none() {
+                check(list["has_more"] == false && c.job["replay_safe"] == true)?;
+            }
+        }
+        let v = match result {
+            Some(v) => v,
+            None => {
+                send(request(c, "refunds", true)?.form(&[
+                    ("payment_intent", pi),
+                    ("amount", amount),
+                    ("metadata[return_id]", rid),
+                ]))
                 .await?
+            }
         };
         check(
             v["payment_intent"] == pi

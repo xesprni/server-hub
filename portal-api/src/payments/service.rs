@@ -75,17 +75,30 @@ impl Worker {
         match field(j, "job")? {
             "create" => provider.create(&c).await,
             "poll" | "expire" | "cancel" | "event" => provider.lookup(&c).await,
-            "refund"
-                if self.mode == "live"
-                    && ch["kind"] == "wise"
-                    && !j["refund_external"].is_null() =>
-            {
-                let state = if db::bank_return(&self.db, j).await? {
-                    "succeeded"
+            "refund" if self.mode == "live" && j["dispatched"] == false => {
+                let reference = provider.prepare_return(&c).await?;
+                let mut permit = j.clone();
+                permit["job"] = json!("dispatch");
+                if db::finish(&self.db, &permit, json!({"external_id":reference})).await?
+                    != "dispatch"
+                {
+                    return Ok(V::Null);
+                }
+                permit["job"] = json!("refund");
+                permit["refund_external"] = reference;
+                provider.refund(&Context { job: &permit, ..c }).await
+            }
+            "refund" if self.mode == "live" && ch["kind"] == "wise" => {
+                // Correlation IDs are for tracing only. Do not POST twice.
+                let confirmed = db::bank_return(&self.db, j).await?;
+                let reference = if j["refund_external"].is_null() {
+                    provider.prepare_return(&c).await?
                 } else {
-                    "pending"
+                    j["refund_external"].clone()
                 };
-                Ok(json!({"state":state,"external_id":j["refund_external"]}))
+                Ok(
+                    json!({"state":if confirmed {"succeeded"}else{"pending"},"external_id":reference}),
+                )
             }
             "refund" => provider.refund(&c).await,
             #[cfg(all(feature = "sandbox", debug_assertions))]
@@ -102,6 +115,7 @@ impl Worker {
     async fn process(&self, j: &V) -> Result<()> {
         let data = match self.job(j).await {
             Ok(data) => data,
+            Err(Error::Unavailable) => json!({"error":true}),
             Err(_) if j["job"] == "refund" => json!({"state":"review"}),
             Err(_) => json!({"error":true}),
         };

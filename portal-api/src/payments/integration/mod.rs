@@ -33,7 +33,8 @@ impl Context<'_> {
     fn fact(&self, state: &str, tx: &str) -> V {
         let j = self.job;
         json!({"provider":self.ch()["kind"],"merchant":self.ch()["merchant"],"environment":self.ch()["environment"],
-  "currency":"USD","state":state,"amount":j["amount"],"transaction":tx,"reference":j["reference"],"external_id":j["external_id"]})
+  "currency":"USD","state":state,"zero_verified":matches!(state,"expired"|"failed"|"canceled"),
+        "amount":if matches!(state,"expired"|"failed"|"canceled") {json!("0")}else{j["amount"].clone()},"transaction":tx,"reference":j["reference"],"external_id":j["external_id"]})
     }
     fn instructions(&self) -> V {
         let s = &self.ch()["settings"];
@@ -44,6 +45,10 @@ impl Context<'_> {
 pub(super) trait Gateway: Send + Sync {
     async fn create(&self, c: &Context<'_>) -> Result<V>;
     async fn lookup(&self, c: &Context<'_>) -> Result<V>;
+    // Resolve the immutable provider identity before the dispatch permit.
+    async fn prepare_return(&self, _c: &Context<'_>) -> Result<V> {
+        Ok(V::Null)
+    }
     async fn refund(&self, c: &Context<'_>) -> Result<V>;
 }
 pub(super) fn transport(local: bool) -> anyhow::Result<Client> {
@@ -58,7 +63,15 @@ pub(super) fn transport(local: bool) -> anyhow::Result<Client> {
 async fn read(request: RequestBuilder) -> Result<Vec<u8>> {
     let mut response = request.send().await.map_err(|_| Error::Unavailable)?;
     if !response.status().is_success() {
-        return Err(Error::Unavailable);
+        return Err(
+            if response.status().is_server_error()
+                || matches!(response.status().as_u16(), 408 | 425 | 429)
+            {
+                Error::Unavailable
+            } else {
+                Error::Invalid
+            },
+        );
     }
     let mut data = vec![];
     while let Some(chunk) = response.chunk().await.map_err(|_| Error::Unavailable)? {

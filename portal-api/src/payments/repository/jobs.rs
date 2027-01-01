@@ -42,6 +42,7 @@ pub(in crate::payments) async fn finish(db: &Store, j: &V, data: V) -> Result<V>
     let job = j["job"].as_str().ok_or(Error::Invalid)?;
     let id = match job {
         "event" | "refund" => job,
+        "dispatch" => "refund",
         _ => "intent",
     };
     let get = |k: &str| {

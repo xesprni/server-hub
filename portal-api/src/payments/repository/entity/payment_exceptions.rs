@@ -8,6 +8,8 @@ pub struct Model {
     pub transaction_id: String,
     pub order_id: Option<Uuid>,
     pub cause: String,
+    pub evidence: Json,
+    pub resolved_at: Option<DateTimeUtc>,
     pub amount: i64,
     pub created_at: DateTimeUtc,
 }

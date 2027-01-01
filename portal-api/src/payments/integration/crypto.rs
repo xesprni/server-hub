@@ -127,6 +127,9 @@ impl Gateway for Crypto {
         fact["final"] = v["is_final"].clone();
         Ok(fact)
     }
+    async fn prepare_return(&self, c: &Context<'_>) -> Result<V> {
+        Ok(json!(field(c.job, "external_id")?))
+    }
     async fn refund(&self, c: &Context<'_>) -> Result<V> {
         let id = field(c.job, "external_id")?;
         let details = invoke(c, "/info", json!({"uuid":id})).await?;
@@ -136,10 +139,7 @@ impl Gateway for Crypto {
             "refund_paid" => "succeeded",
             "refund_process" => "pending",
             "refund_fail" => "failed",
-            "paid"
-                if c.job["refund_minor"] == c.job["amount"]
-                    && c.job["refund_external"].is_null() =>
-            {
+            "paid" if c.job["refund_minor"] == c.job["amount"] && c.job["dispatched"] == false => {
                 // Only an independently verified source address may receive a return.
                 let address = field(&c.job["receipt"], "return_ref")?;
                 check(shared::id(address) && details["from"] == address)?;
@@ -151,6 +151,7 @@ impl Gateway for Crypto {
                 .await?;
                 "pending"
             }
+            "paid" if c.job["dispatched"] == true => "pending",
             _ => "review",
         };
         Ok(json!({"state":state,"external_id":id}))
