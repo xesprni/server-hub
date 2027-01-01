@@ -5,12 +5,34 @@ pub async fn fulfill(url: &str) -> anyhow::Result<()> {
     loop {
         match repository::delivery_job(&db).await {
             Ok(Some(job)) => {
-                if repository::deliver(&db, &job, false).await.is_err() {
-                    let _ = repository::deliver(&db, &job, true).await;
-                }
+                let outcome = match repository::deliver(&db, &job, false).await {
+                    Ok(true) => continue,
+                    Ok(false) => "lease_lost",
+                    Err(err) => {
+                        eprintln!(
+                            "{}",
+                            crate::domain::json!({"event":"delivery_failed","order":job["order_id"],"class":err.0.code()})
+                        );
+                        match repository::deliver(&db, &job, true).await {
+                            Ok(true) => "retry_scheduled",
+                            Ok(false) => "lease_lost",
+                            Err(_) => "report_failed",
+                        }
+                    }
+                };
+                eprintln!(
+                    "{}",
+                    crate::domain::json!({"event":outcome,"order":job["order_id"]})
+                );
             }
             Ok(None) => tokio::time::sleep(Duration::from_millis(450)).await,
-            Err(_) => tokio::time::sleep(Duration::from_secs(2)).await,
+            Err(_) => {
+                eprintln!(
+                    "{}",
+                    crate::domain::json!({"event":"delivery_claim_failed"})
+                );
+                tokio::time::sleep(Duration::from_secs(2)).await
+            }
         }
     }
 }

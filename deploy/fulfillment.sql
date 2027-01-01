@@ -42,7 +42,7 @@ BEGIN
    WHERE id=sid AND name=service_name AND groups=ARRAY[grp_name] AND (enabled OR undo);
    IF NOT FOUND THEN RAISE EXCEPTION 'unowned subscription'; END IF;
    IF plan IS NOT NULL THEN
-     UPDATE public.routing_links SET expires=expiry,revision=revision+1,enabled=false
+     UPDATE public.routing_links SET expires=expiry,revision=revision+1,enabled=enabled AND NOT disable
       WHERE id=lid AND subscription=sid AND public.routing_links.plan=(offer->>'routing_id')::bigint AND owner=service_name;
      IF NOT FOUND THEN RAISE EXCEPTION 'unowned routing binding'; END IF;
    END IF;
