@@ -178,3 +178,15 @@ button.commerce-row:hover {
   font-size: var(--text-sm);
   font-weight: 600;
 }
+
+.commerce-row .method-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.method-title svg {
+  flex: none;
+}
+.commerce-body .split-preview {
+  font-variant-numeric: tabular-nums;
+}

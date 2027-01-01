@@ -36,11 +36,13 @@ export function Save({
   busy,
   error,
   danger = false,
+  disabled = false,
 }: {
   label: string;
   busy: boolean;
   error: string;
   danger?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <>
@@ -53,7 +55,7 @@ export function Save({
         <Button
           type="submit"
           variant={danger ? "destructive" : "default"}
-          disabled={busy}
+          disabled={busy || disabled}
         >
           {label}
         </Button>

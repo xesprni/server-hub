@@ -1,3 +1,4 @@
+import { term } from "./orderModel";
 import { useState } from "react";
 import { Button } from "../ui/button";
 import { txt } from "../locale";
@@ -36,7 +37,7 @@ export function Unmatched({ refresh }: { refresh: number }) {
             </small>
           </span>
           <strong>USD {dollars(item.amount)}</strong>
-          <span>{item.cause}</span>
+          <span>{term(item.cause)}</span>
         </div>
       ))}
       <div className="actions">

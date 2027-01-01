@@ -59,6 +59,11 @@ export function invalidate(signal: AbortSignal, reason = "") {
   history.replaceState(null, "", "/");
   replace(null, reason);
 }
+// Tear down stale commerce capabilities and verify identity on a fresh
+// tree without discarding a credential on an indeterminate business denial.
+export function verifyAgain(signal: AbortSignal) {
+  if (signal === current.signal) replace(token(), "");
+}
 export function revalidate(signal: AbortSignal) {
   // A live capability ending does not necessarily end the console session.
   // Discard the old tree and verify the current actor and scope again.

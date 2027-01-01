@@ -59,6 +59,7 @@ export type Customer = {
   locale: string;
   timezone: string;
   revision: number;
+  wallet_version?: number;
   at: string;
 };
 export function useList<T>(path: string, refresh: number, mutation = 0) {
@@ -85,7 +86,39 @@ export function useList<T>(path: string, refresh: number, mutation = 0) {
     ? result
     : { data: undefined, error: "" };
 }
+const conflicts: Record<string, string> = {
+  insufficient_funds: txt(
+    "可用余额不足，请核对账户余额",
+    "Insufficient available balance",
+  ),
+  refund_limit: txt(
+    "退款金额超过可退余额",
+    "Amount exceeds the remaining refund",
+  ),
+  full_refund: txt(
+    "未开通订单只能全额退款",
+    "Unfulfilled orders require a full refund",
+  ),
+  external_share: txt(
+    "此通道只能全额退回外部款项",
+    "Return the full external payment for this channel",
+  ),
+  renewal_conflict: txt(
+    "已有续费或撤销正在处理，请核对服务期限",
+    "Check existing renewals or reversals",
+  ),
+  duplicate_transfer: txt(
+    "流水已使用或与订单不符，请核对凭证",
+    "Transfer already claimed or mismatched",
+  ),
+};
 export function useWrite(done: () => void) {
+  const active = useRef(false);
+  function reset() {
+    if (active.current) return false;
+    setError("");
+    return true;
+  }
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   // An interrupted write may already be committed. Retry within this form
@@ -99,11 +132,13 @@ export function useWrite(done: () => void) {
     make: (f: FormData) => Row,
     method = "POST",
   ) => {
-    if (busy) return;
-    const values = new FormData(form);
+    if (active.current) return;
+    active.current = true;
+
     setBusy(true);
     setError("");
     try {
+      const values = new FormData(form);
       const body = { ...make(values), reason: values.get("reason") };
       const signature = JSON.stringify([method, path, body]);
       const last = intents.current.get(form);
@@ -123,17 +158,19 @@ export function useWrite(done: () => void) {
     } catch (e) {
       setError(
         (e as { status?: number }).status === 409
-          ? txt(
-              "记录已变更，请刷新后重试",
-              "Record changed. Refresh and retry.",
-            )
+          ? (conflicts[(e as { code?: string }).code ?? ""] ??
+              txt(
+                "记录已变更，请刷新后重试",
+                "Record changed. Refresh and retry.",
+              ))
           : String((e as Error).message),
       );
     } finally {
+      active.current = false;
       setBusy(false);
     }
   };
-  return { busy, error, submit };
+  return { busy, error, submit, reset };
 }
 // Only locale metadata is shared with the separately built storefront.
 export const languages = Object.values(
@@ -146,6 +183,7 @@ export const languages = Object.values(
   .sort((a, b) => Number(a === "en") - Number(b === "en"));
 export const mandatory = (tag: string) => tag === "zh-CN" || tag === "en";
 export function cents(value: string) {
+  value = value.trim();
   if (!/^\d{1,9}(\.\d{1,2})?$/.test(value))
     throw Error(txt("请输入有效的美元金额", "Enter a USD amount"));
   const [whole, part = ""] = value.split(".");

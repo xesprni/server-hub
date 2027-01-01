@@ -1,9 +1,15 @@
-import { invalidate, lifetime, token as activeToken } from "./client/session";
+import {
+  verifyAgain,
+  invalidate,
+  lifetime,
+  token as activeToken,
+} from "./client/session";
 import { phrase } from "./locale";
 import type { Account, Row, Receipt } from "./models";
 export type { Row } from "./models";
 export const base = import.meta.env.VITE_HUB || "http://127.0.0.1:8080";
 export const monitor = import.meta.env.VITE_MONITOR || "http://127.0.0.1:8787";
+const identities = new WeakMap<AbortSignal, string>();
 export class TaskAttestationDenied extends Error {}
 export function submitTaskFence<T>(id: string, body: Row, signer: Account) {
   return send<T>(
@@ -59,6 +65,35 @@ async function send<T>(
       response.status === 401
         ? phrase("凭据无效或会话已过期，请重新登录")
         : phrase("当前角色或主机策略不允许此操作");
+    if (
+      response.status === 403 &&
+      path.startsWith("/commerce/") &&
+      token &&
+      token === activeToken()
+    ) {
+      const previous = identities.get(session);
+      const fresh = await request<Account>(
+        "/me",
+        undefined,
+        "GET",
+        token,
+        guard,
+      ).catch(() => undefined);
+      if (session.aborted || signal?.aborted || token !== activeToken())
+        throw Error(message);
+      if (
+        !fresh ||
+        guard.aborted ||
+        typeof fresh.name !== "string" ||
+        !fresh.name ||
+        !Array.isArray(fresh.permissions) ||
+        fresh.scope ||
+        !fresh.commerce ||
+        JSON.stringify(fresh) !== previous
+      )
+        verifyAgain(session);
+      throw Object.assign(Error(message), { status: 403 });
+    }
     // A task's first signer is not exposed by GET /tasks. Only this POST
     // can be a local countersignature refusal after a fresh identity check.
     if (
@@ -88,20 +123,25 @@ async function send<T>(
       )
         throw new TaskAttestationDenied(message);
     }
-    if (path !== "/sessions" && token === activeToken())
+    if (
+      path !== "/sessions" &&
+      (path !== "/me" || response.status === 401) &&
+      token === activeToken()
+    )
       invalidate(session, message);
     throw Object.assign(Error(message), { status: response.status });
   }
-  if (!response.ok)
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
     throw Object.assign(
-      Error(
-        (await response.json().catch(() => null))?.error ||
-          phrase("暂时无法连接，请稍后刷新"),
-      ),
-      { status: response.status },
+      Error(detail?.error || phrase("暂时无法连接，请稍后刷新")),
+      { status: response.status, code: detail?.code },
     );
+  }
   const result = await response.json();
   guard.throwIfAborted();
+  if (path === "/me" && token === activeToken())
+    identities.set(session, JSON.stringify(result));
   return result;
 }
 export async function sleep(ms: number) {

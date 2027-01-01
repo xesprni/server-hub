@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import { eventName } from "./events";
 import { useState } from "react";
 import { txt } from "../locale";
@@ -22,8 +23,11 @@ function Detail({
     customer: Customer;
     events: { action: string; at: string }[];
   }>("customers/" + id, refreshAt);
-  const [action, choose] = useState("");
+  const [action, select] = useState("");
   const save = useWrite(done);
+  const choose = (next: string) => {
+    if (save.reset()) select(next);
+  };
   const user = data?.customer;
   const ops: Record<string, string> = {
     adjust: txt("余额调账", "Adjust balance"),
@@ -73,13 +77,15 @@ function Detail({
           </div>
           {action && (
             <form
+              key={action}
               onSubmit={(e) => {
                 e.preventDefault();
                 void save.submit(
                   e.currentTarget,
                   "customers/" + id + "/" + action,
                   (f) => ({
-                    expected: user.revision,
+                    expected:
+                      action === "adjust" ? user.wallet_version : user.revision,
                     ...(action === "adjust"
                       ? {
                           direction: String(f.get("direction")),
@@ -187,9 +193,12 @@ export default function Customers({ refreshAt }: { refreshAt: number }) {
                 ? txt("已验证", "Verified")
                 : txt("待验证", "Pending")}
             </small>
-            <Pill tone={r.frozen ? "warn" : "ok"}>
-              {r.frozen ? txt("已冻结", "Frozen") : txt("正常", "Active")}
-            </Pill>
+            <span className="line">
+              <Pill tone={r.frozen ? "warn" : "ok"}>
+                {r.frozen ? txt("已冻结", "Frozen") : txt("正常", "Active")}
+              </Pill>
+              <ChevronRight size={14} />
+            </span>
           </button>
         ))}
       </div>

@@ -60,7 +60,16 @@ function Edit({
     save = useWrite(done),
     internal = kind === "balance",
     s = channel?.settings;
-  const [mode, set] = useState(channel?.environment ?? "live");
+  const [mode, set] = useState(
+    channel?.environment ?? (internal ? "internal" : "live"),
+  );
+  const [merchant, identify] = useState(channel?.merchant ?? "");
+  const [filled, mark] = useState<Record<string, boolean>>({});
+  const replacing =
+    !channel?.configured ||
+    channel.environment !== mode ||
+    channel.merchant !== merchant.trim() ||
+    Object.values(filled).some(Boolean);
   const writable = can("commerce.channels.write") && can("commerce.global");
   return (
     <Drawer title={methods[kind].title} close={close}>
@@ -134,7 +143,8 @@ function Edit({
                 <input
                   required
                   name="merchant"
-                  defaultValue={channel?.merchant}
+                  value={merchant}
+                  onChange={(e) => identify(e.target.value)}
                   maxLength={80}
                 />
               </label>
@@ -216,8 +226,10 @@ function Edit({
                       type="password"
                       name={key}
                       autoComplete="new-password"
-                      required={
-                        !channel?.configured || channel.environment !== mode
+                      required={replacing}
+                      minLength={16}
+                      onChange={(e) =>
+                        mark({ ...filled, [key]: !!e.target.value.trim() })
                       }
                       placeholder={channel?.configured ? "••••••••" : ""}
                     />
@@ -240,7 +252,7 @@ export default function Channels({ refreshAt }: { refreshAt: number }) {
   return (
     <section className="commerce">
       <div className="line">
-        <h2>{txt("支付与通道", "Payments & channels")}</h2>
+        <h2>{txt("已接入通道", "Payment methods")}</h2>
         <small>USD</small>
       </div>
       <div className="table-card">
@@ -260,10 +272,20 @@ export default function Channels({ refreshAt }: { refreshAt: number }) {
               className="commerce-row"
               onClick={() => open(kind)}
             >
-              <span>
+              <span className="method-title">
                 <Icon size={16} /> {title}
               </span>
-              <span>{c?.environment ?? "—"}</span>
+              <span>
+                {c
+                  ? (
+                      {
+                        internal: txt("站内", "Internal"),
+                        live: txt("正式", "Live"),
+                        sandbox: txt("本地模拟", "Sandbox"),
+                      } as Record<string, string>
+                    )[c.environment]
+                  : "—"}
+              </span>
               <span>
                 {c?.version ?? "—"} {c?.configured ? " · ••••••••" : ""}
               </span>
