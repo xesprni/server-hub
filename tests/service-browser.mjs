@@ -171,11 +171,41 @@ try {
   await p.locator("[data-reveal]").click();
   assert.equal(await manual.count(), 0);
   await p.evaluate(() => delete navigator.clipboard);
+  await p.setViewportSize({ width: 1440, height: 900 });
   let previous = nodes;
   for (const kind of ["rotate", "reset"]) {
     await p.locator("[data-risk=" + kind + "]").click();
     const confirm = p.locator("[data-confirm]");
     assert(await confirm.isDisabled());
+    const modal = p.locator("dialog[open]");
+    await modal.evaluate(async (el) =>
+      Promise.all(el.getAnimations().map((a) => a.finished)),
+    );
+    const box = await modal.boundingBox();
+    assert(
+      Math.abs(box.x + box.width / 2 - 720) < 1 &&
+        Math.abs(box.y + box.height / 2 - 450) < 1,
+    );
+    assert(
+      await modal.evaluate(
+        (el) =>
+          el.contains(document.activeElement) &&
+          getComputedStyle(el, "::backdrop").backgroundColor !==
+            "rgba(0, 0, 0, 0)",
+      ),
+    );
+    assert.equal(
+      await p
+        .locator(".protected-address bdi,svg.access-code,dialog bdi")
+        .count(),
+      0,
+    );
+    if (process.env.P3_EVIDENCE)
+      await p.screenshot({
+        path: process.env.P3_EVIDENCE + "/" + kind + ".png",
+        clip: { x: 320, y: 190, width: 800, height: 520 },
+        animations: "disabled",
+      });
     if (kind === "reset") await shot(p, ".confirm-access", "confirmation");
     await p.locator("dialog input[type=checkbox]").check();
     const originalPage = p.url();
@@ -217,6 +247,12 @@ try {
         /等待节点/,
       );
     await p.keyboard.press("Escape");
+    await p.locator("dialog").waitFor({ state: "detached" });
+    assert(
+      await p
+        .locator("[data-risk=" + kind + "]")
+        .evaluate((el) => document.activeElement === el),
+    );
     previous = next;
   }
   assert(

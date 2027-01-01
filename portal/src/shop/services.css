@@ -115,9 +115,13 @@
   color: var(--on);
 }
 .segmented button b {
+  color: inherit;
   margin-inline-start: 6px;
   opacity: 0.82;
   font-variant-numeric: tabular-nums;
+}
+.segmented button[aria-pressed="true"] b {
+  opacity: 1;
 }
 .workbench {
   display: grid;
@@ -261,4 +265,16 @@ svg.access-code {
 }
 .link-tools label {
   flex-basis: 100%;
+}
+
+@media (min-width: 768px) {
+  dialog:has(.confirm-access) {
+    inset: 0;
+    margin: auto;
+    inline-size: min(456px, calc(100vw - 48px));
+  }
+  dialog:has(.confirm-access)::backdrop {
+    background: rgb(9 19 40 / 38%);
+    backdrop-filter: blur(3px);
+  }
 }
