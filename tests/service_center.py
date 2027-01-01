@@ -60,6 +60,7 @@ def pull(url, status=200):
         r = urlopen(Request(url), timeout=5)
     except HTTPError as e:
         r = e
+    assert r.headers["Referrer-Policy"] == "no-referrer"
     assert r.status == status, r.status
     if status == 200:
         assert "no-store" in r.headers["Cache-Control"]

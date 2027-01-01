@@ -113,6 +113,15 @@ async fn main() -> anyhow::Result<()> {
                     res
                 }
             },
+        ))
+        .layer(middleware::map_response(
+            |mut response: axum::response::Response| async move {
+                response.headers_mut().insert(
+                    "referrer-policy",
+                    axum::http::HeaderValue::from_static("no-referrer"),
+                );
+                response
+            },
         ));
     let listener =
         tokio::net::TcpListener::bind(env::var("BIND").unwrap_or("127.0.0.1:8080".into())).await?;

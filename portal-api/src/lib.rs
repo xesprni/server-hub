@@ -49,4 +49,13 @@ pub fn routes(portal: Portal) -> Router {
             std::time::Duration::from_secs(15),
         ))
         .with_state(portal)
+        .layer(middleware::map_response(
+            |mut response: axum::response::Response| async move {
+                response.headers_mut().insert(
+                    "referrer-policy",
+                    axum::http::HeaderValue::from_static("no-referrer"),
+                );
+                response
+            },
+        ))
 }

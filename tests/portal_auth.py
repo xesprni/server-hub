@@ -59,6 +59,7 @@ class Browser:
             assert response.status in status, (path, response.status, status)
         else:
             assert response.status == status, (path, response.status, status)
+        assert response.headers["Referrer-Policy"] == "no-referrer"
         assert "no-store" in response.headers["Cache-Control"]
         for cookie in response.headers.get_all("Set-Cookie", []):
             key, value = cookie.split(";")[0].split("=", 1)
