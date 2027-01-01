@@ -71,7 +71,7 @@ impl From<sea_orm::DbErr> for Error {
                 Some("P4003" | "23505" | "40001" | "40P01") => Self::Conflict,
                 Some("P4004" | "P0002") => Self::Missing,
                 Some("42501") => Self::Denied,
-                Some("22023" | "22P02" | "23514" | "22003") => Self::Invalid,
+                Some("22023" | "22P02" | "23514" | "22003" | "22007" | "22008") => Self::Invalid,
                 _ => Self::Unavailable,
             };
         }

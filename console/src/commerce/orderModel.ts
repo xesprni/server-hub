@@ -8,6 +8,7 @@ export type Order = {
   wallet: string;
   external: string;
   channel: string;
+  sandbox: boolean;
   created_at: string;
   reference: string;
   recipient: string;

@@ -1,3 +1,4 @@
+import { wiseEvidence } from "./returnEvidence";
 import { useState } from "react";
 import { type Order, term } from "./orderModel";
 import { txt } from "../locale";
@@ -152,7 +153,8 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
   const { can, me } = useAccess(),
     save = useWrite(done);
   const [action, set] = useState(""),
-    [observed, change] = useState("");
+    [observed, change] = useState(""),
+    [reference, setReference] = useState("");
   const refund = o.refunds.find((r) => r.state === "review");
   const proposal = o.resolutions.find((r) => r.state === "proposed");
   const exceptions = o.exceptions.filter((e) => !e.resolved_at);
@@ -190,27 +192,24 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
   const op = (k: string) => (proposal ? k : "propose");
   const post = action === "refund_post";
   const wise = post && o.channel === "wise" && refund;
-  const due = BigInt(refund?.external ?? 0);
-  const fifth = due / 5n;
-  const limit = fifth < 100n ? 100n : fifth > 10000n ? 10000n : fifth;
-  const low = due > limit ? due - limit : 1n;
-  const high = due + limit;
-  let blocked = false;
+  let value: string | undefined;
   let diff = "";
-  if (post && refund && observed)
+  if (post && refund && observed) {
     try {
-      const value = cents(observed);
+      value = cents(observed);
       diff = difference(value, refund.external);
-      if (wise) {
-        const debits = refund.debits ?? [];
-        blocked = debits.length
-          ? debits.some((d) => d.minor !== value)
-          : BigInt(value) < low || BigInt(value) > high;
-      }
     } catch {
-      blocked = true;
       diff = txt("请输入正确金额", "Check amount");
     }
+  }
+  const bank = wise ? wiseEvidence(wise, value) : undefined;
+  const invalidReference =
+    wise &&
+    !wise.external_id &&
+    !(o.sandbox ? /^[a-zA-Z0-9_.-]{1,180}$/ : /^[0-9]{1,20}$/).test(
+      reference.trim(),
+    );
+  const blocked = post && (!value || !!bank?.blocked || !!invalidReference);
   return (
     <>
       <div className="actions">
@@ -224,6 +223,7 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
               onClick={() => {
                 if (save.reset()) {
                   set(k);
+                  setReference(refund?.external_id ?? "");
                   change(
                     refund && o.channel !== "wise"
                       ? dollars(refund.external)
@@ -257,7 +257,7 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
                       refund_id: refund?.id,
                       external_id:
                         String(f.get("external_id") ?? "").trim() || undefined,
-                      observed: post ? cents(observed) : undefined,
+                      observed: post ? value : undefined,
                     }),
               }),
             );
@@ -270,7 +270,8 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
               <input
                 required
                 name="external_id"
-                defaultValue={refund?.external_id ?? ""}
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
                 readOnly={!!refund?.external_id}
               />
             </label>
@@ -293,22 +294,20 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
                       "The external amount must match. No fee difference is allowed.",
                     )}
               </small>
-              {wise && (
+              {bank && (
                 <small data-tolerance>
-                  {refund.debits?.length
-                    ? txt(
-                        "已有银行借记，金额须完全匹配",
-                        "Match the verified bank debit exactly",
-                      )
-                    : txt(
-                        "无银行借记凭证时，双向容限 20%（最低 1 美元，最高 100 美元）",
-                        "Without a bank debit, allow ±20% (minimum $1, maximum $100)",
-                      ) +
-                      " · USD " +
-                      dollars(String(low)) +
-                      " – " +
-                      dollars(String(high))}
-                  {blocked && (
+                  {bank.hint}
+                  {invalidReference && (
+                    <strong>
+                      {o.sandbox
+                        ? txt("请输入有效流水号", "Enter a valid return ID")
+                        : txt(
+                            "请输入 1 至 20 位数字流水号",
+                            "Enter a 1–20 digit return ID",
+                          )}
+                    </strong>
+                  )}
+                  {bank.blocked && (
                     <strong role="alert">
                       {txt(
                         "金额不符，请核实银行借记",

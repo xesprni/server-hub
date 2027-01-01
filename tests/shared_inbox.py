@@ -101,6 +101,51 @@ cursor = urlencode(
 )
 after = a.call("/inbox?" + cursor)
 assert after["offset"] == 21 and after["items"] == second_page
+
+
+# Issued cursors retain full timestamp precision and the UUID tie-breaker.
+def page_from(item, **extra):
+    return "/inbox?" + urlencode(
+        dict(anchor=item["id"], stamp=item["created_at"], **extra)
+    )
+
+
+assert a.call(page_from(edge)) == after
+newer = a.call(page_from(second_page[0], direction="newer"))
+assert newer["offset"] == 1 and newer["items"] == first_page
+assert a.call("/inbox?offset=21")["items"] == second_page
+guest = Browser()
+invalid = [
+    "/inbox?direction=",
+    "/inbox?direction=Older",
+    "/inbox?direction=older&direction=newer",
+    page_from(edge, direction="sideways"),
+    page_from(edge, direction="newer "),
+    "/inbox?stamp=not-a-date",
+    "/inbox?anchor=broken",
+    "/inbox?anchor=" + edge["id"],
+    "/inbox?stamp=" + edge["created_at"].replace("+", "%2B"),
+]
+for stamp in (
+    "",
+    "infinity",
+    "bad",
+    "0000-01-01T00:00:00Z",
+    "2026-02-30T00:00:00Z",
+    "2026-01-01T00:00:00+25:00",
+    "2026-01-01T00:00:00-16:00",
+    "999999-05-03T00:00:00Z",
+):
+    invalid.append("/inbox?" + urlencode(dict(anchor=edge["id"], stamp=stamp)))
+for path in invalid:
+    assert guest.call(path, status=401)["code"] == "SESSION_EXPIRED"
+    assert a.call(path, status=400)["code"] == "INVALID_INPUT"
+print(
+    "PASS authenticated cursor validation",
+    len(invalid),
+    "pairs 401/400, older, newer, omitted direction and offset",
+    flush=True,
+)
 a.call("/inbox/read-all", {}, key=str(uuid4()))
 assert unread(a) == 0 and unread(b) == 22
 assert len(a.call("/inbox?filter=system")["items"]) == 20
@@ -132,6 +177,7 @@ for _ in range(4):
 a.call("/inbox")
 assert old != seen()
 old = age(30)
+a.call(invalid[-1], status=401)
 for url in ("/inbox/unread", "/services", "/inbox", "/orders"):
     a.call(url, status=401)
     assert seen() == old
@@ -143,6 +189,7 @@ for expr in ["revoked=true", "expires_at=now()"]:
     )
 sql(f"UPDATE portal.customers SET frozen=true WHERE id='{uid}'")
 a.call("/inbox/unread", status=401)
+a.call(invalid[0], status=401)
 print(
     "PASS passive 29-minute session unchanged, active inbox refresh, natural idle, expired, revoked and frozen rejected"
 )

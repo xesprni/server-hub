@@ -1,4 +1,5 @@
-import { defineConfig, type Plugin } from "vite";
+import { fileURLToPath } from "node:url";
+import { defineConfig, searchForWorkspaceRoot, type Plugin } from "vite";
 import tailwind from "@tailwindcss/vite";
 const rejectPrefix: Plugin = {
   name: "reject-version-prefix",
@@ -61,6 +62,15 @@ const clientBoundary: Plugin = {
   },
 };
 export default defineConfig({
-  server: { fs: { allow: [".", "../portal/locales"] } },
+  server: {
+    fs: {
+      strict: true,
+      allow: [
+        searchForWorkspaceRoot(fileURLToPath(new URL(".", import.meta.url))),
+        fileURLToPath(new URL("../portal/locales", import.meta.url)),
+        fileURLToPath(new URL("../shared/web", import.meta.url)),
+      ],
+    },
+  },
   plugins: [clientBoundary, tailwind(), rejectPrefix, chunkAssets],
 });

@@ -1,7 +1,7 @@
 use crate::{domain::*, service::Portal};
 use axum::{
     Extension, Json, Router,
-    extract::{Path, Query, State},
+    extract::{Path, RawQuery, State},
     routing::{get, post},
 };
 pub(crate) fn routes() -> Router<Portal> {
@@ -17,9 +17,11 @@ async fn count(State(api): State<Portal>, Extension(c): Extension<Client>) -> Re
 async fn list(
     State(api): State<Portal>,
     Extension(c): Extension<Client>,
-    Query(q): Query<std::collections::HashMap<String, String>>,
+    RawQuery(query): RawQuery,
 ) -> Result<Json<V>> {
-    super::handle(&api, c, "list", json!(q)).await.map(Json)
+    super::list(&api, c, query.as_deref().unwrap_or_default())
+        .await
+        .map(Json)
 }
 async fn mark(
     State(api): State<Portal>,

@@ -172,7 +172,9 @@ try {
     await card.locator("[data-tolerance]").innerText(),
     /20%.*1 美元.*100 美元.*2\.75.*4\.75/,
   );
-  await fill(w, "external_id", "302");
+  const bound = card.locator('[name="external_id"]');
+  assert.equal(await bound.inputValue(), "302");
+  assert(!(await bound.isEditable()));
   await fill(w, "evidence", "review");
   await fill(w, "reason", "check");
   await card.locator("input[type=checkbox]").check();

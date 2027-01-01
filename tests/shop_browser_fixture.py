@@ -51,6 +51,7 @@ else:
       SELECT id,channel_id,upper(substr(replace(id::text,'-',''),1,16)),'pending',gen_random_uuid()::text,expires_at FROM orders WHERE id='{oid}';
     SELECT mark_paid(o,'{rid}','{{}}') FROM orders o WHERE id='{oid}';
     SELECT request_refund(o,375,'fixture','review required') FROM orders o WHERE id='{oid}';
-    UPDATE refunds SET state='review',note='retry_limit',attempts=8 WHERE order_id='{oid}';
+    UPDATE refunds SET state='review',note='retry_limit',attempts=8,
+      external_id=CASE WHEN '{kind}'='wise' THEN '302' END WHERE order_id='{oid}';
     COMMIT;""")
     print(oid)

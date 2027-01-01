@@ -1,4 +1,5 @@
-import { defineConfig, type Plugin } from "vite";
+import { fileURLToPath } from "node:url";
+import { defineConfig, searchForWorkspaceRoot, type Plugin } from "vite";
 
 // Allow retries only for rollup entries produced by this exact build. Never
 // parse an import URL out of an exception, a route param or a server response.
@@ -66,6 +67,16 @@ export default defineConfig({
       },
     },
   },
-  server: { host: "127.0.0.1", strictPort: true },
+  server: {
+    host: "127.0.0.1",
+    strictPort: true,
+    fs: {
+      strict: true,
+      allow: [
+        searchForWorkspaceRoot(fileURLToPath(new URL(".", import.meta.url))),
+        fileURLToPath(new URL("../shared/web", import.meta.url)),
+      ],
+    },
+  },
   preview: { host: "127.0.0.1", strictPort: true },
 });
