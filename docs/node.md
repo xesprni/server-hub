@@ -4,18 +4,18 @@ Hub 的入口由 hub-api/src/controller/node.rs 定义。示例为 GET /api/serv
 
 ## 固定输入与产物
 
-用 Go 1.26 以上与 Python 3，先从 [Xboard-Node 源码](https://github.com/cedar2025/Xboard-Node/tree/0a29338e1f102a462363ce3527417029f89bab28) 取得与 v1.13 对应的完整目录。核实上游来源、许可及依赖再构建。用新目录存放输出。脚本验证五个适配点的文件摘要，并以 go build -overlay 覆盖构建输入，无需改动源目录。仓库没有上游源码和二进制。复现本次 ARM64 实验可执行以下命令。
+用 Go 1.26 以上与 Python 3，先从 [Xboard-Node 源码](https://github.com/cedar2025/Xboard-Node/tree/0a29338e1f102a462363ce3527417029f89bab28) 取得与 v1.13 对应的完整目录。核实上游来源、许可及依赖再构建。用新目录存放输出。脚本验证七个适配点的文件摘要，并以 go build -overlay 覆盖构建输入，无需改动源目录。仓库没有上游源码和二进制。复现本次 ARM64 实验可执行以下命令。
 
 ```sh
 export GOOS=linux GOARCH=arm64
 python3 deploy/build-node.py "$XBOARD_SOURCE" .local/node-build
 ```
 
-输出为 .local/node-build/xboard-node，另有仅供本机构建复查的 overlay.json 与五个临时 Go 文件以及本地计量扩展的只读引用。节点部署配置使用本地受限文件，panel.url 设置为 Hub HTTPS 根地址，不带路径或尾斜杠。单节点使用 panel.node_id 和 panel.token；机器模式改用 machine.machine_id 和 machine.token。机器关联由 POST /machines 签发密钥及创建节点时的 machine 字段建立。独立密钥和查询参数不能写入访问日志。
+输出为 .local/node-build/xboard-node，另有仅供本机构建复查的 overlay.json 与七个临时 Go 文件以及本地计量扩展的只读引用。节点部署配置使用本地受限文件，panel.url 设置为 Hub HTTPS 根地址，不带路径或尾斜杠。单节点使用 panel.node_id 和 panel.token；机器模式改用 machine.machine_id 和 machine.token。机器关联由 POST /machines 签发密钥及创建节点时的 machine 字段建立。独立密钥和查询参数不能写入访问日志。
 
 - 构建时仅改变面板客户端的 11 处固定出站请求目标。WS 仍使用握手返回地址。测试中的隔离传输只转发字节，不修改 HTTP。
 - 上游在机器模式移除最后一名用户时可能将空切片折叠为 nil，而服务层会忽略 nil。适配后区分缺少授权与明确空数组，后者停止监听。中心定期重发完整快照，重连不依赖旧增量。授权超过本地租期未刷新时失效，租期是本地轮询间隔的三倍，最短 15 秒。中断期间无法立即撤销，需结合风险配置本地间隔。
-- 节点报告携带已应用的订阅编号与内核运行状态。Hub 用其和预期授权集合比较，未确认或超过在线期限显示待同步。回执是节点的声明；端到端测试另用真实连接验证。接口不向一般管理员返回已应用编号集合。
+- 节点报告携带已应用的订阅编号与内核运行状态。专用 sing-box 适配层还在完成用户更新与撤旧断连后报告按订阅区分的凭据摘要，工作方式见[服务中心](service-center.md)。Hub 用其和预期授权集合比较，未确认或超过在线期限显示待同步。回执是节点的声明；端到端测试另用真实连接验证。接口不向一般管理员返回已应用编号集合。
 - 有增量的报告先在本机持久化，收到有效入账确认后再移除。没有稳定事件编号的外部报告仍标为待核对。
 - 角色、组和策略仍由 Hub 复核。POST /nodes/{node_id}/deploy-preview 和 POST /nodes/{node_id}/deploy 两个动作都要求 nodes 和 deploy。需先关联已接管服务，制品范围必须包含该实例。新受管节点在后续发布、独立业务探测与本节点通信完成前不进入订阅。外部手动接入的节点不授予软件更新权。
 

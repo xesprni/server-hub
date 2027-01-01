@@ -4,7 +4,7 @@
 
 分层目录、真实请求链、实体映射和批量查询证据见[分层与持久化](docs/layers.md)。生产使用前请阅读[逐项验收与限制](docs/verification.md)、[接口与权限](docs/api.md)和[安装与恢复手册](docs/operations.md)。外部节点使用[定版客户端构建](docs/node.md)，Hub 只接受无版本路径。当前互通协议限定为 Shadowsocks AES-128-GCM。
 
-监控排查、独立展示授权、主题与桌面小组件见[监控控制台](docs/monitor-console.md)。仅需单向采集的 Windows、OpenWrt 和 NAS 设备可参考[轻量采集器](deploy/reader/README.md)。
+监控排查、独立展示授权、主题与桌面小组件见[监控控制台](docs/monitor-console.md)。服务交付、节点重置、站内信和公告见[服务中心与站内信](docs/service-center.md)。仅需单向采集的 Windows、OpenWrt 和 NAS 设备可参考[轻量采集器](deploy/reader/README.md)。
 
 ## 本机快速启动
 
