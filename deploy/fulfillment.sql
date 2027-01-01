@@ -7,6 +7,12 @@ GRANT EXECUTE ON FUNCTION public.service_usage(uuid,bigint,bigint,text,bigint),
  public.service_change(uuid,bigint,bigint,text,text,text,text) TO portal_owner;
 ALTER FUNCTION public.service_role(text,text,boolean,text[]) OWNER TO hub_owner;
 SET LOCAL ROLE hub_owner;
+-- All grant, download, delivery and node readers use this one projection.
+-- The owner can see only the restricted subscription ids, no customer data.
+CREATE OR REPLACE VIEW public.balances WITH (security_barrier=true) AS
+ SELECT b.id,b.name,b.token,b.credential,b.enabled,b.expires,b.quota,b.period,b.since,
+ b.nodes,b.groups,b.changed,b.up,b.down,b.active AND h.subscription_id IS NULL AS active
+ FROM public.billing_window b LEFT JOIN portal.suspended_services h ON h.subscription_id=b.id;
 -- Recheck review authority against the current principal without exposing
 -- credentials, memberships or other Hub tables to the portal owner.
 CREATE OR REPLACE FUNCTION public.commerce_authorized(actor_name text,op text) RETURNS boolean

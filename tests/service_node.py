@@ -10,6 +10,7 @@ from xboard import relay
 from isolated import local_engine
 from service_center import fixture, pull
 from lab import req
+from commerce import write
 
 image = "python:3.12.11-slim-bookworm"
 docker = local_engine()
@@ -223,6 +224,42 @@ def run(stack):
         time.sleep(0.5)
     assert int(measured["used"]) > 0
     print("PASS real client traffic reached the owned service meter")
+    path = "customers/" + uid
+
+    def control(action):
+        current = req("/commerce/" + path)["customer"]
+        write(path + "/" + action, dict(expected=current["revision"]))
+
+    live = subprocess.Popen(
+        docker + ["exec", "-i", name, "python", "/lab/stream.py", "19911"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    ping()
+    start = time.monotonic()
+    control("freeze")
+    pull(reset["url"], 404)
+    for _ in range(50):
+        if not connected(19911):
+            break
+        time.sleep(0.25)
+    else:
+        raise AssertionError("frozen login still active")
+    live.stdin.write(b"probe\n")
+    live.stdin.flush()
+    assert live.wait(timeout=6) != 0 and live.stdout.readline() == b""
+    stopped = round(time.monotonic() - start, 2)
+    assert not connected(19911)
+    control("unfreeze")
+    assert pull(reset["url"])
+    for _ in range(50):
+        if connected(19911):
+            break
+        time.sleep(0.25)
+    else:
+        raise AssertionError("valid entitlement not restored")
+    print("PASS live freeze cutoff and restore seconds to cutoff", stopped)
     print(
         "PASS real node and client, persistent stream survives token rotation and closes on credential reset, old login fails and new login works, sync seconds",
         round(elapsed, 2),

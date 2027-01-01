@@ -6,6 +6,9 @@ SELECT jsonb_build_object(
    SELECT n.id FROM nodes n
    WHERE (n.id=ANY(b.nodes) OR n.grp=ANY(b.groups) OR b.id=ANY(n.applied_ids))
      AND (n.ack_at IS NULL OR n.ack_at<$2 OR n.ack_at<b.changed OR
+       (b.id=ANY(n.applied_ids) AND (n.kernel_running IS NOT TRUE OR
+          n.credential_proofs->>b.id::text IS DISTINCT FROM
+          encode(sha256(convert_to('hub-applied:'||b.id||':'||b.credential,'UTF8')),'hex'))) OR
        (b.id=ANY(n.applied_ids)) IS DISTINCT FROM
        (b.active AND NOT n.revoked AND n.enabled AND n.ready AND (n.id=ANY(b.nodes) OR n.grp=ANY(b.groups))))
    ORDER BY n.id))

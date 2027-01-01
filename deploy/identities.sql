@@ -44,7 +44,7 @@ SELECT format('ALTER %s public.%I OWNER TO hub_owner',
  'usage','resets','metric_1h','archive_cursors','incidents','quota_events','file_transfers',
  'transfer_steps','upgrades','monitor_settings','command_keys','live_events','display_grants',
  'routing_sources','routing_versions','routing_files','routing_history','routing_plans',
- 'routing_links','balances','entitlements') \gexec
+ 'routing_links','billing_window','balances','entitlements') \gexec
 ALTER DEFAULT PRIVILEGES FOR ROLE hub_owner,portal_owner REVOKE ALL ON FUNCTIONS FROM PUBLIC,portal_runtime,hub_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE hub_owner,portal_owner REVOKE ALL ON TABLES FROM PUBLIC,portal_runtime,hub_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE hub_owner,portal_owner REVOKE ALL ON SEQUENCES FROM PUBLIC,portal_runtime,hub_app;

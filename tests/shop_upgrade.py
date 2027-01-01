@@ -80,8 +80,8 @@ def branch():
         assert sql("SELECT dispatched_at FROM portal.refunds") == marker
     current = sql(history).splitlines()
     hub_after = sql(hub_history).splitlines()
-    assert len(hub_after) == 18 and hub_after[:17] == hub_before
-    assert len(current) == 29 and current[:version] == before
+    assert len(hub_after) == 19 and hub_after[:17] == hub_before
+    assert len(current) == 30 and current[:version] == before
     assert sql("SELECT revoked FROM portal.sessions WHERE device='legacy'") == "t"
     assert (
         sql(

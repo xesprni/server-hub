@@ -83,6 +83,8 @@ def shop_denials(sql):
             "SELECT * FROM portal.payment_channels",
             "SELECT * FROM portal.resolutions",
             "SELECT * FROM portal.inbox_items",
+            "SELECT * FROM portal.suspended_services",
+            "SELECT * FROM public.billing_window",
             "SELECT * FROM portal.announcements",
             "UPDATE portal.customer_services SET paused=false",
             "SELECT portal.service_view(null)",
