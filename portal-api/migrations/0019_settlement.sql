@@ -55,12 +55,17 @@ BEGIN
       AND i.reference=f->>'reference' AND (
         (o.status IN ('pending','processing') AND i.state IN ('pending','canceling','confirming'))
         OR (o.status='review' AND i.state='review' AND i.note='reconciling' AND ch.kind<>'wise'))
-      AND NOT EXISTS(SELECT FROM payment_exceptions WHERE order_id=o.id AND amount>0)
+      AND NOT EXISTS(SELECT FROM payment_exceptions WHERE order_id=o.id AND amount>0 AND resolved_at IS NULL)
       AND NOT EXISTS(SELECT FROM wise_reviews WHERE order_id=o.id AND state='proposed') THEN
        PERFORM close_unpaid(o,decision);
        RETURN decision;
    END IF;
-   IF amount_due=0 THEN RETURN 'superseded'; END IF;
+   IF amount_due=0 THEN
+      IF o.paid_at IS NULL AND o.status IN ('pending','processing') AND
+        EXISTS(SELECT FROM payment_exceptions WHERE order_id=o.id AND amount>0 AND resolved_at IS NULL)
+      THEN RETURN payment_review(o.id); END IF;
+      RETURN 'superseded';
+   END IF;
    -- A non-zero transfer on a failed invoice still requires reconciliation.
  END IF;
  IF decision IS DISTINCT FROM 'paid' THEN issue='review';
@@ -88,6 +93,10 @@ BEGIN
     RETURN issue;
  END IF;
  PERFORM mark_paid(o,source_id,jsonb_build_object('manual',manual,'at',f->>'at','return_ref',f->>'return_ref'));
+ UPDATE payment_exceptions ex SET resolved_at=clock_timestamp()
+ FROM payment_channels original WHERE original.id=ex.channel_id AND ex.transaction_id=source_id
+   AND ex.resolved_at IS NULL AND (ex.order_id IS NULL OR ex.order_id=o.id)
+   AND (original.kind,original.environment,original.merchant)=(ch.kind,ch.environment,ch.merchant);
  RETURN 'settled';
 END $$;
 

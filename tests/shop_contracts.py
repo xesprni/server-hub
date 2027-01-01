@@ -354,6 +354,8 @@ for late in [False, True]:
     prior = wallet()
     pending = order(dict(renew, channel="wise", wallet="25"))
     ready(pending)
+    simulate(pending, "manual")
+    done(pending, "review")
     review = proposal(pending, str(uuid4()))
     current = admin_order(pending)
     if late:
@@ -395,3 +397,6 @@ test_rollback(order, single, wait, admin_order, done)
 from shop_locks import verify_locks
 
 verify_locks(user, paid)
+from shop_hooks import verify_hooks
+
+verify_hooks(order, ready, combo, send, done)

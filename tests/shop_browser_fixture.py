@@ -1,4 +1,5 @@
 """Only the loopback browser regression invokes this isolated SQL fixture."""
+
 from portal_db import sql
 from uuid import UUID, uuid4
 import os
@@ -6,7 +7,9 @@ import sys
 
 assert os.environ["TEST_SHOP"] == "disposable"
 customer = UUID(sys.argv[1])
-assert sql("SELECT count(*) FROM portal.payment_channels WHERE environment='live'") == "0"
+assert (
+    sql("SELECT count(*) FROM portal.payment_channels WHERE environment='live'") == "0"
+)
 if sys.argv[2:] == ["legacy"]:
     sql(f"UPDATE portal.sessions SET shop_proof=NULL WHERE customer_id='{customer}'")
 else:

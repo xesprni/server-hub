@@ -261,8 +261,14 @@ BEGIN
        IF decision<>'settled' THEN RAISE EXCEPTION 'duplicate receipt' USING ERRCODE='P4014'; END IF;
      END IF;
      IF op='wise.reject' THEN
-       IF EXISTS(SELECT FROM payment_exceptions WHERE order_id=o.id AND amount>0
-         AND cause<>'review' AND resolved_at IS NULL) THEN
+       -- A synthetic manual-review notification carries no credited
+       -- transfer. Never discard a real paid fact on proposal rejection.
+       IF ch.environment='sandbox' THEN
+          UPDATE payment_exceptions SET resolved_at=clock_timestamp()
+          WHERE order_id=o.id AND cause='review' AND resolved_at IS NULL
+            AND coalesce(evidence->>'state','review')='review';
+       END IF;
+       IF EXISTS(SELECT FROM payment_exceptions WHERE order_id=o.id AND amount>0 AND resolved_at IS NULL) THEN
          UPDATE orders SET revision=revision+1 WHERE id=o.id;
          UPDATE payment_intents SET note='reconciling' WHERE id=i.id;
        ELSIF i.quote_until<=now() THEN

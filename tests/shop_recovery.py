@@ -20,6 +20,12 @@ assert req("/commerce/customers/" + uid)["customer"]["wallet_version"] == 0
 adjust = "customers/" + uid + "/adjust"
 write(adjust, dict(direction="credit", expected=0, minor="800"))
 write(adjust, dict(direction="credit", expected=0, minor="800"), status=409)
+assert (
+    json.loads(
+        write(adjust, dict(direction="debit", expected=1, minor="801"), status=409)
+    )["code"]
+    == "insufficient_funds"
+)
 assert req("/commerce/customers/" + uid)["customer"]["wallet_version"] == 1
 
 
@@ -247,7 +253,8 @@ print(
 for index, actual in enumerate([98, 103, None]):
     ref = str(900 + index)
     oid, pi, ch = fixture("wise", "pending", True, ref)
-    refund(oid, 50, 409)
+    assert json.loads(refund(oid, 50, 409))["code"] == "external_share"
+    assert json.loads(refund(oid, 101, 409))["code"] == "refund_limit"
     assert balance() == (900, 0) and not detail(oid)["refunds"]
     rid = refund(oid)["operation_id"]
     j = claim()
