@@ -209,7 +209,13 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
               onClick={() => {
                 if (save.reset()) {
                   set(k);
-                  change(refund?.observed ? dollars(refund.observed) : "");
+                  change(
+                    refund && o.channel !== "wise"
+                      ? dollars(refund.external)
+                      : refund?.observed
+                        ? dollars(refund.observed)
+                        : "",
+                  );
                 }
               }}
             >
@@ -233,7 +239,8 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
                   : {
                       action,
                       refund_id: refund?.id,
-                      external_id: f.get("external_id") || undefined,
+                      external_id:
+                        String(f.get("external_id") ?? "").trim() || undefined,
                       observed: post ? cents(observed) : undefined,
                     }),
               }),
@@ -260,10 +267,15 @@ export function Resolution({ o, done }: { o: Order; done: () => void }) {
                 inputMode="decimal"
                 value={observed}
                 onChange={(e) => change(e.target.value)}
-                readOnly={!!refund?.observed}
+                readOnly={o.channel !== "wise" || !!refund?.observed}
               />
               <small>
-                {txt("核销差额", "Write-off")} {diff}
+                {o.channel === "wise"
+                  ? txt("核销差额", "Write-off") + " " + diff
+                  : txt(
+                      "须与外部退款金额一致，不允许手续费差额",
+                      "The external amount must match. No fee difference is allowed.",
+                    )}
               </small>
             </label>
           )}

@@ -59,3 +59,27 @@ for (const method of ["GET", "HEAD", "POST"]) {
       });
   }
 }
+
+for (const status of [404, 502, 200])
+  test("discard upstream body " + status, async () => {
+    let canceled = false;
+    const origin = "https://console.example.invalid";
+    const response = await edge.fetch(new Request(origin + "/assets/test.js"), {
+      HUB_ORIGIN: origin,
+      MONITOR_ORIGIN: origin,
+      ASSETS: {
+        fetch: () =>
+          new Response(
+            new ReadableStream({
+              cancel() {
+                canceled = true;
+                throw Error("closed");
+              },
+            }),
+            { status, headers: { "content-type": "text/html" } },
+          ),
+      },
+    });
+    assert.equal(response.status, status === 502 ? 503 : 404);
+    assert(canceled);
+  });

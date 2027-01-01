@@ -1,3 +1,4 @@
+import { whenVisible } from "../hooks/visible";
 import { createPortal } from "react-dom";
 import { useEffect, useState, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -94,8 +95,7 @@ function Detail({
       refresh();
       return;
     }
-    const timer = setTimeout(() => set((v) => v + 1), 1200);
-    return () => clearTimeout(timer);
+    return whenVisible(() => set((v) => v + 1), 1200);
   }, [o, revision, tick, error]);
   const canceling = sent || o?.payment === "canceling";
   const cancel = async () => {
@@ -170,10 +170,11 @@ function History({
   const [filter, set] = useState(""),
     [offset, page] = useState(0),
     { t, lang } = useI18n();
+  const [retry, again] = useState(0);
   const path = ledger ? "/wallet/ledger?kind=" : "/orders?status=";
   const { data, error } = useData<(Entry | Order)[]>(
     path + filter + "&offset=" + offset,
-    rev,
+    rev + retry,
   );
   return (
     <section className="panel history">
@@ -219,7 +220,7 @@ function History({
         </select>
       </div>
       {error ? (
-        <Problem code={error} />
+        <Problem code={error} retry={() => again((n) => n + 1)} />
       ) : !data ? (
         <Loading />
       ) : !data.length ? (

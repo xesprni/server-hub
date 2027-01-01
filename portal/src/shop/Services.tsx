@@ -1,3 +1,4 @@
+import { whenVisible } from "../hooks/visible";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Layers, ArrowUpRight } from "lucide-react";
@@ -29,18 +30,28 @@ export default function Services() {
   const { t, lang } = useI18n(),
     [offset, page] = useState(0),
     [tick, refresh] = useState(0);
-  const { data: services, error } = useData<Service[]>(
-    "/services?offset=" + offset,
-    tick,
-  );
+  const {
+    data: services,
+    error,
+    revision,
+  } = useData<Service[]>("/services?offset=" + offset, tick);
   const pending = useData<Order[]>("/orders?status=paid", tick);
   useEffect(() => {
-    if (pending.data?.length) {
-      const timer = setTimeout(() => refresh(tick + 1), 4000);
-      return () => clearTimeout(timer);
-    }
-  }, [pending.data, tick]);
-  if (error || pending.error) return <Problem code={error ?? pending.error} />;
+    if (
+      !error &&
+      pending.data?.length &&
+      pending.revision === tick &&
+      revision === tick
+    )
+      return whenVisible(() => refresh(tick + 1), 4000);
+  }, [pending.data, pending.revision, revision, error, tick]);
+  if (error || pending.error)
+    return (
+      <Problem
+        code={error ?? pending.error}
+        retry={() => refresh((n) => n + 1)}
+      />
+    );
   if (!services || !pending.data) return <Loading />;
   return (
     <section className="frame page-space shop">

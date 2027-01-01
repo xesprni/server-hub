@@ -70,11 +70,15 @@ export default {
       );
       if (
         result.status === 404 ||
-        (asset && result.headers.get("content-type")?.includes("text/html"))
-      )
+        (result.ok && asset && result.headers.get("content-type")?.includes("text/html"))
+      ) {
+        result.body?.cancel().catch(() => {});
         return error(404, "Not found");
-      if (!result.ok && result.status !== 304)
+      }
+      if (!result.ok && result.status !== 304) {
+        result.body?.cancel().catch(() => {});
         return error(503, "Assets unavailable");
+      }
       return secure(result, csp, asset && /-[\w-]{8,}\./.test(path));
     } catch {
       return error(503, "Assets unavailable");
