@@ -1,0 +1,13 @@
+{
+  "tag": "ja",
+  "name": "日本語",
+  "english": "Japanese",
+  "short": "JA",
+  "dir": "ltr",
+  "region": "asia",
+  "fallback": [
+    "en",
+    "zh-CN"
+  ],
+  "aliases": []
+}

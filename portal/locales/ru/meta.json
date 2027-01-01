@@ -1,0 +1,13 @@
+{
+  "tag": "ru",
+  "name": "Русский",
+  "english": "Russian",
+  "short": "RU",
+  "dir": "ltr",
+  "region": "west",
+  "fallback": [
+    "en",
+    "zh-CN"
+  ],
+  "aliases": []
+}

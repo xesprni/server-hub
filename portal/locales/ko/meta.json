@@ -1,0 +1,13 @@
+{
+  "tag": "ko",
+  "name": "한국어",
+  "english": "Korean",
+  "short": "KO",
+  "dir": "ltr",
+  "region": "asia",
+  "fallback": [
+    "en",
+    "zh-CN"
+  ],
+  "aliases": []
+}
