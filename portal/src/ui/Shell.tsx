@@ -1,3 +1,5 @@
+import { BellCount, Recent } from "../account/Inbox";
+import { Namespace } from "./Boundary";
 import { Empty } from "./Empty";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -225,7 +227,7 @@ export function Header({ standalone }: { standalone: boolean }) {
                 aria-label={t("messages")}
                 onClick={() => open("messages")}
               >
-                <Bell />
+                {profile ? <BellCount key={profile.id} /> : <Bell />}
               </button>
             </>
           )}
@@ -271,6 +273,10 @@ export function Header({ standalone }: { standalone: boolean }) {
         <Panel title={t(panel)} close={close}>
           {panel === "language" ? (
             <Languages close={close} />
+          ) : panel === "messages" && profile ? (
+            <Namespace name="inbox">
+              <Recent key={profile.id} close={close} />
+            </Namespace>
           ) : panel === "messages" ? (
             <div className="mini">
               <p>{t("messagesText")}</p>

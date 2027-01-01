@@ -48,5 +48,7 @@
   "freeze": "アカウント凍結",
   "unfreeze": "凍結解除",
   "revoked": "セッション終了",
-  "changed": "パスワード変更済み"
+  "changed": "パスワード変更済み",
+  "access_rotate": "リンクを再発行",
+  "access_reset": "接続認証情報を再発行"
 }

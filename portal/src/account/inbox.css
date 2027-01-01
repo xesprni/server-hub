@@ -1,0 +1,129 @@
+.tools button:has(.bell-count) {
+  position: relative;
+}
+.bell-count {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: -3px;
+  display: grid;
+  place-items: center;
+  min-inline-size: 18px;
+  block-size: 18px;
+  background: #254be2;
+  color: white;
+  padding-inline: 3px;
+  font-size: 10px;
+  border: 1px solid var(--surface);
+  border-radius: 30px;
+  font-variant-numeric: tabular-nums;
+}
+.inbox,
+.recent-mail,
+.mail-list,
+.mail-panel {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.inbox > header,
+.mail-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.inbox > header {
+  justify-content: space-between;
+}
+.mail-tabs button {
+  border-radius: 40px;
+  padding: 10px 14px;
+  font-weight: 600;
+  font-size: 0.87rem;
+}
+.mail-tabs [aria-pressed="true"] {
+  background: var(--cta);
+  color: var(--on);
+}
+.inbox-pages {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 24px;
+  align-items: start;
+}
+.mail-list,
+.recent-mail {
+  gap: 5px;
+}
+.mail-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  text-align: start;
+  border-radius: 16px;
+  padding: 15px;
+  background: var(--subtle);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.mail-row i {
+  inline-size: 8px;
+  block-size: 8px;
+  background: transparent;
+  flex: none;
+  border-radius: 50%;
+}
+.mail-row small {
+  display: block;
+  color: var(--muted);
+  margin-block-start: 6px;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.mail-row[data-unread="true"] {
+  font-weight: 700;
+}
+.mail-row[data-unread="true"] i {
+  background: var(--accent);
+}
+.mail-row:is([aria-pressed="true"], :hover) {
+  background: var(--tint);
+  color: var(--accent);
+}
+.mail-panel,
+.mail-placeholder {
+  min-block-size: 260px;
+  overflow-wrap: anywhere;
+}
+.mail-panel p {
+  white-space: pre-wrap;
+}
+.mail-placeholder {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 16px;
+  color: var(--muted);
+}
+.mail-placeholder svg {
+  inline-size: 34px;
+  block-size: 34px;
+}
+.mail-panel .primary {
+  justify-self: start;
+}
+.mail-panel .mail-back {
+  display: none;
+}
+@media (max-width: 720px) {
+  .inbox-pages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inbox-pages[data-open="true"] .mail-list,
+  .mail-placeholder.panel {
+    display: none;
+  }
+  .mail-panel .mail-back {
+    display: flex;
+  }
+}

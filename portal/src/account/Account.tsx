@@ -1,11 +1,11 @@
-import { page } from "../ui/Boundary";
+import { page, Namespace } from "../ui/Boundary";
 import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { BadgeCheck } from "lucide-react";
 import { usePortal } from "../ui/session";
 import { languages, useI18n } from "../i18n";
 import { message, change, type Profile } from "../hooks/useData";
-import { Empty } from "../ui/Empty";
+const Inbox = page("Inbox", () => import("./Inbox"));
 import "./account.css";
 import "../ui/fields.css";
 const Security = page("Security", () => import("./Security"));
@@ -91,7 +91,10 @@ function Preferences({ p }: { p: Profile }) {
 }
 export default function Account({ profile: p }: { profile: Profile }) {
   const { t } = useI18n(),
-    path = useLocation().pathname;
+    { pathname: path, search } = useLocation();
+  const inbox =
+    path === "/account/messages" ||
+    new URLSearchParams(search).get("tab") === "inbox";
   return (
     <div className="account frame">
       <header>
@@ -106,7 +109,16 @@ export default function Account({ profile: p }: { profile: Profile }) {
           <NavLink
             key={k}
             end
-            to={k === "profile" ? "/account" : "/account/" + k}
+            className={({ isActive }) =>
+              (k === "messages" ? inbox : isActive && !inbox) ? "active" : ""
+            }
+            to={
+              k === "profile"
+                ? "/account"
+                : k === "messages"
+                  ? "/account?tab=inbox"
+                  : "/account/" + k
+            }
           >
             {t(k)}
           </NavLink>
@@ -114,8 +126,10 @@ export default function Account({ profile: p }: { profile: Profile }) {
       </nav>
       {path === "/account/security" ? (
         <Security profile={p} />
-      ) : path === "/account/messages" ? (
-        <Empty area="messages" />
+      ) : inbox ? (
+        <Namespace name="inbox">
+          <Inbox />
+        </Namespace>
       ) : (
         <Preferences p={p} />
       )}

@@ -48,5 +48,7 @@
   "freeze": "账户已冻结",
   "unfreeze": "账户已解冻",
   "revoked": "已撤销设备会话",
-  "changed": "密码已更改"
+  "changed": "密码已更改",
+  "access_rotate": "重置订阅链接",
+  "access_reset": "重置节点凭据"
 }

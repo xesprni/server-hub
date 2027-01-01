@@ -48,5 +48,7 @@
   "freeze": "Account frozen",
   "unfreeze": "Account unfrozen",
   "revoked": "Session revoked",
-  "changed": "Password changed"
+  "changed": "Password changed",
+  "access_rotate": "Subscription link reset",
+  "access_reset": "Node credentials reset"
 }

@@ -48,5 +48,7 @@
   "freeze": "帳戶已凍結",
   "unfreeze": "帳戶已解凍",
   "revoked": "已撤銷裝置工作階段",
-  "changed": "密碼已變更"
+  "changed": "密碼已變更",
+  "access_rotate": "重設訂閱連結",
+  "access_reset": "重設節點憑證"
 }

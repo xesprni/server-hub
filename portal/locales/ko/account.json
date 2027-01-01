@@ -48,5 +48,7 @@
   "freeze": "계정 정지",
   "unfreeze": "계정 정지 해제",
   "revoked": "세션 종료",
-  "changed": "비밀번호 변경됨"
+  "changed": "비밀번호 변경됨",
+  "access_rotate": "구독 링크 재발급",
+  "access_reset": "노드 인증 정보 재설정"
 }
