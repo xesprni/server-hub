@@ -153,3 +153,25 @@ impl Gateway for Stripe {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_refund_keeps_its_key_across_claims() {
+        let client = transport(false).unwrap();
+        let id = Uuid::new_v4().to_string();
+        for _ in 0..2 {
+            let job = json!({"job":"refund","channel":{"merchant":"test"},"refund":id,"lease":Uuid::new_v4()});
+            let c = Context {
+                client: &client,
+                key: "",
+                job: &job,
+                callback: "",
+                origin: "",
+            };
+            let req = request(&c, "refunds", true).unwrap().build().unwrap();
+            assert_eq!(req.headers()["idempotency-key"], format!("{id}-refund"));
+        }
+    }
+}

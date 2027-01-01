@@ -77,6 +77,10 @@ impl Worker {
             "poll" | "expire" | "cancel" | "event" => provider.lookup(&c).await,
             "refund" if self.mode == "live" && j["dispatched"] == false => {
                 let reference = provider.prepare_return(&c).await?;
+                if reference.is_object() {
+                    // Provider lookup already determined the return status.
+                    return Ok(reference);
+                }
                 let mut permit = j.clone();
                 permit["job"] = json!("dispatch");
                 if db::finish(&self.db, &permit, json!({"external_id":reference})).await?

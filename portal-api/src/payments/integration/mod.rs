@@ -94,3 +94,25 @@ fn remote(base: &str, path: &str) -> Result<url::Url> {
     check(root.origin() == url.origin())?;
     Ok(url)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    #[tokio::test]
+    async fn transient_and_rejected_responses() {
+        for status in [403, 408, 429, 500, 503] {
+            let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}/", socket.local_addr().unwrap());
+            let server = tokio::spawn(async move {
+                let (mut stream, _) = socket.accept().await.unwrap();
+                let mut buffer = [0u8; 1024];
+                assert!(stream.read(&mut buffer).await.unwrap() > 0);
+                stream.write_all(format!("HTTP/1.1 {status} Test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+            });
+            let result = read(transport(true).unwrap().get(url)).await;
+            assert_eq!(matches!(result, Err(Error::Unavailable)), status != 403);
+            server.await.unwrap();
+        }
+    }
+}

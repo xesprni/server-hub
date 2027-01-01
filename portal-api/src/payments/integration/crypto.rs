@@ -128,34 +128,50 @@ impl Gateway for Crypto {
         Ok(fact)
     }
     async fn prepare_return(&self, c: &Context<'_>) -> Result<V> {
-        Ok(json!(field(c.job, "external_id")?))
+        // A failed read has not dispatched money. It can safely be retried.
+        // Record the dispatch permit only after checking the original payer.
+        let result = inspect_return(c).await?;
+        if result["state"] == "ready" {
+            Ok(result["external_id"].clone())
+        } else {
+            Ok(result)
+        }
     }
     async fn refund(&self, c: &Context<'_>) -> Result<V> {
+        if c.job["dispatched"] != false {
+            return inspect_return(c).await;
+        }
         let id = field(c.job, "external_id")?;
-        let details = invoke(c, "/info", json!({"uuid":id})).await?;
-        validate(c, &details)?;
-        check(details["uuid"] == id && details["txid"] == c.job["transaction"])?;
-        let state = match field(&details, "payment_status")? {
-            "refund_paid" => "succeeded",
-            "refund_process" => "pending",
-            "refund_fail" => "failed",
-            "paid" if c.job["refund_minor"] == c.job["amount"] && c.job["dispatched"] == false => {
-                // Only an independently verified source address may receive a return.
-                let address = field(&c.job["receipt"], "return_ref")?;
-                check(shared::id(address) && details["from"] == address)?;
-                invoke(
-                    c,
-                    "/refund",
-                    json!({"uuid":id,"address":address,"is_subtract":true}),
-                )
-                .await?;
-                "pending"
-            }
-            "paid" if c.job["dispatched"] == true => "pending",
-            _ => "review",
-        };
-        Ok(json!({"state":state,"external_id":id}))
+        check(c.job["refund_external"] == id)?;
+        let address = field(&c.job["receipt"], "return_ref")?;
+        invoke(
+            c,
+            "/refund",
+            json!({"uuid":id,"address":address,"is_subtract":true}),
+        )
+        .await?;
+        Ok(json!({"state":"pending","external_id":id}))
     }
+}
+async fn inspect_return(c: &Context<'_>) -> Result<V> {
+    let id = field(c.job, "external_id")?;
+    check(c.job["refund_minor"] == c.job["amount"])?;
+    let details = invoke(c, "/info", json!({"uuid":id})).await?;
+    validate(c, &details)?;
+    check(details["uuid"] == id && details["txid"] == c.job["transaction"])?;
+    let state = match field(&details, "payment_status")? {
+        "refund_paid" => "succeeded",
+        "refund_process" => "pending",
+        "refund_fail" => "failed",
+        "paid" if c.job["dispatched"] == false => {
+            let address = field(&c.job["receipt"], "return_ref")?;
+            check(shared::id(address) && details["from"] == address)?;
+            "ready"
+        }
+        "paid" => "pending",
+        _ => "review",
+    };
+    Ok(json!({"state":state,"external_id":id}))
 }
 
 #[cfg(test)]
