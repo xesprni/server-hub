@@ -98,7 +98,7 @@ async fn authorize(
         )?;
         Actor {
             name: link.owner.clone(),
-            role: String::new(),
+            role: "!fulfillment".into(),
             perms: vec!["routing".into(), "subscriptions".into()],
             groups: vec![plan.group.clone()],
             menus: vec![],

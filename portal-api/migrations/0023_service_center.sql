@@ -64,7 +64,7 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'not found' USING ERRCODE='P4004'; END IF;
  info=service_view(s);
  IF info->>'status' NOT IN ('active','soon') OR info->>'allowed'<>'true' OR info->>'available'<>'true'
-   OR info->>'locked'='true' OR (arg->>'mode'='smart' AND info->>'route'<>'mihomo')
+   OR info->>'locked'='true' OR (arg->>'mode'='smart' AND info->>'route' NOT IN ('mihomo','shadowrocket'))
  THEN RAISE EXCEPTION 'inactive' USING ERRCODE='P4003'; END IF;
  fingerprint=sha256(convert_to((arg-ARRAY['plain_hash','route_hash','issuance'])::text,'UTF8'));
  SELECT * INTO saved FROM shop_requests WHERE customer_id=c AND operation='access' AND command_key=idem;

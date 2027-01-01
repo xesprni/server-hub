@@ -70,6 +70,15 @@ pub(crate) async fn select(
     let inventory = tx.download_nodes().await?;
     let mut options = vec![];
     for g in grants {
+        // A managed subscription cannot be selected for a second operator
+        // link, which would survive rotation of its customer's two tokens.
+        if g.name
+            .strip_prefix("svc-")
+            .is_some_and(|v| v.parse::<uuid::Uuid>().is_ok())
+            && !(a.role == "!fulfillment" && a.name == g.name)
+        {
+            continue;
+        }
         if !visible(a, &g.groups, &g.nodes, &inventory) {
             continue;
         }

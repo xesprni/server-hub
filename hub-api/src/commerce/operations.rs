@@ -61,5 +61,14 @@ pub(super) async fn execute(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<V> 
         )?;
         v["command"] = json!(hash(cmd.idempotency.ok_or(BAD)?));
     }
-    repository::operate(tx, op, v, a).await
+    let mut result = repository::operate(tx, op, v, a).await?;
+    if op == "customers.services.read"
+        && (!a.can("subscriptions")
+            || !a.menus.is_empty() && !a.menus.iter().any(|m| m == "subscriptions"))
+    {
+        for row in result.as_array_mut().ok_or(DOWN)? {
+            row.as_object_mut().ok_or(DOWN)?.remove("subscription_id");
+        }
+    }
+    Ok(result)
 }

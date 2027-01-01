@@ -13,7 +13,7 @@ CREATE FUNCTION public.service_usage(sid uuid,sub bigint,lid bigint,grp_name tex
    'route',coalesce((SELECT p.spec->>'client' FROM routing_links l JOIN routing_plans p ON p.id=l.plan
     WHERE l.id=lid AND l.owner=b.name AND l.subscription=b.id AND l.kind='merged'
      AND p.grp=grp_name AND p.enabled AND p.revision=plan_rev AND NOT p.spec ? 'proxyGroups'
-     AND p.spec->>'groupSubscription' IS NULL AND p.spec->>'client' IN ('mihomo','surge')
+     AND p.spec->>'groupSubscription' IS NULL AND p.spec->>'client' IN ('mihomo','shadowrocket')
      AND NOT EXISTS(SELECT FROM jsonb_array_elements(p.spec->'sources') item WHERE NOT EXISTS(
        SELECT FROM routing_sources x WHERE x.id=(item->>'id')::bigint AND x.enabled AND NOT x.deleted
         AND NOT x.draft AND x.active<>'' AND x.grp IN ('*',grp_name)))),''))
