@@ -26,6 +26,34 @@ await call("/api/node-groups", {
   slug: code + "-extra",
   member_ids: [extra.id],
 });
+const foreign = await call("/nodes", {
+  name: code + "-CA",
+  grp: code + "-roster",
+  address: "192.0.2.162",
+  port: 8443,
+});
+for (const [n, running] of [
+  [extra, true],
+  [foreign, false],
+]) {
+  await call("/api/server/report", {
+    node_id: n.id,
+    token: n.key,
+    metrics: { hub_users: [], kernel_status: running },
+  });
+}
+const foreignGroup = await call("/api/node-groups", {
+  slug: code + "-cross",
+  name: code + " distinct group",
+  member_ids: [foreign.id],
+});
+const defaults = (await call("/routing/plans"))[0];
+const cross = await call("/api/subscriptions", {
+  display_name: code + " cross",
+  delivery_mode: "routing",
+  routing_plan_id: defaults.id,
+  node_group_ids: [foreignGroup.id],
+});
 const b = await launch();
 const errors = [];
 function watch(p) {
@@ -66,6 +94,10 @@ try {
   const card = p.locator("article.nx-card").filter({ hasText: name });
   await card.waitFor();
   await btn("编辑", card).click();
+  assert.equal(
+    (await dialog.locator("input[type=color]").boundingBox()).width,
+    36,
+  );
   await btn("混合", dialog).click();
   await dialog.getByLabel("名称关键词").fill("JP");
   await btn("保存分组", dialog).click();
@@ -79,10 +111,37 @@ try {
   for (const action of ["从分组移出", "批量加入分组"]) {
     await rows.first().getByRole("checkbox").check();
     await p.getByLabel("目标分组").selectOption(String(created.id));
+    const pre = await call("/api/node-groups/" + created.id);
+    const posting = p.waitForRequest(
+      (r) => r.url().endsWith("/members/batch") && r.method() === "POST",
+    );
     await btn(action).click();
+    assert.equal((await posting).postDataJSON().revision, pre.revision);
     await btn(action).waitFor({ state: "detached" });
+    await p.waitForFunction(
+      ([label, add]) =>
+        document
+          .querySelector(".nx-table tbody tr")
+          ?.innerText.includes(label) === add,
+      [name, action === "批量加入分组"],
+    );
   }
   console.log("PASS node list selection, create, hybrid match, remove and add");
+  await p.goto(site + "/subscriptions/" + cross.id);
+  await btn("测试返回").click();
+  await p.getByText(/HTTP 200.*1 个节点.*[1-9]\d* 条规则/).waitFor();
+  const signed = await call(
+    "/api/subscriptions/" +
+      cross.id +
+      "/delivery?mode=routing&format=yaml&reveal=true",
+  );
+  assert(signed.link.startsWith(hub + "/routing/download/"));
+  const raw = await fetch(signed.link, { redirect: "error" });
+  assert.equal(raw.status, 200);
+  assert((await raw.text()).includes(code + "-CA"));
+  console.log(
+    "PASS authorized cross-business delivery, counters and signed download",
+  );
   await p.goto(site + "/routing");
   await p.locator(".st-editor").waitFor();
   await btn("新建 / 复制").click();
@@ -120,6 +179,11 @@ try {
   await btn("保留高优先项并禁用重复").click();
   await btn("一键将精细规则上移").click();
   await p.locator(".st-rule.warning").waitFor({ state: "detached" });
+  await p.getByLabel("域名或 IP").fill("API.ExAmPlE.OrG");
+  await p
+    .getByRole("status")
+    .filter({ hasText: /DOMAIN,api.example.org/i })
+    .waitFor();
   await btn("保存草稿").click();
   await p.getByText(/草稿已保存/).waitFor();
   await p.reload();
@@ -189,6 +253,7 @@ try {
   await waitClose();
   await btn("重试同步").click();
   await p.getByText(/重新确认凭据/).waitFor();
+  assert(await btn("已请求同步").isDisabled());
   await btn("重置节点凭据").click();
   assert(await btn("确认重置节点凭据", dialog).isDisabled());
   await p.keyboard.press("Escape");
@@ -211,6 +276,54 @@ try {
   console.log(
     "PASS shared create/edit wizard, coverage repair, quota, modes, masked preview, local QR, resync and delete protection",
   );
+  // A real reviewed Shadowrocket conversion yields limited delivery without
+  // any HTTP throttle. Do not treat this state as an upstream sync failure.
+  const native = (await call("/routing/sources")).items.find(
+    (x) => x.origin.adapter === "v2fly",
+  );
+  const limited = {
+    name: code + " reviewed",
+    group: defaults.group,
+    spec: {
+      client: "shadowrocket",
+      mode: "manual",
+      terminal: "Final",
+      sources: [
+        {
+          id: native.id,
+          items: [
+            {
+              path: "category-number-verification-cn",
+              target: "DIRECT",
+              enabled: true,
+            },
+          ],
+        },
+      ],
+    },
+  };
+  const checkLimited = () =>
+    call("/routing/preview", { ...limited, kind: "plan" });
+  const undecided = await checkLimited();
+  assert.equal(undecided.adaptations.pending.length, 1);
+  limited.spec.conversions = {
+    [undecided.adaptations.pending[0].id]: "DOMAIN,nisunit.10010.com",
+  };
+  limited.spec.accepted = (await checkLimited()).reviewProof;
+  const approved = await checkLimited();
+  assert.equal(approved.health.state, "limited");
+  const reviewed = await call("/routing/plans", {
+    ...limited,
+    versions: approved.versions,
+  });
+  await p.goto(site + "/routing?tab=rules&plan=" + reviewed.id);
+  await p.getByLabel("域名或 IP").fill("NISUNIT.10010.COM");
+  await p.getByText(/受限模式.*限流/).waitFor();
+  await p.getByRole("status").filter({ hasText: "DIRECT" }).waitFor();
+  assert.equal(await p.getByText("请先检查方案与上游同步状态").count(), 0);
+  console.log(
+    "PASS approved limited plan still simulates, with accurate restriction and throttle guidance",
+  );
   for (const theme of ["light", "dark"]) {
     const view = await open(b, admin, "/nodes", 1440, theme);
     watch(view);
@@ -231,6 +344,45 @@ try {
       ]) {
         await view.goto(site + page);
         await view.locator(sel).first().waitFor();
+        if (page === "/nodes") {
+          const state = async (s, label) =>
+            view
+              .locator(".nx-table tbody tr")
+              .filter({ hasText: code + s })
+              .getByText(label)
+              .evaluate((n) => getComputedStyle(n).color);
+          assert.notEqual(
+            await state("-SG", "在线"),
+            await state("-CA", "同步中"),
+          );
+        }
+        if (page === "/nodes?tab=groups") {
+          await btn("编辑", view.locator(".nx-card").first()).click();
+          const color = view.getByRole("dialog").locator("input[type=color]");
+          await color.waitFor();
+          assert.equal((await color.boundingBox()).width, 36);
+          await view.keyboard.press("Escape");
+          await view.getByRole("dialog").waitFor({ state: "detached" });
+        }
+        if (page === "/routing/sources" && width === 1440) {
+          const row = view
+            .locator(".rt-strip")
+            .filter({ hasText: "accelerated-domains.china.conf" })
+            .first();
+          const left = await row
+            .locator(".rt-bar > .rt-stack-sm")
+            .first()
+            .boundingBox();
+          const right = await row
+            .locator(".rt-bar > .rt-actions")
+            .first()
+            .boundingBox();
+          assert(
+            left.x + left.width <= right.x + 1 &&
+              right.y < left.y + left.height &&
+              left.y < right.y + right.height,
+          );
+        }
         const shape = await view.evaluate(async () => {
           await document.fonts.ready;
           const rail = document.querySelector(".rail-scroll"),
