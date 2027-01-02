@@ -177,7 +177,7 @@ mod tests {
 
     #[test]
     fn histories_are_separate_and_require_a_clean_prefix() {
-        for (chain, count) in [(&HUB, 21), (&PORTAL, 32)] {
+        for (chain, count) in [(&HUB, 23), (&PORTAL, 32)] {
             let mut rows: Vec<_> = chain
                 .migrator
                 .iter()

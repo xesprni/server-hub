@@ -79,6 +79,8 @@ fn replacement_expiry_and_lru() {
         doc: Arc::new(Document {
             body: "a".repeat(8),
             format: "x".into(),
+            node_count: 0,
+            rule_count: 0,
         }),
         digest: String::new(),
         pin: String::new(),

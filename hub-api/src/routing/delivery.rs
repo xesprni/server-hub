@@ -146,6 +146,8 @@ pub(super) async fn nodes(
     Ok(Document {
         body,
         format: fmt.into(),
+        node_count: record.nodes.len(),
+        rule_count: 0,
     })
 }
 async fn document(hub: &Hub, r: &V, redact: bool) -> Result<Document> {
@@ -166,14 +168,14 @@ pub(super) async fn probe(hub: &Hub, op: &str, _: &V, r: V) -> Result<V> {
     let started = std::time::Instant::now();
     let mut result = match document(hub, &r, preview).await {
         Ok(d) => {
-            let mut row = json!({"status":200,"bytes":d.body.len(),"format":d.format});
+            let mut row = json!({"status":200,"bytes":d.body.len(),"format":d.format,"node_count":d.node_count,"rule_count":d.rule_count});
             if preview {
                 row["preview"] = json!(d.body.chars().take(50000).collect::<String>())
             }
             row
         }
         Err(e) => {
-            json!({"status":if matches!(e.0,Failure::Busy|Failure::Unavailable){503}else{404}})
+            json!({"node_count":0,"rule_count":0,"status":if matches!(e.0,Failure::Busy|Failure::Unavailable){503}else{404}})
         }
     };
     result["elapsed_ms"] = json!(started.elapsed().as_millis());

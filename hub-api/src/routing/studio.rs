@@ -54,6 +54,26 @@ pub(super) async fn candidate(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<Pla
     validate_groups(tx, a, &p).await?;
     Ok(p)
 }
+pub(super) async fn nodes(tx: &Tx, a: &Actor, p: &Plan) -> Result<Vec<V>> {
+    let mut nodes = if let Some(subscription) = p.spec.group_subscription {
+        crate::billing::Roster::load(tx, [subscription])
+            .await?
+            .one(a, &p.group, Some(subscription))?
+            .nodes
+    } else if a.can("nodes") {
+        tx.studio_inventory(a)
+            .await?
+            .into_iter()
+            .filter(|n| n["ready"] == true)
+            // Do not invalidate a simulation because an unrelated heartbeat arrived.
+            .map(|n|json!({"id":n["id"],"name":n["name"],"region_code":n["region_code"],"group_ids":n["group_ids"]}))
+            .collect()
+    } else {
+        vec![]
+    };
+    proxy::restrict(&p.spec, &mut nodes);
+    Ok(nodes)
+}
 pub(super) async fn run(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     a.require("routing")?;
     let write = matches!(op, "routingPublish" | "routingDraft" | "routingRollback");
@@ -72,6 +92,12 @@ pub(super) async fn run(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         )?;
     }
     if op == "routingHistory" {
+        validate_groups(tx, a, &current).await?;
+        if !draft.is_null() {
+            let saved = plans::parse(a, &draft["body"])?;
+            ensure(saved.group == current.group, DENY)?;
+            validate_groups(tx, a, &saved).await?;
+        }
         let mut items = tx.plan_timeline(id).await?;
         if !items.iter().any(|r| r["revision"] == current.revision) {
             items.insert(
@@ -116,21 +142,16 @@ pub(super) async fn run(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         )?;
         return plans::edit(tx, a, &body, true).await;
     }
+    let mut nodes = nodes(tx, a, &p).await?;
+    if op == "routingSimulate" {
+        let outcome = outlets::live(tx, a, &p, &sources, prepare::status(&p, &sources)?).await?;
+        ensure(
+            matches!(outcome.health["state"].as_str(), Some("ready" | "limited")),
+            conflict("synchronize sources first"),
+        )?;
+        return prepare::simulation(&p, &sources, &nodes);
+    }
     let data = prepare::preview(&p, &sources)?;
-    let mut nodes = if let Some(subscription) = p.spec.group_subscription {
-        service::selection(tx, a, &p.group, Some(subscription))
-            .await?
-            .nodes
-    } else if a.can("nodes") {
-        tx.studio_inventory(a)
-            .await?
-            .into_iter()
-            .filter(|n| n["grp"] == p.group && n["ready"] == true)
-            .collect()
-    } else {
-        vec![]
-    };
-    proxy::restrict(&p.spec, &mut nodes);
     let graph = if p.spec.proxy_groups.is_some() {
         Some(proxy::resolve(
             &p.spec,
@@ -144,14 +165,6 @@ pub(super) async fn run(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     let supported = live.health["state"] != "blocked"
         && live.health["state"] != "pending"
         && live.health["state"] != "restricted";
-    if op == "routingSimulate" {
-        ensure(
-            graph.as_ref().is_none_or(|g| g.valid()),
-            conflict("check outlet coverage"),
-        )?;
-        ensure(supported, conflict("synchronize sources first"))?;
-        return inspector::simulate(&p.spec, &data, graph.as_ref(), string(v, "target")?);
-    }
     let preview = if supported
         && !nodes.is_empty()
         && graph.as_ref().is_none_or(|g| g.valid())

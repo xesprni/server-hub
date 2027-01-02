@@ -8,6 +8,8 @@ use combine::{Compiled, Segment};
 pub struct Document {
     pub body: String,
     pub format: String,
+    pub node_count: usize,
+    pub rule_count: usize,
 }
 fn shadow(line: &str) -> String {
     let line = line.replacen("IP-CIDR6,", "IP6-CIDR,", 1);
@@ -30,11 +32,15 @@ pub fn provider(segment: &Segment, mi: bool) -> Document {
     if mi {
         Document {
             format: "classical".into(),
+            node_count: 0,
+            rule_count: segment.lines.len(),
             body: yaml(&segment.lines),
         }
     } else {
         Document {
             format: "list".into(),
+            node_count: 0,
+            rule_count: segment.lines.len(),
             body: segment
                 .lines
                 .iter()
@@ -69,6 +75,8 @@ pub fn ad_module(spec: &Spec, url: &str) -> Result<Document> {
             "#!name=广告拦截\n#!desc=启用时拒绝广告请求，保留精确服务例外。关闭后沿用原有分流。\n\n[Rule]\nAND,((RULE-SET,{url}),(NOT,({guard}))),REJECT\n"
         ),
         format: "module".into(),
+        node_count: 0,
+        rule_count: 1,
     })
 }
 pub fn independent(compiled: &Compiled, spec: &Spec, format: &str) -> Result<Document> {
@@ -109,6 +117,8 @@ pub fn independent(compiled: &Compiled, spec: &Spec, format: &str) -> Result<Doc
     Ok(Document {
         body,
         format: format.into(),
+        node_count: 0,
+        rule_count: compiled.groups.iter().map(|s| s.lines.len()).sum(),
     })
 }
 
@@ -258,6 +268,8 @@ pub fn merged(
         Ok(Document {
             body: serde_yaml_ng::to_string(&cfg).map_err(|_| DOWN)?,
             format: "yaml".into(),
+            node_count: nodes.len(),
+            rule_count: limits.len(),
         })
     } else {
         let mut out =
@@ -312,6 +324,8 @@ pub fn merged(
         Ok(Document {
             body: out,
             format: "conf".into(),
+            node_count: nodes.len(),
+            rule_count: limits.len() + 1,
         })
     }
 }

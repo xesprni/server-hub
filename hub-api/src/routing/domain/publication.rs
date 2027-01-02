@@ -306,13 +306,8 @@ pub fn compile(spec: &Spec, inputs: Inputs) -> Result<Compiled> {
             groups.push(Segment { lines, ..segment });
         }
         let bundle = bundle::Bundle::linked(spec, sets, &inputs.addresses)?;
-        let mut lines = bundle.rules(spec, &layout.names[..policy.order.len()])?;
-        lines.push(if spec.client == "mihomo" {
-            format!("MATCH,{}", spec.terminal)
-        } else {
-            format!("FINAL,{},dns-failed", spec.terminal)
-        });
-        report["policy"] = json!({"rules":lines,"sets":counts});
+        report["policy"] =
+            bundle.policy(spec, &layout.names[..policy.order.len()], json!(counts))?;
         report["segments"] = json!(groups.len());
         report["original"] = json!(
             inputs

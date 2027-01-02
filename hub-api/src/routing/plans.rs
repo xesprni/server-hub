@@ -286,6 +286,9 @@ pub(super) async fn edit(tx: &Tx, a: &Actor, v: &V, edit: bool) -> Result<V> {
         p.revision = prior.revision;
     }
     studio::validate_groups(tx, a, &p).await?;
+    if edit {
+        domain::inspector::validate(&p.spec)?;
+    }
     let sources = resolve_sources(tx, a, &p).await?;
     ensure(v["versions"] == manifest(&sources), CONFLICT)?;
     let outcome = outlets::live(tx, a, &p, &sources, prepare::status(&p, &sources)?).await?;

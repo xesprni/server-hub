@@ -4,11 +4,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Spec {
-    #[serde(
-        rename = "node_group_ids",
-        default,
-        skip_serializing_if = "Vec::is_empty"
-    )]
+    #[serde(rename = "node_group_ids", default)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub node_group_ids: Vec<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distribution: Option<publication::Distribution>,
@@ -137,7 +134,8 @@ fn safe_domain(input: &str) -> bool {
 impl Custom {
     fn validate(&self) -> Result<()> {
         ensure(id(&self.id) && !shared::digest(&self.id), BAD)?;
-        let v = self.value.as_str();
+        let value = self.value.to_ascii_lowercase();
+        let v = value.as_str();
         let valid = match self.kind.as_str() {
             "DOMAIN" | "DOMAIN-SUFFIX" => {
                 safe_domain(v) && v.contains('.') && v.parse::<std::net::IpAddr>().is_err()
@@ -157,7 +155,7 @@ impl Custom {
         } else {
             &self.kind
         };
-        format!("{kind},{}", self.value)
+        format!("{kind},{}", self.value.to_ascii_lowercase())
     }
 }
 

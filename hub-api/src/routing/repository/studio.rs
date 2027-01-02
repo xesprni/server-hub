@@ -32,10 +32,14 @@ impl Tx {
         self.connection().execute(statement("INSERT INTO routing_revisions(plan,revision,body,editor) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",[num(p,"id")?.into(),num(p,"revision")?.into(),p.clone().into(),editor.into()])).await?;
         Ok(())
     }
-    pub(in crate::routing) async fn notify_bindings(&self, id: i64) -> Result<()> {
+    pub(in crate::routing) async fn clear_draft(&self, id: i64) -> Result<()> {
         drafts::Entity::delete_by_id(id)
             .exec(self.connection())
             .await?;
+        Ok(())
+    }
+    pub(in crate::routing) async fn notify_bindings(&self, id: i64) -> Result<()> {
+        self.clear_draft(id).await?;
         profiles::Entity::update_many()
             .filter(profiles::Column::RoutingPlanId.eq(id))
             .col_expr(

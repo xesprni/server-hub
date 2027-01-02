@@ -11,6 +11,7 @@ use crate::{
 pub(crate) use routes::routes;
 mod groups;
 mod panel;
+mod rebind;
 mod repository;
 mod service;
 struct Nodes;

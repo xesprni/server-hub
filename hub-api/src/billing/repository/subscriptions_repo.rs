@@ -75,6 +75,7 @@ impl Tx {
         }
     }
     pub(in crate::billing) async fn link(&self, id: i64, hash: String) -> Result<()> {
+        self.subscription(id).await?;
         self.connection().execute(statement("UPDATE routing_links SET enabled=false,revision=revision+1 WHERE id=(SELECT routing_link_id FROM subscription_profiles WHERE subscription_id=$1)",[id.into()])).await?;
         saved(
             Subs::update_many()
@@ -86,6 +87,7 @@ impl Tx {
         )
     }
     pub(in crate::billing) async fn credential(&self, id: i64, uuid: String) -> Result<()> {
+        self.subscription(id).await?;
         saved(
             Subs::update_many()
                 .col_expr(S::Credential, Expr::value(uuid))

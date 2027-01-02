@@ -8,7 +8,8 @@ import os, subprocess, sys, secrets
 docker, url = local_pg()
 base = Path(sys.argv[1]).resolve()
 latest = Path("target/debug/hub-api").resolve()
-automatic = sys.argv[2:] == ["--automatic"]
+automatic = sys.argv[2:] in (["--automatic"], ["--prior-workspace"])
+expected = "21" if sys.argv[2:] == ["--prior-workspace"] else "19"
 owner = os.environ["LAB_OWNER_URL"]
 assert (
     urlsplit(owner).hostname == "127.0.0.1"
@@ -88,7 +89,7 @@ def snapshot():
 
 migrate(base)
 source_count = sql("select count(*) from _sqlx_migrations")
-assert source_count == "19" if automatic else source_count in {"12", "15", "16"}
+assert source_count == expected if automatic else source_count in {"12", "15", "16"}
 key, report, sub = run_app(db, seed, base)
 original = snapshot()
 history = "SELECT version,checksum,installed_on,execution_time FROM _sqlx_migrations ORDER BY version"
@@ -99,7 +100,7 @@ if automatic:
     assert len(previous.splitlines()) == 32
 migrate(latest)
 migrate(latest)
-assert sql("select count(*) from _sqlx_migrations") == "21"
+assert sql("select count(*) from _sqlx_migrations") == "23"
 assert sql(history).splitlines()[: len(before)] == before
 assert sql("select count(*) from portal._sqlx_migrations") == "32"
 assert snapshot() == original
@@ -123,5 +124,5 @@ def check():
 run_app(db, check, latest)
 assert snapshot() == original
 print(
-    f"PASS migrations {source_count} -> 21 -> 21, upgraded and retained the same identity, task, subscription link, 444 bytes and one report via hub_app"
+    f"PASS migrations {source_count} -> 23 -> 23, upgraded and retained the same identity, task, subscription link, 444 bytes and one report via hub_app"
 )

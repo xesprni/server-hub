@@ -2,7 +2,6 @@
 //! order as the two renderers. A bare target has no UDP/port context.
 use super::*;
 use ipnet::IpNet;
-use std::net::IpAddr;
 
 fn suffix(host: &str, tail: &str) -> bool {
     host == tail || host.strip_suffix(tail).is_some_and(|s| s.ends_with('.'))
@@ -22,6 +21,12 @@ fn shadows(first: &Custom, next: &Custom) -> bool {
             .is_ok_and(|a| next.value.parse::<IpNet>().is_ok_and(|b| a.contains(&b))),
         _ => false,
     }
+}
+pub fn validate(spec: &Spec) -> Result<()> {
+    ensure(
+        conflicts(spec, None).is_empty(),
+        conflict("unresolved routing conflicts"),
+    )
 }
 pub fn conflicts(spec: &Spec, layout: Option<&proxy::Resolution>) -> Vec<V> {
     let mut out = vec![];
@@ -135,157 +140,4 @@ pub fn changes(a: &Plan, b: &Plan) -> Vec<V> {
     }
     out
 }
-fn matches_rule(rule: &str, host: &str, ip: Option<IpAddr>) -> bool {
-    let Some((kind, value)) = rule.split_once(',') else {
-        return false;
-    };
-    match kind {
-        "DOMAIN" if ip.is_none() => host == value,
-        "DOMAIN-SUFFIX" if ip.is_none() => suffix(host, value),
-        "DOMAIN-KEYWORD" if ip.is_none() => host.contains(value),
-        "DOMAIN-REGEX" if ip.is_none() => regex::RegexBuilder::new(value)
-            .size_limit(1 << 20)
-            .build()
-            .is_ok_and(|r| r.is_match(host)),
-        "IP-CIDR" | "IP-CIDR6" | "IP6-CIDR" => ip.is_some_and(|addr| {
-            value
-                .trim_end_matches(",no-resolve")
-                .parse::<IpNet>()
-                .is_ok_and(|net| net.contains(&addr))
-        }),
-        _ => false,
-    }
-}
-fn trace(layout: Option<&proxy::Resolution>, spec: &Spec, to: &str) -> Result<Vec<String>> {
-    let mut path = vec![proxy::exported(spec, to)?.to_string()];
-    if let Some(layout) = layout {
-        for _ in 0..8 {
-            let Some(row) = layout
-                .groups
-                .iter()
-                .find(|g| g["name"] == path[path.len() - 1])
-            else {
-                break;
-            };
-            if let Some(first) = row["ordered"][0].as_str() {
-                path.push(first.into());
-            } else {
-                break;
-            }
-        }
-    }
-    Ok(path)
-}
-pub fn simulate(
-    spec: &Spec,
-    data: &combine::Compiled,
-    layout: Option<&proxy::Resolution>,
-    input: &str,
-) -> Result<V> {
-    let host = input.trim_end_matches('.').to_ascii_lowercase();
-    let ip = host.parse::<IpAddr>().ok();
-    ensure(
-        ip.is_some()
-            || host.len() <= 253
-                && host.split('.').all(|label| {
-                    !label.is_empty()
-                        && label.len() <= 63
-                        && label
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                }),
-        BAD,
-    )?;
-    let policy = &data.report["policy"];
-    let locals = spec.rules.iter().filter(|r| r.enabled).count();
-    let custom = locals + spec.additions.iter().filter(|r| r.enabled).count();
-    let mut rules = vec![];
-    if let Some(lines) = policy["rules"].as_array() {
-        for (i, line) in lines.iter().enumerate() {
-            let rule = line
-                .as_str()
-                .ok_or(DOWN)?
-                .trim_end_matches(",no-resolve")
-                .trim_end_matches(",dns-failed");
-            let (condition, to) = rule.rsplit_once(',').ok_or(DOWN)?;
-            let segment = condition
-                .strip_prefix("RULE-SET,")
-                .and_then(|name| {
-                    policy["sets"]
-                        .as_array()?
-                        .iter()
-                        .position(|s| s["name"] == name)
-                })
-                .and_then(|pos| data.resources().get(pos));
-            rules.push((i, condition, to, segment));
-        }
-    } else {
-        for (i, s) in data.resources().iter().enumerate() {
-            rules.push((i, s.path.as_str(), s.target.as_str(), Some(s)))
-        }
-        rules.push((rules.len(), "FINAL", spec.terminal.as_str(), None))
-    }
-    for (pos, condition, to, segment) in rules {
-        let terminal = matches!(condition, "MATCH" | "FINAL");
-        let hit = if let Some(s) = segment {
-            s.lines
-                .iter()
-                .find(|r| matches_rule(r, &host, ip))
-                .map(String::as_str)
-        } else {
-            (terminal || matches_rule(condition, &host, ip)).then_some(condition)
-        };
-        if let Some(hit) = hit {
-            let chain = trace(layout, spec, to)?;
-            if chain.last().is_some_and(|s| s == "PASS") {
-                continue;
-            }
-            let layer = if terminal {
-                "terminal"
-            } else if pos < locals {
-                "local"
-            } else if pos < custom {
-                "addition"
-            } else {
-                "upstream"
-            };
-            let row = spec
-                .rules
-                .iter()
-                .chain(&spec.additions)
-                .filter(|r| r.enabled)
-                .nth(pos);
-            return Ok(
-                json!({"target":host,"layer":layer,"index":pos+1,"rule":condition,"condition":hit,"id":row.map(|r|r.id.as_str()).or_else(||segment.map(|s|s.path.as_str())),"group":to,"chain":chain,"exit":chain.last()}),
-            );
-        }
-    }
-    Err(MISSING)
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn domain_and_network_boundaries() {
-        assert!(matches_rule(
-            "DOMAIN-SUFFIX,example.com",
-            "api.example.com",
-            None
-        ));
-        assert!(!matches_rule(
-            "DOMAIN-SUFFIX,example.com",
-            "notexample.com",
-            None
-        ));
-        assert!(matches_rule(
-            "IP-CIDR,192.0.2.0/24",
-            "",
-            Some("192.0.2.8".parse().unwrap())
-        ));
-        assert!(!matches_rule(
-            "IP-CIDR,192.0.2.0/24",
-            "",
-            Some("192.0.3.8".parse().unwrap())
-        ));
-    }
-}
+pub use super::simulation::simulate;

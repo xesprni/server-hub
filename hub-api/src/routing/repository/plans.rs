@@ -79,7 +79,7 @@ impl Tx {
             .ok_or(MISSING)?
             .try_get_by_index(0)?;
         ensure(!referenced, conflict("plan in use"))?;
-        self.notify_bindings(p.id).await?;
+        self.clear_draft(p.id).await?;
         ActiveModel {
             id: Set(p.id),
             grp: Set(String::new()),

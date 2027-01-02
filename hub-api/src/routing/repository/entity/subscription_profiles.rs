@@ -12,6 +12,8 @@ pub struct Model {
     pub routing_plan_id: Option<i64>,
     pub routing_link_id: Option<i64>,
     pub revision: i64,
+    pub order_revision: Option<i64>,
+    pub roster_revision: Option<i64>,
     pub deleted: bool,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

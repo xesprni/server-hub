@@ -19,6 +19,7 @@ pub(super) mod provenance;
 pub(super) mod proxy;
 pub(super) mod publication;
 pub(super) mod render;
+mod simulation;
 mod source;
 pub(super) mod variants;
 pub use native::{canonical, validate};

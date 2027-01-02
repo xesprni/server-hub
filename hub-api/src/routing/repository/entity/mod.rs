@@ -7,3 +7,4 @@ pub(super) mod routing_revisions;
 pub(super) mod routing_sources;
 pub(super) mod routing_versions;
 pub(super) mod subscription_profiles;
+pub(super) mod subscription_resyncs;

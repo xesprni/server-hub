@@ -109,7 +109,7 @@ async fn authorize(
         && tx.managed_link(link.id).await?
     {
         // A fulfillment binding can only read its original immutable plan
-        // revision, within its single group, without operator privileges.
+        // revision. The effective grant is scoped to this verified service.
         ensure(
             link.kind == "merged"
                 && link.subscription.is_some()

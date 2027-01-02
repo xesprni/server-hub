@@ -14,6 +14,7 @@ pub struct Stage {
     pub graphs: BTreeMap<String, outlets::Snapshot>,
     pub preview: Option<(String, Result<Compiled>)>,
     pub summaries: BTreeMap<String, V>,
+    pub(super) simulation: Option<(String, String, Result<V>)>,
 }
 tokio::task_local! {pub static WORK: Stage;}
 pub fn graph(key: &str) -> Result<outlets::Snapshot> {
@@ -28,6 +29,14 @@ pub fn preview(plan: &Plan, sources: &[Source]) -> Result<Compiled> {
     let key = review::key(plan, sources);
     WORK.with(|w| match &w.preview {
         Some((k, v)) if k == &key => v.clone(),
+        _ => Err(CONFLICT),
+    })
+}
+pub fn simulation(p: &Plan, s: &[Source], nodes: &[V]) -> Result<V> {
+    let key = review::key(p, s);
+    let stamp = outlets::stamp(Some(nodes));
+    WORK.with(|stage| match &stage.simulation {
+        Some((k, binding, hit)) if *k == key && *binding == stamp => hit.clone(),
         _ => Err(CONFLICT),
     })
 }
@@ -180,6 +189,16 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
         };
         pending.push((p, s, inventory));
     }
+    let simulation = if cmd.operation == "routingSimulate" {
+        let (plan, _, _) = pending.first().ok_or(CONFLICT)?;
+        Some((
+            plan.spec.clone(),
+            studio::nodes(&tx, &a, plan).await?,
+            string(cmd.body, "target")?.to_owned(),
+        ))
+    } else {
+        None
+    };
     tx.commit().await?;
     let mut stage = Stage::default();
     use futures_util::{StreamExt, stream};
@@ -245,6 +264,30 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
         if let Some(r) = result {
             stage.preview = Some((key, r));
         }
+    }
+    if let Some((spec, pool, target)) = simulation {
+        let (key, compiled) = stage.preview.take().ok_or(CONFLICT)?;
+        let data = compiled?;
+        let stamp = outlets::stamp(Some(&pool));
+        stage
+            .summaries
+            .insert(key.clone(), data.report["health"].clone());
+        // Both the inventory snapshot and the compiler's connection have
+        // closed. Only a small result and its input stamps enter the command.
+        let hit = tokio::task::spawn_blocking(move || {
+            let graph = if spec.proxy_groups.is_some() {
+                ensure(!pool.is_empty(), conflict("no eligible nodes"))?;
+                let g = domain::proxy::resolve(&spec, Some(&pool))?;
+                ensure(g.valid(), conflict("check outlet coverage"))?;
+                Some(g)
+            } else {
+                None
+            };
+            domain::inspector::simulate(&spec, &data, graph.as_ref(), &target)
+        })
+        .await
+        .map_err(|_| DOWN)?;
+        stage.simulation = Some((key, stamp, hit))
     }
     Ok(stage)
 }

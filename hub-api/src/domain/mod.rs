@@ -1,4 +1,5 @@
 mod identity;
+pub(crate) mod node_filters;
 pub mod rate;
 pub use identity::Actor;
 

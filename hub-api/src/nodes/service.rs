@@ -43,10 +43,13 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
                 tx.machine_key(id, hash(&secret), revoked).await?;
                 id
             } else {
+                tx.serialize("routing:mutations").await?;
                 let id = num(v, "node_id")?;
                 let n = tx.node(id).await?;
                 authorize_node(tx, a, &n).await?;
+                let before = tx.subscribed_to(id).await?;
                 tx.node_key(id, hash(&secret), revoked).await?;
+                tx.notify_node(id, before, true).await?;
                 id
             };
             return Ok(if revoked {
@@ -140,6 +143,15 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         &node.name,
         prior.as_ref().is_none_or(|(_, old)| old.name != node.name),
     )?;
+    let before = match &prior {
+        Some((id, _)) => tx.subscribed_to(*id).await?,
+        None => Default::default(),
+    };
+    let metadata = reset
+        || reassign
+        || prior
+            .as_ref()
+            .is_some_and(|(_, old)| old.enabled != node.enabled || old.name != node.name);
     let id = tx
         .save_node(
             prior.map(|(id, _)| id),
@@ -155,6 +167,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     tx.assign_node(id, region, reassign && v.get("add_group_ids").is_none())
         .await?;
     groups::membership(tx, a, id, v).await?;
+    tx.notify_node(id, before, metadata).await?;
     Ok(match secret {
         Some(s) => json!({"id":id,"key":s}),
         None => json!({"id":id}),

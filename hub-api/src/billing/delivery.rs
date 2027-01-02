@@ -20,14 +20,41 @@ pub(crate) struct Selection {
     pub credential: String,
     pub expires: i64,
 }
-fn visible(a: &Actor, groups: &[String], ids: &[i64], inventory: &BTreeMap<i64, Endpoint>) -> bool {
-    a.unrestricted()
-        || (groups.iter().all(|grp| a.group(grp).is_ok())
-            && ids
-                .iter()
-                .all(|id| inventory.get(id).is_some_and(|n| a.group(&n.group).is_ok())))
-}
+impl Grant {
+    // A fulfillment actor is constructed only after checking the original
+    // order, plan revision, link and customer. It may follow that one service's
+    // effective roster across a migration, never another grant or arbitrary grp.
+    fn visible(&self, a: &Actor, inventory: &BTreeMap<i64, Endpoint>) -> bool {
+        let service = self
+            .name
+            .strip_prefix("svc-")
+            .is_some_and(|v| v.parse::<uuid::Uuid>().is_ok());
+        if service || a.role == "!fulfillment" {
+            return service
+                && a.role == "!fulfillment"
+                && self.name == a.name
+                && self.groups.iter().all(|grp| a.group(grp).is_ok());
+        }
+        a.unrestricted()
+            || (self.groups.iter().all(|grp| a.group(grp).is_ok())
+                && self
+                    .nodes
+                    .iter()
+                    .all(|id| inventory.get(id).is_some_and(|n| a.group(&n.group).is_ok())))
+    }
 
+    // The plan's business group authorizes access to the plan. Node scope
+    // comes from the balance projection (explicit ids and named legacy grants).
+    fn members<'a>(
+        &'a self,
+        inventory: &'a BTreeMap<i64, Endpoint>,
+    ) -> impl Iterator<Item = (&'a i64, &'a Endpoint)> {
+        let ids = self.nodes.iter().copied().collect::<BTreeSet<_>>();
+        inventory
+            .iter()
+            .filter(move |(id, n)| n.ready && (ids.contains(id) || self.groups.contains(&n.group)))
+    }
+}
 /// Per-transaction projection. Only an actual parent download needs a
 /// protocol credential. Neither the link list nor provider reads request it.
 #[derive(Default)]
@@ -80,24 +107,13 @@ impl Roster {
         let Some(grant) = self.grants.iter().find(|g| g.id == id) else {
             return Ok(None);
         };
-        let nodes = &grant.nodes;
-        let groups = &grant.groups;
-        let inventory = &self.inventory;
-        if !visible(a, groups, nodes, inventory) {
+        if !grant.visible(a, &self.inventory) {
             return Ok(None);
         }
-        let whole = groups.iter().any(|s| s == group);
-        let ids = nodes.iter().copied().collect::<BTreeSet<_>>();
-        let members: BTreeSet<_> = inventory
-            .iter()
-            .filter(|(key, n)| n.group == group && n.ready && (whole || ids.contains(key)))
-            .map(|(key, _)| *key)
-            .collect();
-        Ok((whole || !members.is_empty()).then_some(members))
+        let members: BTreeSet<_> = grant.members(&self.inventory).map(|(id, _)| *id).collect();
+        Ok((!grant.groups.is_empty() || !members.is_empty()).then_some(members))
     }
 
-    /// Use the original balance view. The caller selects a single business group.
-    /// A shared protocol credential must never grant a restricted operator access to another group.
     fn select(&self, a: &Actor, group: &str, subscription: Option<i64>) -> Result<Vec<Selection>> {
         a.require("subscriptions")?;
         a.group(group)?;
@@ -108,29 +124,16 @@ impl Roster {
             .iter()
             .filter(|g| g.active && subscription.is_none_or(|id| g.id == id))
         {
-            // A managed subscription cannot be selected for a second operator
-            // link, which would survive rotation of its customer's two tokens.
-            if g.name
-                .strip_prefix("svc-")
-                .is_some_and(|v| v.parse::<uuid::Uuid>().is_ok())
-                && !(a.role == "!fulfillment" && a.name == g.name)
-            {
+            if !g.visible(a, inventory) {
                 continue;
             }
-            if !visible(a, &g.groups, &g.nodes, inventory) {
-                continue;
-            }
-            let whole = g.groups.iter().any(|grp| grp == group);
-            let ids = g.nodes.iter().collect::<std::collections::BTreeSet<_>>();
             let mut nodes = Vec::new();
-            for (id, n) in inventory {
-                if n.group == group && n.ready && (whole || ids.contains(id)) {
-                    if subscription.is_none() {
-                        nodes.push(V::Null);
-                        continue;
-                    }
-                    nodes.push(json!({"id":id,"name":n.name,"address":n.address,"port":n.port,"region_code":n.region,"group_ids":n.group_ids}));
+            for (id, n) in g.members(inventory) {
+                if subscription.is_none() {
+                    nodes.push(V::Null);
+                    continue;
                 }
+                nodes.push(json!({"id":id,"name":n.name,"address":n.address,"port":n.port,"region_code":n.region,"group_ids":n.group_ids}));
             }
             if !nodes.is_empty() {
                 options.push(Selection {

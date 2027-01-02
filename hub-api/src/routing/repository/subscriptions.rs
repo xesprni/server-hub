@@ -23,7 +23,13 @@ impl Tx {
     pub(in crate::routing) async fn checkout_choices(&self) -> Result<V> {
         projection(self.connection(),"SELECT jsonb_build_object(
  'customers',coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'name',coalesce(nullif(c.nickname,''),c.email))) FROM (SELECT id,nickname,email FROM portal.customer_directory WHERE NOT frozen ORDER BY created_at DESC LIMIT 500) c),'[]'),
- 'offers',coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',coalesce(x.translations #>> '{zh-CN,title}',x.slug),'quota',p.quota_gb,'days',p.period_days,'group',g.id,'plan',p.routing_id)) FROM portal.plans p JOIN portal.products x ON x.id=p.product_id JOIN node_groups g ON g.slug=p.group_code),'[]'))",[]).await?.pop().ok_or(DOWN)
+ 'offers',coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'name',coalesce(x.translations #>> '{zh-CN,title}',x.slug),'quota',p.quota_gb,'days',p.period_days,'group',g.id,'plan',p.routing_id)) FROM portal.plans p JOIN portal.products x ON x.id=p.product_id JOIN node_groups g ON g.slug=p.group_code
+ LEFT JOIN routing_plans r ON r.id=p.routing_id
+ WHERE x.listed AND (p.routing_id IS NULL OR (r.enabled AND r.grp=p.group_code AND r.revision=p.routing_revision
+ AND NOT (r.spec ? 'proxyGroups') AND r.spec->>'groupSubscription' IS NULL AND r.spec->>'moduleExceptions' IS NULL
+ AND NOT EXISTS(SELECT FROM jsonb_array_elements(r.spec->'sources') binding WHERE NOT EXISTS(
+ SELECT FROM routing_sources src WHERE src.id=(binding->>'id')::bigint AND src.enabled AND NOT src.deleted AND NOT src.draft AND src.active<>'' AND src.grp IN ('*',r.grp)))
+ ))),'[]'))",[]).await?.pop().ok_or(DOWN)
     }
     pub(in crate::routing) async fn save_profile(
         &self,
@@ -59,8 +65,43 @@ impl Tx {
         .await?;
         Ok(())
     }
-    pub(in crate::routing) async fn resync_subscription(&self, id: i64, node: i64) -> Result<()> {
-        let n=self.connection().execute(statement("UPDATE nodes n SET synced=0,ack_at=NULL,credential_proofs=credential_proofs-($1::bigint::text) FROM balances b WHERE b.id=$1 AND n.id=$2 AND (n.id=ANY(b.nodes) OR n.grp=ANY(b.groups) OR b.id=ANY(n.applied_ids))",[id.into(),node.into()])).await?;
-        ensure(n.rows_affected() == 1, MISSING)
+    pub(in crate::routing) async fn resync_subscription(
+        &self,
+        id: i64,
+        node: i64,
+        cooldown: i64,
+    ) -> Result<bool> {
+        use super::entity::subscription_resyncs as requests;
+        let db = self.connection();
+        // Authorize the exact pair, including retries, before consulting the
+        // cooldown. A concurrent deletion must finish first or wait for us.
+        let pair=db.query_one(statement(
+            "SELECT portal.managed_resource('subscriptions',s.id)
+             FROM subscriptions s JOIN balances b ON b.id=s.id JOIN nodes n ON n.id=$2
+             WHERE s.id=$1 AND NOT n.revoked
+               AND NOT EXISTS(SELECT FROM subscription_profiles p WHERE p.subscription_id=s.id AND p.deleted)
+               AND (n.id=ANY(b.nodes) OR n.grp=ANY(b.groups) OR s.id=ANY(n.applied_ids))
+             FOR SHARE OF s",
+            [id.into(),node.into()])).await?.ok_or(MISSING)?;
+        ensure(!pair.try_get_by_index::<bool>(0)?, DENY)?;
+        let admitted=requests::Entity::insert(requests::ActiveModel{
+            subscription_id:Set(id),node_id:Set(node),..Default::default()
+        }).on_conflict(OnConflict::columns([requests::Column::SubscriptionId,requests::Column::NodeId])
+            .value(requests::Column::RequestedAt,Expr::cust("statement_timestamp()"))
+            .action_and_where(Expr::cust_with_values("subscription_resyncs.requested_at <= statement_timestamp() - $1::bigint * interval '1 second'",[cooldown]))
+            .to_owned()).exec_without_returning(db).await?;
+        if admitted == 0 {
+            return Ok(false);
+        }
+        saved(
+            db.execute(statement(
+                "UPDATE nodes SET synced=0,credential_proofs=credential_proofs-($1::bigint::text)
+             WHERE id=$2 AND NOT revoked",
+                [id.into(), node.into()],
+            ))
+            .await?
+            .rows_affected(),
+        )?;
+        Ok(true)
     }
 }

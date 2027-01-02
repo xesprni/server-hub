@@ -26,7 +26,7 @@ def allowed():
     grant(
         hub,
         "public",
-        "routing_revisions audit resets quota_events routing_history reports usage routing_versions routing_files",
+        "subscription_resyncs routing_revisions audit resets quota_events routing_history reports usage routing_versions routing_files",
         "SELECT INSERT",
     )
     grant(
@@ -55,6 +55,8 @@ def allowed():
         ),
         "USAGE",
     )
+    grant(hub, "public", "service_order_revision", "EXECUTE")
+    grant(hub, "public.subscription_resyncs", "requested_at", "UPDATE")
     grant(hub, "public.routing_history", "status sha details", "UPDATE")
     grant(hub, "portal", "brand_versions publications operations security_events", "SELECT INSERT")
     grant(hub, "portal", "products plans skus", "SELECT INSERT UPDATE DELETE")

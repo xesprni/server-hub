@@ -46,13 +46,15 @@ BEGIN
      SELECT id INTO roster_id FROM public.node_groups WHERE slug=grp_name FOR SHARE;
    END IF;
    PERFORM 1 FROM public.nodes n WHERE n.enabled AND NOT n.revoked AND n.ready AND
-    CASE WHEN roster_id IS NULL THEN n.grp=grp_name
+    CASE WHEN sid IS NOT NULL THEN EXISTS(
+       SELECT FROM public.balances b WHERE b.id=sid AND (n.id=ANY(b.nodes) OR n.grp=ANY(b.groups)))
+      WHEN roster_id IS NULL THEN n.grp=grp_name
       ELSE EXISTS(SELECT FROM public.node_group_roster m WHERE m.group_id=roster_id AND m.node_id=n.id)
     END ORDER BY n.id LIMIT 1 FOR SHARE;
    IF NOT FOUND THEN RAISE EXCEPTION 'no usable delivery group'; END IF;
    IF plan IS NOT NULL THEN
      SELECT spec INTO spec_data FROM public.routing_plans WHERE id=plan AND enabled AND grp=grp_name
-        AND revision=(offer->>'routing_revision')::bigint FOR SHARE;
+        AND public.service_order_revision(sid,lid,plan,revision)=(offer->>'routing_revision')::bigint FOR SHARE;
      IF NOT FOUND OR spec_data->>'groupSubscription' IS NOT NULL OR spec_data ? 'proxyGroups' THEN
        RAISE EXCEPTION 'routing plan unavailable'; END IF;
      IF EXISTS(SELECT FROM jsonb_array_elements(spec_data->'sources') s WHERE NOT EXISTS(

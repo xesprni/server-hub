@@ -60,7 +60,7 @@ pub fn summarize(nodes: &[V], plan: Option<&Plan>) -> Result<V> {
     if let Some(p) = plan {
         let eligible = nodes
             .iter()
-            .filter(|n| n["ready"] == true && n["grp"] == p.group)
+            .filter(|n| n["ready"] == true)
             .cloned()
             .collect::<Vec<_>>();
         coverage = matrix(p, &eligible)?;
@@ -104,8 +104,18 @@ pub async fn preview(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
         None
     };
     let mut report = summarize(&selected, plan.as_ref())?;
+    if let Some(p) = &plan {
+        let mut eligible = selected
+            .iter()
+            .filter(|n| n["ready"] == true)
+            .cloned()
+            .collect();
+        proxy::restrict(&p.spec, &mut eligible);
+        report["eligible_count"] = json!(eligible.len());
+    }
     let mut picks = BTreeSet::new();
     if let Some(p) = &plan
+        && p.spec.proxy_groups.is_some()
         && report["coverage_warning_count"] != 0
     {
         let missing = report["coverage"]
@@ -117,9 +127,7 @@ pub async fn preview(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
         let eligible = nodes
             .iter()
             .filter(|n| {
-                n["ready"] == true
-                    && n["grp"] == p.group
-                    && !exclude.contains(&n["id"].as_i64().unwrap_or_default())
+                n["ready"] == true && !exclude.contains(&n["id"].as_i64().unwrap_or_default())
             })
             .cloned()
             .collect::<Vec<_>>();

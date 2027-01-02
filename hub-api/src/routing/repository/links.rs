@@ -136,7 +136,8 @@ impl Tx {
         let row = self
             .connection()
             .query_one(statement(
-                "SELECT portal.check_binding($1,$2,$3,$4)",
+                "SELECT portal.check_binding($1,$2,$3,public.service_order_revision($2,$1,l.plan,$4))
+                 FROM routing_links l WHERE l.id=$1 AND l.subscription=$2",
                 [id.into(), sub.into(), group.into(), revision.into()],
             ))
             .await?

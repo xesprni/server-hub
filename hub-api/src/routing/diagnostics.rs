@@ -10,6 +10,9 @@ async fn preview_checked(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
     let sources = resolve_sources(tx, a, &plan).await?;
     let data = prepare::preview(&plan, &sources)?;
     let mut result = data.report.clone();
+    if let Some(policy) = result["policy"].as_object_mut() {
+        policy.remove("origins");
+    }
     let outcome = outlets::live(tx, a, &plan, &sources, data.report["health"].clone()).await?;
     outcome.present(&mut result, plan.spec.client == "mihomo")?;
     let extra = domain::inspector::conflicts(&plan.spec, outcome.resolved.as_deref());

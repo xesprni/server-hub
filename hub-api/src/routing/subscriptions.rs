@@ -24,6 +24,14 @@ impl Action for Desk {
         )?;
         let (op, v) = (cmd.operation, cmd.body);
         match op {
+            "deskResync" => {
+                a.require("nodes")?;
+                const COOLDOWN: i64 = 30;
+                let queued = tx
+                    .resync_subscription(num(v, "sub_id")?, num(v, "node_id")?, COOLDOWN)
+                    .await?;
+                Ok(json!({"sync":"pending","deduplicated":!queued,"cooldown_seconds":COOLDOWN}))
+            }
             "deskCoverage" => coverage::preview(tx, a, v).await,
             "deskOptions" => {
                 if customers(a) {
@@ -56,11 +64,6 @@ impl Action for Desk {
                 }
                 match op {
                     "deskEdit" => save(tx, a, Some(old), v).await,
-                    "deskResync" => {
-                        a.require("nodes")?;
-                        tx.resync_subscription(id, num(v, "node_id")?).await?;
-                        Ok(json!({"sync":"pending"}))
-                    }
                     "deskDelete" => {
                         ensure(v["confirm"] == old["display_name"], BAD)?;
                         tx.retire_subscription(id).await?;

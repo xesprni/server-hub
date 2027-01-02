@@ -158,9 +158,21 @@ pub(super) async fn handle(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     } else {
         json!({"description":"","color":"#3b5bdb","match_mode":"explicit","rule_filter":{"regions":[],"keyword":""}})
     };
-    data.as_object_mut()
-        .ok_or(BAD)?
-        .extend(v.as_object().ok_or(BAD)?.clone());
+    let mut patch = v.as_object().ok_or(BAD)?.clone();
+    if let Some(filter) = patch.remove("rule_filter") {
+        let delta = filter.as_object().ok_or(BAD)?;
+        ensure(
+            delta
+                .keys()
+                .all(|k| matches!(k.as_str(), "regions" | "keyword")),
+            BAD,
+        )?;
+        data["rule_filter"]
+            .as_object_mut()
+            .ok_or(DOWN)?
+            .extend(delta.clone());
+    }
+    data.as_object_mut().ok_or(BAD)?.extend(patch);
     key(&data, "slug")?;
     string(&data, "name")?;
     let color = string(&data, "color")?;
@@ -220,40 +232,6 @@ pub(super) async fn handle(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         .await?;
     read(tx, Some(id)).await
 }
-fn rebind(spec: &mut V, id: i64, to: Option<i64>) {
-    if let Some(list) = spec["node_group_ids"].as_array_mut()
-        && list.contains(&json!(id))
-    {
-        list.retain(|i| i != id);
-        if let Some(target) = to
-            && !list.contains(&json!(target))
-        {
-            list.push(json!(target))
-        }
-    }
-    if let Some(groups) = spec["proxyGroups"].as_array_mut() {
-        for g in groups {
-            if let Some(ms) = g["members"].as_array_mut() {
-                let mut seen = BTreeSet::new();
-                ms.retain_mut(|m| {
-                    if m["kind"] != "node_group" {
-                        return true;
-                    }
-                    if m["group_id"] == id {
-                        let Some(t) = to else { return false };
-                        m["group_id"] = json!(t);
-                    }
-                    seen.insert(m["group_id"].as_i64())
-                });
-                if ms.is_empty() {
-                    g["type"] = json!("select");
-                    g["probe"] = json!({});
-                    g["members"] = json!([{"kind":"builtin","value":"REJECT"}]);
-                }
-            }
-        }
-    }
-}
 async fn remove(tx: &Tx, a: &Actor, id: i64, v: &V, current: &V) -> Result<V> {
     let refs = &current["references"];
     let to = v
@@ -283,6 +261,20 @@ async fn remove(tx: &Tx, a: &Actor, id: i64, v: &V, current: &V) -> Result<V> {
         .iter()
         .map(|p| num(p, "id"))
         .collect::<Result<Vec<_>>>()?;
+    // Check the prospective plan against the new grants, inside this transaction.
+    tx.transfer_subscriptions(id, key(current, "slug")?, to)
+        .await?;
+    let moving = if to.is_some() {
+        refs["subscriptions"]
+            .as_array()
+            .ok_or(DOWN)?
+            .iter()
+            .map(|row| num(row, "id"))
+            .collect::<Result<Vec<_>>>()?
+    } else {
+        vec![]
+    };
+    let mut revised = vec![];
     for mut old in tx.rebind_plans(plan_ids).await? {
         let draft = old
             .as_object_mut()
@@ -290,21 +282,18 @@ async fn remove(tx: &Tx, a: &Actor, id: i64, v: &V, current: &V) -> Result<V> {
             .remove("draft")
             .unwrap_or_default();
         let mut new = old.clone();
-        if to.is_none() && new["spec"]["node_group_ids"] == json!([id]) {
-            new["enabled"] = json!(false);
-        }
-        rebind(&mut new["spec"], id, to);
+        super::rebind::rewrite(tx, &mut new, id, to).await?;
         new["draft"] = draft;
         if new["draft"].is_object() {
-            if to.is_none() && new["draft"]["spec"]["node_group_ids"] == json!([id]) {
-                new["draft"]["enabled"] = json!(false);
-            }
-            rebind(&mut new["draft"]["spec"], id, to);
+            super::rebind::rewrite(tx, &mut new["draft"], id, to).await?;
         }
-        tx.rebind_plan(num(&old, "id")?, &old, &new, &a.name)
+        if old["spec"] != new["spec"] {
+            revised.push(num(&old, "id")?);
+        }
+        tx.rebind_plan(num(&old, "id")?, &old, &new, &a.name, &moving)
             .await?;
     }
-    tx.transfer_group(id, key(current, "slug")?, to, target["slug"].as_str())
+    tx.transfer_group(id, key(current, "slug")?, target["slug"].as_str(), revised)
         .await?;
     Ok(json!({"id":id,"deleted":true}))
 }

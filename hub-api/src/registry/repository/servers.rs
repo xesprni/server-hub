@@ -83,7 +83,7 @@ impl NodeCatalog for Tx {
     async fn nodes(&self, a: &Actor, online_after: i64, after: i64, unassigned: bool) -> Result<V> {
         let mut visible = Self::visible_nodes(a);
         if unassigned {
-            visible = visible.filter(Expr::cust(
+            visible = visible.filter(N::Revoked.eq(false)).filter(Expr::cust(
                 "NOT EXISTS(SELECT FROM node_group_roster m WHERE m.node_id=nodes.id)",
             ));
         }

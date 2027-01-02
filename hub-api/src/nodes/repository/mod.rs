@@ -1,5 +1,6 @@
 use crate::{domain::*, repository::*};
 mod entity;
+mod membership;
 mod references;
 
 impl Tx {
@@ -58,10 +59,10 @@ impl Tx {
       SELECT group_id,region_code,count(*) c FROM members GROUP BY 1,2) x GROUP BY group_id)
     SELECT jsonb_build_object('node_count',(SELECT count(*) FROM nodes),
       'online_count',(SELECT count(*) FROM nodes WHERE enabled AND NOT revoked AND seen>$2),
-      'unassigned_node_count',(SELECT count(*) FROM nodes n WHERE NOT EXISTS(SELECT FROM members WHERE id=n.id)),
+      'unassigned_node_count',(SELECT count(*) FROM nodes n WHERE NOT n.revoked AND NOT EXISTS(SELECT FROM members WHERE id=n.id)),
       'items',coalesce(jsonb_agg(to_jsonb(g)||jsonb_build_object(
        'rule_filter',jsonb_build_object('regions',g.regions,'keyword',g.keyword),
-       'member_ids',ARRAY(SELECT node_id FROM node_group_members WHERE group_id=g.id AND included ORDER BY 1),
+       'member_ids',ARRAY(SELECT m.node_id FROM node_group_members m JOIN nodes n ON n.id=m.node_id WHERE m.group_id=g.id AND m.included AND NOT n.revoked ORDER BY 1),
        'excluded_node_ids',ARRAY(SELECT node_id FROM node_group_members WHERE group_id=g.id AND NOT included ORDER BY 1),
        'region_counts',coalesce(regions.counts,'{}'),
        'online_count',(SELECT count(*) FROM members WHERE group_id=g.id AND online),
@@ -132,7 +133,7 @@ impl Tx {
                 db.execute(statement("INSERT INTO node_group_members SELECT $1,x,$3 FROM unnest($2::bigint[]) x ON CONFLICT(group_id,node_id) DO UPDATE SET included=excluded.included",[id.into(),ids.into(),included.into()])).await?;
             }
         }
-        db.execute(statement("UPDATE subscriptions s SET changed=extract(epoch FROM clock_timestamp())::bigint FROM subscription_profiles p WHERE p.subscription_id=s.id AND $1=ANY(p.node_group_ids) AND NOT portal.managed_resource('subscriptions',s.id)",[id.into()])).await?;
+        db.execute(statement("UPDATE subscriptions s SET changed=greatest(s.changed+1,floor(extract(epoch FROM clock_timestamp()))::bigint) FROM subscription_profiles p WHERE p.subscription_id=s.id AND NOT p.deleted AND $1=ANY(p.node_group_ids) AND NOT portal.managed_resource('subscriptions',s.id)",[id.into()])).await?;
         Ok(())
     }
 }

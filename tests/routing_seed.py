@@ -256,7 +256,7 @@ def exercise(sql):
     assert sql("SHOW server_version_num").startswith("18")
     assert sql(LEDGER) == "installed"
     before = histories(sql)
-    assert [len(v) for v in before.values()] == [21, 32]
+    assert [len(v) for v in before.values()] == [23, 32]
     matrix(sql)
     app, config = service(False, True)
     config.update(
