@@ -19,12 +19,14 @@ import { Rules } from "./Rules";
 import { Publish } from "./Publish";
 import { SourceStrip } from "../Sources";
 
+import { DraftToast, useDraft } from "./impact/Draft";
 import "./studio.css";
+import "./impact/controls.css";
 export function Studio({ store, current }: { store: Store; current: Plan }) {
   const [plan, set] = useState(current),
     [baseline, saved] = useState(current),
     [timeline, historyRows] = useState<Timeline>(),
-    [diff, preview] = useState<Diff>(),
+    [result, preview] = useState<{ plan: Plan; diff: Diff }>(),
     [error, fail] = useState(""),
     [notice, note] = useState("");
   const first = new URLSearchParams(location.search).get("tab");
@@ -42,7 +44,8 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
     [options, subs] = useState<{ id: number; name: string }[]>([]);
   const work = useAction(),
     base = path(current.id),
-    spec = plan.spec;
+    spec = plan.spec,
+    diff = result?.plan === plan ? result.diff : undefined;
   const patch = (delta: Partial<Spec>) =>
     set((prev) => ({ ...prev, spec: { ...prev.spec, ...delta } }));
   const dirty = !equal(plan, baseline),
@@ -80,7 +83,7 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
       () =>
         change<Diff>(base + "diff", { ...plan }, "POST", c.signal)
           .then((r) => {
-            if (!c.signal.aborted) preview(r);
+            if (!c.signal.aborted) preview({ plan, diff: r });
           })
           .catch((e) => {
             if (!c.signal.aborted) fail("校验未完成 · " + message(e));
@@ -108,17 +111,15 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
     go(key);
     note("");
   }
-  const save = () =>
-    work.run(async () => {
-      const d = await change<Timeline["draft"]>(
-        base + "draft",
-        { ...plan, draft_revision: draft?.revision || 0 },
-        "PATCH",
-      );
-      historyRows({ ...timeline!, draft: d });
-      saved(plan);
-      note("草稿已保存，当前订阅保持原版本");
-    });
+  const writes = useDraft(plan, timeline, store.sources.write, (d) => {
+    historyRows({ ...timeline!, draft: d });
+    set(d.body);
+    saved(d.body);
+    note("");
+  });
+  const save = async () => {
+    if (await writes.save()) note("草稿已保存，当前订阅保持原版本");
+  };
   const count = diff?.conflicts.length || 0;
   const ready = diff && ["ready", "limited"].includes(diff.health.state);
   const tabs = [
@@ -144,7 +145,7 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
     });
   const zone = { plan, patch, diff, store };
   return (
-    <div className="nx rt studio">
+    <div className="nx rt studio" inert={writes.busy} aria-busy={writes.busy}>
       <header className="nx-row rt-title">
         <div className="nx-flow">
           <h1>分流方案</h1>
@@ -206,7 +207,13 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
           <B
             variant="outline"
             onClick={save}
-            disabled={!dirty || !timeline || work.busy}
+            disabled={
+              !dirty ||
+              !timeline ||
+              work.busy ||
+              writes.busy ||
+              !store.sources.write
+            }
           >
             保存草稿
           </B>
@@ -226,6 +233,14 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
         ))}
       </nav>
       {work.error}
+      {writes.error && (
+        <p className="is-bad" role="alert">
+          {writes.error}
+        </p>
+      )}
+      {writes.toast && (
+        <DraftToast {...writes.toast} compare={() => jump("publish")} />
+      )}
       {error && (
         <p role="alert" className="is-warn">
           {error}
@@ -249,6 +264,7 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
         ) : (
           <Policies
             {...zone}
+            writes={writes}
             groups={directory?.items || []}
             nodes={nodes}
             onRules={(id) => jump("rules", id)}

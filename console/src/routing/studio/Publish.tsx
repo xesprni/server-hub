@@ -33,6 +33,11 @@ const changes: Record<string, string> = {
   move: "移序",
   remove: "移除",
 };
+function display(field: string, v?: string | boolean) {
+  if (typeof v !== "boolean") return String(v);
+  const enabled = field === "enabled" ? v : !v;
+  return enabled ? "启用中" : "已停用";
+}
 function Compare({ d }: { d: Diff }) {
   return (
     <>
@@ -50,7 +55,8 @@ function Compare({ d }: { d: Diff }) {
           {c.attributes?.map((x) => (
             <small key={x}>{fields[x] || x}</small>
           ))}
-          {c.before != null && String(c.before) + " → " + String(c.after)}
+          {c.before != null &&
+            display(c.field, c.before) + " → " + display(c.field, c.after)}
         </div>
       ))}
       <p>

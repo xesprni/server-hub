@@ -65,7 +65,7 @@ pub fn conflicts(spec: &Spec, layout: Option<&proxy::Resolution>) -> Vec<V> {
     out
 }
 pub fn changes(a: &Plan, b: &Plan) -> Vec<V> {
-    let mut out = vec![];
+    let mut out = proxy::transition::changes(&a.spec, &b.spec);
     let (a, b) = (json!(a), json!(b));
     for field in ["name", "enabled"] {
         if a[field] != b[field] {
@@ -100,6 +100,10 @@ pub fn changes(a: &Plan, b: &Plan) -> Vec<V> {
                 .filter(|key| old[i][key] != new[j][key])
                 .collect::<Vec<_>>();
                 row["attributes"] = json!(changed);
+                if old[i]["disabled"] != new[j]["disabled"] {
+                    row["before"] = json!(old[i]["disabled"] == true);
+                    row["after"] = json!(new[j]["disabled"] == true);
+                }
                 for key in ["name", "target", "value", "type"] {
                     if old[i][key] != new[j][key] {
                         row["before"] = old[i][key].clone();
@@ -134,6 +138,12 @@ pub fn changes(a: &Plan, b: &Plan) -> Vec<V> {
             if !matches!(field.as_str(), "proxyGroups" | "rules" | "additions")
                 && x[field] != y[field]
             {
+                if field == "terminal" {
+                    out.push(
+                        json!({"field":field,"change":"edit","before":x[field],"after":y[field]}),
+                    );
+                    continue;
+                }
                 out.push(json!({"field":field,"change":if field=="policy"&&x[field]["order"]!=y[field]["order"]{"move"}else{"edit"}}))
             }
         }

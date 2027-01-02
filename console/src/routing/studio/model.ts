@@ -14,8 +14,8 @@ export type Diff = {
     name?: string;
     from?: number;
     to?: number;
-    before?: string;
-    after?: string;
+    before?: string | boolean;
+    after?: string | boolean;
     attributes?: string[];
   }[];
   conflicts: Conflict[];

@@ -123,6 +123,24 @@ pub(super) async fn run(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     let sources = plans::resolve_sources(tx, a, &p).await?;
     if op == "routingDraft" {
         ensure(v.get("spec").is_some(), BAD)?;
+        let previous = if draft.is_null() {
+            current
+        } else {
+            ensure(draft["body"]["revision"] == current.revision, CONFLICT)?;
+            plans::parse(a, &draft["body"])?
+        };
+        let disabled = proxy::transition::disabling(&previous.spec, &p.spec);
+        if !disabled.is_empty() || v["policyChange"] == true {
+            validate_groups(tx, a, &previous).await?;
+            let pool = nodes(tx, a, &p).await?;
+            proxy::transition::check(
+                &previous.spec,
+                &p.spec,
+                &disabled,
+                (!pool.is_empty()).then_some(pool.as_slice()),
+                v["confirmDirect"] == true,
+            )?;
+        }
         tx.store_draft(id, json!(p), &a.name).await?;
         return tx.draft_record(id).await;
     }

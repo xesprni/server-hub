@@ -24,7 +24,7 @@
 .st-columns,
 .st-publish {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: 308px minmax(0, 1fr);
   border: 1px solid var(--border-default);
   border-radius: 12px;
   overflow: hidden;
@@ -73,7 +73,7 @@
   font-size: 12px;
 }
 .st-item,
-.st-item button > span {
+.st-item .policy-summary > span {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -96,7 +96,7 @@
   color: var(--ink-tertiary);
   cursor: grab;
 }
-.studio.rt .st-item button {
+.studio.rt .st-item .policy-summary {
   flex: 1;
   text-align: left;
   background: none;
@@ -105,10 +105,11 @@
   padding: 0;
   display: grid;
   gap: 1px;
+  grid-template-columns: minmax(0, 1fr);
   justify-content: stretch;
   white-space: normal;
 }
-.st-item button > span {
+.st-item .policy-summary > span {
   justify-content: space-between;
 }
 .studio.rt .st-item small {
@@ -129,9 +130,6 @@
 }
 .studio.rt input[role="switch"]:checked {
   background: var(--accent);
-}
-.studio.rt input[role="switch"]:disabled {
-  opacity: 0.55;
 }
 .studio.rt input[role="switch"]::after {
   content: "";

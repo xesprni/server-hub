@@ -1,0 +1,269 @@
+.hub-layer .hub-drawer:has(.policy-disable-drawer) {
+  width: min(560px, 100vw);
+  top: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border-left: 1px solid var(--border-default);
+  animation: policy-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.hub-layer .hub-drawer[data-leaving]:has(.policy-disable-drawer) {
+  animation: policy-out 180ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+.hub-layer:has(.policy-disable-drawer) .shade {
+  animation-duration: 160ms;
+}
+@keyframes policy-in {
+  from {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+@keyframes policy-out {
+  to {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+@keyframes policy-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes policy-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+.policy-disable-drawer {
+  --policy-warn: color-mix(in srgb, var(--status-warn) 86%, var(--ink-primary));
+  --policy-crit: color-mix(in srgb, var(--status-crit) 88%, var(--ink-primary));
+  gap: 0;
+  font-size: 12.5px;
+}
+.policy-disable-drawer :is(header, footer, .nx-body > section, .policy-ref) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.policy-disable-drawer :is(header, footer) {
+  flex: none;
+}
+.policy-disable-drawer header h2 {
+  flex: 1;
+}
+.policy-disable-drawer header p,
+.policy-items {
+  color: var(--ink-secondary);
+}
+.policy-disable-drawer .btn {
+  min-height: 26px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.policy-disable-drawer .btn-icon {
+  width: 26px;
+  padding: 0;
+}
+.policy-disable-drawer .nx-body {
+  min-height: 0;
+  gap: 20px;
+}
+.policy-disable-drawer .nx-body > section + section:not(.policy-final) {
+  border-top: 1px solid var(--border-default);
+  padding-top: 16px;
+}
+.policy-disable-drawer .nx-body > .policy-disable-banner {
+  grid-template-columns: 16px minmax(0, 1fr);
+  padding: 11px 13px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+}
+.policy-disable-banner svg {
+  margin-top: 2px;
+  color: var(--accent);
+}
+.policy-disable-banner .btn {
+  margin-top: 8px;
+}
+.policy-disable-drawer .policy-final {
+  padding: 0 12px 10px;
+  border: 1px solid var(--status-warn-border);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+.policy-final > .nx-row {
+  margin: 0 -12px;
+  padding: 8px 12px;
+  background: var(--status-warn-bg);
+}
+.policy-disable-drawer :is(.policy-warn, .is-warn, .policy-confirm) {
+  color: var(--policy-warn);
+}
+.policy-disable-drawer .policy-confirm {
+  padding: 9px 11px;
+  border: 1px solid var(--status-warn-border);
+  border-radius: 8px;
+  background: var(--status-warn-bg);
+  cursor: pointer;
+  align-items: flex-start;
+}
+.policy-confirm span {
+  flex: 1;
+}
+.policy-disable-drawer label:not(.nx-check) {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.policy-disable-drawer select {
+  flex: 1;
+  max-width: 100%;
+}
+.policy-modes {
+  display: flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-well);
+  gap: 3px;
+}
+.policy-modes .btn {
+  flex: 1;
+}
+.policy-disable-drawer .policy-modes .btn[aria-pressed="true"] {
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-xs);
+}
+.policy-disable-drawer .policy-ref {
+  gap: 5px;
+  border: 1px solid var(--border-subtle);
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--bg-surface);
+}
+.policy-ref .nx-row > .nx-flow {
+  flex: 1 1 200px;
+}
+.policy-ref .nx-row > select {
+  flex: 0 1 182px;
+  height: 27px;
+}
+.policy-ref b {
+  font-weight: 550;
+}
+.policy-items {
+  min-width: 0;
+}
+.policy-disable-drawer .policy-items summary {
+  padding: 0;
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.policy-more {
+  justify-self: center;
+}
+.policy-disable-drawer .policy-ref[data-invalid="true"] {
+  border-color: var(--status-crit-border);
+}
+.policy-precheck-alert {
+  border: 1px solid var(--status-crit-border);
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--status-crit-bg);
+  color: var(--policy-crit);
+}
+.policy-disable-drawer footer {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.policy-disable-drawer footer > div:first-child {
+  max-height: 16dvh;
+  overflow: auto;
+}
+.policy-errors {
+  text-align: left;
+  color: var(--policy-crit);
+}
+.policy-primary button {
+  font-weight: 600;
+  margin-left: 4px;
+}
+.policy-disable-drawer footer > .nx-flow {
+  justify-content: flex-end;
+}
+.policy-disable-drawer footer .btn {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+.policy-disable-drawer :is(button, select, input, article):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .hub-layer .hub-drawer:has(.policy-disable-drawer) {
+    top: auto;
+    width: 100vw;
+    height: 90dvh;
+    max-height: 90dvh;
+    border-radius: 14px 14px 0 0;
+    border: 0;
+    animation: policy-up 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .hub-layer .hub-drawer[data-leaving]:has(.policy-disable-drawer) {
+    animation: policy-down 200ms ease-in both;
+  }
+  .policy-disable-drawer header::before {
+    content: "";
+    height: 4px;
+    width: 36px;
+    border-radius: 3px;
+    background: var(--border-strong);
+    justify-self: center;
+  }
+  .policy-disable-drawer header {
+    padding: 8px 14px 12px;
+  }
+  .policy-disable-drawer .nx-body {
+    padding: 14px;
+  }
+  .policy-disable-drawer footer {
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  }
+  .policy-disable-drawer .policy-modes,
+  .policy-disable-drawer label:not(.nx-check) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+  .policy-disable-drawer
+    :is(.policy-modes .btn, select, .policy-ref .nx-row > select) {
+    flex: none;
+    width: 100%;
+  }
+}
+@media (prefers-contrast: more) {
+  .policy-disable-banner,
+  .policy-precheck-alert,
+  .policy-disable-drawer .nx-body > .policy-disable-banner {
+    border-width: 1.5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .policy-disable-drawer,
+  .policy-switch-thumb,
+  .policy-precheck-alert {
+    transition: opacity 150ms ease !important;
+    animation: none !important;
+    transform: none !important;
+  }
+}

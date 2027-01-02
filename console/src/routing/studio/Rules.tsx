@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Plus, Search, Trash2 } from "lucide-react";
 import { Button as B } from "../../ui/button";
 import { Sheet } from "../../network/Common";
 import { change, message } from "../../network/data";
+import { references } from "./impact/references";
 import { Catalog } from "../Catalog";
 import { appendSet, terminalRoute, removeSet, canPick } from "../Distribution";
 import { newKey, type Custom } from "../model";
@@ -82,6 +83,10 @@ export function Rules({
     x.items.map((i) => ({ ...i, source: x.id })),
   );
   const order = p?.order || bindings.map((i) => i.path);
+  const supplemental =
+    to && layer === 0
+      ? references(s).filter((r) => r.supplemental && r.target === to)
+      : [];
   const rows = [
     ...s.rules.map((x, i) => ({ ...x, layer: 1, i, detail: x.type, from: 0 })),
     ...s.additions.map((x, i) => ({
@@ -244,6 +249,18 @@ export function Rules({
           </B>
         </div>
       </div>
+      {supplemental.length > 0 && (
+        <section className="nx-bin nx-stack">
+          <h3>关联规则与例外 · {supplemental.length}</h3>
+          {supplemental.map((r) => (
+            <div key={r.key} className="nx-flow">
+              <span>{r.label}</span>
+              {!r.enabled && <small>已停用规则 · 历史目标</small>}
+              <small>→ {nameOf(s, to)}</small>
+            </div>
+          ))}
+        </section>
+      )}
       <div className="st-rules">
         {rows.map((r, i) => {
           if (!match(layer, r) || (to && r.target !== to)) return null;

@@ -8,6 +8,7 @@ mod graph;
 mod probe;
 #[cfg(test)]
 mod tests;
+pub mod transition;
 pub use filters::nodes;
 pub use probe::{Probe, capabilities};
 const TYPES: [&str; 4] = ["select", "url-test", "fallback", "load-balance"];
