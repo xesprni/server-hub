@@ -77,6 +77,8 @@
 }
 .studio.rt :is(.st-item .policy-switch, .policy-action)[aria-disabled="true"] {
   cursor: not-allowed;
+}
+.studio.rt :is(.st-item .policy-switch, .policy-action)[data-state="last"] {
   opacity: 0.45;
 }
 .policy-switch[data-state="last"] .policy-track {
@@ -85,10 +87,18 @@
 .studio .policy-hint {
   display: none;
 }
-.studio.rt
-  :is(.policy-switch, .policy-action)[aria-disabled="true"]:is(:focus, :hover)
-  + .policy-hint {
+.studio.rt :is(.policy-switch, .policy-action):focus-visible + .policy-hint,
+.studio.rt .policy-hint[data-pulse="true"] {
   display: block;
+}
+@media (hover: hover) {
+  .studio.rt
+    :is(.policy-switch, .policy-action):is(:focus, :hover)
+    + .policy-hint {
+    display: block;
+  }
+}
+.studio.rt .policy-hint {
   z-index: 76;
   position: fixed;
   bottom: 22px;
@@ -185,4 +195,8 @@
     margin-left: 14px;
     transform: none;
   }
+}
+
+.st-editor > .policy-fields {
+  display: contents;
 }

@@ -3,18 +3,20 @@
 use super::*;
 
 pub fn disabling(previous: &Spec, next: &Spec) -> BTreeSet<String> {
-    let mut ids = BTreeSet::new();
-    for g in next.proxy_groups.iter().flatten().filter(|g| g.disabled) {
-        if previous
-            .proxy_groups
-            .iter()
-            .flatten()
-            .any(|old| old.id == g.id && !old.disabled)
-        {
-            ids.insert(g.id.clone());
-        }
-    }
-    ids
+    let enabled = next
+        .proxy_groups
+        .iter()
+        .flatten()
+        .filter(|g| !g.disabled)
+        .map(|g| &g.id)
+        .collect::<BTreeSet<_>>();
+    previous
+        .proxy_groups
+        .iter()
+        .flatten()
+        .filter(|g| !g.disabled && !enabled.contains(&g.id))
+        .map(|g| g.id.clone())
+        .collect()
 }
 
 struct Route<'a> {
@@ -22,6 +24,7 @@ struct Route<'a> {
     target: &'a str,
     enabled: bool,
     optional: bool,
+    transport: Option<(bool, bool)>,
 }
 
 fn routes(spec: &Spec) -> BTreeMap<String, Route<'_>> {
@@ -34,6 +37,7 @@ fn routes(spec: &Spec) -> BTreeMap<String, Route<'_>> {
                 target: &r.target,
                 enabled: r.enabled,
                 optional: true,
+                transport: None,
             },
         );
     }
@@ -51,6 +55,7 @@ fn routes(spec: &Spec) -> BTreeMap<String, Route<'_>> {
                     target: &b.target,
                     enabled: b.enabled,
                     optional: false,
+                    transport: None,
                 },
             );
         }
@@ -63,6 +68,7 @@ fn routes(spec: &Spec) -> BTreeMap<String, Route<'_>> {
                 target: &d.target,
                 enabled: d.enabled,
                 optional: false,
+                transport: None,
             },
         );
     }
@@ -79,6 +85,7 @@ fn routes(spec: &Spec) -> BTreeMap<String, Route<'_>> {
                     target: &r.target,
                     enabled: true,
                     optional: false,
+                    transport: Some((r.udp, r.udp_only)),
                 },
             );
         }
@@ -94,6 +101,7 @@ pub fn changes(previous: &Spec, next: &Spec) -> Vec<V> {
             && let Some(row) = new.get(&key)
             && old.target != row.target
             && old.label == row.label
+            && old.transport == row.transport
         {
             out.push(json!({"field":"target","name":row.label,"change":"edit","before":old.target,"after":row.target}));
         }
@@ -101,26 +109,89 @@ pub fn changes(previous: &Spec, next: &Spec) -> Vec<V> {
     out
 }
 
-fn rejects(g: &Group, layout: &Resolution) -> (bool, bool) {
-    let explicit = matches!(g.members.first(),Some(Member::Builtin{value}) if value=="REJECT");
-    let resolved = layout
-        .groups
+fn affected(g: &Group, disabled: &BTreeSet<String>) -> bool {
+    g.members
         .iter()
-        .find(|x| x["id"] == g.id)
-        .and_then(|x| x["ordered"].get(0))
-        .is_some_and(|x| x == "REJECT");
-    (explicit, resolved)
+        .any(|m| matches!(m,Member::Group{group_id} if disabled.contains(group_id)))
+}
+
+fn promotes(
+    old: &Group,
+    new: &Group,
+    before: &Resolution,
+    after: &Resolution,
+    value: &str,
+) -> bool {
+    let explicit =
+        |g: &Group| matches!(g.members.first(),Some(Member::Builtin{value:v}) if v==value);
+    let effective = |r: &Resolution| {
+        r.groups
+            .iter()
+            .find(|x| x["id"] == old.id)
+            .and_then(|x| x["ordered"].get(0))
+            .is_some_and(|x| x == value)
+    };
+    (explicit(new) && !explicit(old)) || (effective(after) && !effective(before))
+}
+
+fn direct(g: &Group) -> usize {
+    g.members
+        .iter()
+        .filter(|m| matches!(m, Member::Builtin{value} if value=="DIRECT"))
+        .count()
+}
+fn dynamic(g: &Group) -> bool {
+    g.members
+        .iter()
+        .any(|m| !matches!(m, Member::Group { .. } | Member::Builtin { .. }))
 }
 
 pub fn check(
     previous: &Spec,
     next: &Spec,
     disabled: &BTreeSet<String>,
-    nodes: Option<&[V]>,
+    before: Option<&[V]>,
+    after: Option<&[V]>,
     confirmed: bool,
 ) -> Result<()> {
-    let layout = resolve(next, nodes)?;
-    ensure(layout.structure_valid, conflict("invalid policy graph"))?;
+    let parents = previous
+        .proxy_groups
+        .iter()
+        .flatten()
+        .filter(|g| affected(g, disabled))
+        .map(|g| g.id.clone())
+        .collect::<BTreeSet<_>>();
+    ensure(
+        next.proxy_groups.is_some(),
+        conflict("cannot remove group definitions"),
+    )?;
+    let layout = resolve_including(next, after, &parents)?;
+    // An empty authorized inventory still resolves dynamic members. Allow
+    // unrelated unbound pools to remain temporarily vacant in a draft.
+    for err in &layout.errors {
+        let vacant = after.is_some_and(<[V]>::is_empty)
+            && next.group_subscription.is_none()
+            && matches!(
+                err["code"].as_str(),
+                Some("empty-group" | "unavailable-member")
+            )
+            && next.proxy_groups.iter().flatten().any(|g| {
+                err["group"] == g.id
+                    && !g.members.is_empty()
+                    && !parents.contains(&g.id)
+                    && previous.proxy_groups.iter().flatten().any(|old| {
+                        old.id == g.id && !old.disabled && json!(old.members) == json!(g.members)
+                    })
+            });
+        ensure(
+            vacant,
+            if err["code"] == "empty-group" {
+                conflict("empty-group")
+            } else {
+                conflict("invalid policy graph")
+            },
+        )?;
+    }
     if disabled.is_empty() {
         return Ok(());
     }
@@ -133,6 +204,10 @@ pub fn check(
             ensure(old.optional, conflict("protected rule"))?;
             continue;
         };
+        ensure(
+            old.optional || (old.label == row.label && old.transport == row.transport),
+            conflict("protected rule"),
+        )?;
         ensure(!old.enabled || row.enabled, conflict("rule was disabled"))?;
         ensure(
             confirmed || row.target != "DIRECT",
@@ -161,109 +236,99 @@ pub fn check(
             )?;
         }
     }
-    let was = resolve(previous, nodes)?;
-    for g in next.proxy_groups.iter().flatten() {
-        ensure(
-            !g.members
-                .iter()
-                .any(|m| matches!(m,Member::Group{group_id} if disabled.contains(group_id))),
-            conflict("unresolved parent"),
-        )?;
-        let Some(old) = previous
-            .proxy_groups
-            .iter()
-            .flatten()
-            .find(|old| old.id == g.id)
-        else {
+
+    let groups = next.proxy_groups.as_deref().ok_or(BAD)?;
+    ensure(
+        !groups.iter().any(|g| affected(g, disabled)),
+        conflict("unresolved parent"),
+    )?;
+    if parents.is_empty() {
+        return Ok(());
+    }
+    let was = resolve_including(previous, before, &parents)?;
+    for old in previous
+        .proxy_groups
+        .iter()
+        .flatten()
+        .filter(|g| parents.contains(&g.id))
+    {
+        let Some(g) = groups.iter().find(|g| g.id == old.id) else {
             continue;
         };
-        if old
+        ensure(!g.members.is_empty(), conflict("empty-group"))?;
+        // Lack of permission is not a verified empty inventory.
+        ensure(
+            (before.is_some() || !dynamic(old)) && (after.is_some() || !dynamic(g)),
+            DENY,
+        )?;
+        ensure(
+            !promotes(old, g, &was, &layout, "REJECT"),
+            conflict("reject-becomes-primary"),
+        )?;
+        // A pre-existing DIRECT may also be moved into the retired child's
+        // slot without increasing the number of built-ins.
+        let shifted = old
             .members
             .iter()
-            .any(|m| matches!(m,Member::Group{group_id} if disabled.contains(group_id)))
-        {
-            ensure(!g.members.is_empty(), conflict("empty-group"))?;
-            let (raw_before, resolved_before) = rejects(old, &was);
-            let (raw_after, resolved_after) = rejects(g, &layout);
-            ensure(
-                (!raw_after || raw_before) && (!resolved_after || resolved_before),
-                conflict("reject-becomes-primary"),
-            )?;
-        }
+            .filter(|m| !matches!(m,Member::Group{group_id} if disabled.contains(group_id)))
+            .collect::<Vec<_>>();
+        let replaced = old
+            .members
+            .iter()
+            .zip(&g.members)
+            .enumerate()
+            .any(|(i, (from, to))| {
+                matches!(from,Member::Group{group_id} if disabled.contains(group_id))
+                    && matches!(to, Member::Builtin{value} if value=="DIRECT")
+                    && !matches!(shifted.get(i),Some(Member::Builtin{value}) if value=="DIRECT")
+            });
+        ensure(
+            confirmed
+                || (!replaced
+                    && direct(g) <= direct(old)
+                    && !promotes(old, g, &was, &layout, "DIRECT")),
+            conflict("confirm direct exit"),
+        )?;
     }
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn spec(mut rows: V) -> Spec {
-        rows.as_array_mut().unwrap().push(json!({"id":"Pool","type":"select","name":"Pool","members":[{"kind":"builtin","value":"DIRECT"}]}));
-        Spec::parse(&json!({"client":"mihomo","mode":"manual","terminal":"Pool","sources":[{"id":1,"items":[{"path":"base","target":"Pool","enabled":true}]}],"proxyGroups":rows})).unwrap()
-    }
-    #[test]
-    fn primary_and_effective_empty_are_checked_before_writing() {
-        let old = spec(json!([
-            {"id":"Child","name":"Child","type":"select","members":[{"kind":"group","groupId":"Pool"}]},
-            {"id":"Parent","name":"Parent","type":"select","members":[{"kind":"group","groupId":"Child"},{"kind":"builtin","value":"REJECT"}]}
-        ]));
-        let mut new = old.clone();
-        new.proxy_groups.as_mut().unwrap()[0].disabled = true;
-        let ids = disabling(&old, &new);
-        let ns = [json!({"id":1,"name":"Tokyo"})];
-        let verify = |s: &Spec| check(&old, s, &ids, Some(&ns), false);
-        assert!(verify(&new).is_err());
-        new.proxy_groups.as_mut().unwrap()[1].members.remove(0);
-        assert!(verify(&new).is_err());
-        let empty:Member=serde_json::from_value(json!({"kind":"filter","field":"name","mode":"keyword","include":["missing"],"exclude":[],"sort":"id-asc"})).unwrap();
-        new.proxy_groups.as_mut().unwrap()[1]
-            .members
-            .insert(0, empty);
-        assert!(verify(&new).is_err());
-        new.proxy_groups.as_mut().unwrap()[1].members.pop();
-        assert!(verify(&new).is_err());
-        new.proxy_groups.as_mut().unwrap()[1]
-            .members
-            .push(Member::Group {
-                group_id: "Pool".into(),
-            });
-        verify(&new).unwrap();
-    }
-    #[test]
-    fn protected_targets_and_direct_confirmation() {
-        let ids = shared::routing::plan::sample_ids();
-        for mi in [true, false] {
-            let old = Spec::parse(&shared::routing::plan::build(mi, &ids)).unwrap();
-            let mut new = old.clone();
-            new.proxy_groups
-                .as_mut()
-                .unwrap()
-                .iter_mut()
-                .find(|g| g.id == "Final")
-                .unwrap()
-                .disabled = true;
-            let disabled = disabling(&old, &new);
-            new.terminal = "DIRECT".into();
-            let verify = |s: &Spec, ok| check(&old, s, &disabled, None, ok);
-            assert!(verify(&new, true).is_err());
-            let last = |s: &mut Spec, exit: &str| {
-                s.sources
-                    .iter_mut()
-                    .flat_map(|r| &mut r.items)
-                    .find(|r| r.path == *s.policy.as_ref().unwrap().order.last().unwrap())
-                    .unwrap()
-                    .target = exit.into()
-            };
-            last(&mut new, "DIRECT");
-            assert!(verify(&new, false).is_err());
-            verify(&new, true).unwrap();
-            assert_eq!(changes(&old, &new).len(), 1);
-            if mi {
-                last(&mut new, "Default");
-                assert!(verify(&new, true).is_err());
-            }
-            new.sources[0].items.pop();
-            assert!(verify(&new, true).is_err());
+// Per-member match counts for parents normally omitted from the renderer.
+// No node names or addresses are returned for inactive groups.
+pub fn matches(spec: &Spec, pool: Option<&[V]>) -> Result<V> {
+    let Some(nodes) = pool else {
+        return Ok(json!({}));
+    };
+    let inspect = spec
+        .proxy_groups
+        .iter()
+        .flatten()
+        .filter(|g| {
+            (g.disabled || nodes.is_empty())
+                && dynamic(g)
+                && g.members.iter().any(|m| matches!(m, Member::Group { .. }))
+        })
+        .map(|g| g.id.clone())
+        .collect::<BTreeSet<_>>();
+    let mut counts = json!({});
+    if !inspect.is_empty() {
+        let mut diagnostic = spec.clone();
+        for g in diagnostic.proxy_groups.iter_mut().flatten() {
+            g.disabled = !inspect.contains(&g.id);
+        }
+        for g in resolve(&diagnostic, Some(nodes))?.groups {
+            counts[field(&g, "id")?] = json!(
+                g["members"]
+                    .as_array()
+                    .ok_or(DOWN)?
+                    .iter()
+                    .map(|v| v["matched"].clone())
+                    .collect::<Vec<_>>()
+            );
         }
     }
+    Ok(counts)
 }
+
+#[cfg(test)]
+mod tests;

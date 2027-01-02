@@ -23,6 +23,10 @@ function Direct({ result, selection, update }: Form) {
           {result.finalChange === "DIRECT"
             ? (result.direct ? "和" : "") + "最终出口"
             : ""}
+          {result.directParents > 0 &&
+            (result.direct || result.finalChange === "DIRECT" ? "、" : "") +
+              result.directParents +
+              " 个父组的首选"}
           流量将不再经过代理。
         </span>
       </label>
@@ -31,7 +35,7 @@ function Direct({ result, selection, update }: Form) {
 }
 export function FinalSection(form: Form) {
   const { impact, result, update } = form;
-  const linked = impact.rules.find((x) => x.linked);
+  const linked = result.ruleUpdates.find((x) => x.linked);
   return (
     <section className="policy-final">
       <div className="nx-row">
@@ -62,7 +66,7 @@ export function RulesSection(form: Form) {
   const { impact, result, selection, update } = form;
   const { rules, active, disabled } = impact;
   const individual = selection.individual;
-  const multiple = rules.some((x) => !x.linked);
+  const multiple = result.ruleUpdates.some((x) => !x.linked);
   return (
     <section>
       <h3>规则与例外引用 · {rules.length} 条</h3>
@@ -141,7 +145,8 @@ export function RulesSection(form: Form) {
     </section>
   );
 }
-export function ParentSection({ impact, result, selection, update }: Form) {
+export function ParentSection(form: Form) {
+  const { impact, result, selection, update } = form;
   const { parents } = impact,
     strip = result.replacement === null;
   const rows = result.parentUpdates;
@@ -174,6 +179,9 @@ export function ParentSection({ impact, result, selection, update }: Form) {
             pick={(parents) => update({ parents })}
           />
         </label>
+      )}
+      {!impact.rules.length && result.finalChange !== "DIRECT" && (
+        <Direct {...form} />
       )}
       <Limit force={hiddenError}>
         {rows.map(

@@ -7,6 +7,8 @@ export type Conflict = {
   suggested_fix: string;
 };
 export type Diff = {
+  policyError?: string;
+  policyStamp?: string;
   digest: string;
   changes: {
     field: string;
@@ -30,7 +32,7 @@ export type Diff = {
   effective: number;
 };
 export type Timeline = {
-  draft?: { body: Plan; revision: number; editor: string };
+  draft?: { body: Plan; revision: number; editor: string; updated_at?: string };
   versions: {
     revision: number;
     name: string;

@@ -105,16 +105,12 @@ export function project(impact: Impact, selection: Selection) {
       : selection.parents;
   const ruleUpdates = rules.map((r) => {
     const picked = selection.individual?.[r.key];
-    const next =
-      r.linked && isFinal
-        ? finalChange!
-        : picked === undefined
-          ? batch
-          : picked;
-    return { ...r, next };
+    const linked = !!r.linked && isFinal && r.target === s.terminal;
+    const next = linked ? finalChange! : picked === undefined ? batch : picked;
+    return { ...r, linked, next };
   });
   const direct = ruleUpdates.filter((r) => r.next === "DIRECT").length;
-  const needsConfirmation = direct > 0 || finalChange === "DIRECT";
+
   if (isFinal && !valid(finalChange!) && !builtin(finalChange!))
     blockingErrors.push({
       code: "final-required",
@@ -130,11 +126,6 @@ export function project(impact: Impact, selection: Selection) {
     blockingErrors.push({
       code: "rule-required",
       message: "请为所有保留的规则选择有效目标。",
-    });
-  if (needsConfirmation && !selection.confirmed)
-    blockingErrors.push({
-      code: "confirm-direct",
-      message: "请确认将流量改为直连。",
     });
   const parentUpdates = parents.map((info) => {
     const { parent, primary } = info;
@@ -167,7 +158,7 @@ export function project(impact: Impact, selection: Selection) {
         "parent-required",
         "请为『" + name + "』选择有效替代组或剔除成员。",
       );
-    else if (!newFirstChoice && !parent.includeAll)
+    else if (!members.length || (!newFirstChoice && !parent.includeAll))
       block(
         "empty-group",
         "剔除后『" +
@@ -193,6 +184,26 @@ export function project(impact: Impact, selection: Selection) {
       block("nested-automatic", "此客户端仅允许手动选择组嵌套，请从父组剔除。");
     return { ...info, members, newFirstChoice, deduplicated, next };
   });
+  const straight = (m?: Member) =>
+    m?.kind === "builtin" && m.value === "DIRECT";
+  const directParents = parentUpdates.filter(
+    ({ parent, members, primary, newFirstChoice }) =>
+      (straight(newFirstChoice) && !straight(primary)) ||
+      (straight(members[0]) && !straight(parent.members[0])) ||
+      parent.members.some(
+        (m, i) =>
+          isChild(m, g.id) &&
+          straight(members[i]) &&
+          !straight(parent.members.filter((m) => !isChild(m, g.id))[i]),
+      ),
+  ).length;
+  const needsConfirmation =
+    direct > 0 || finalChange === "DIRECT" || directParents > 0;
+  if (needsConfirmation && !selection.confirmed)
+    blockingErrors.push({
+      code: "confirm-direct",
+      message: "请确认将流量改为直连。",
+    });
   const changed = new Map(parentUpdates.map((x) => [x.parent.id, x.members]));
   const proxyGroups = all.map((x) =>
     x === g
@@ -217,6 +228,7 @@ export function project(impact: Impact, selection: Selection) {
     batch,
     replacement,
     direct,
+    directParents,
     needsConfirmation,
   };
 }

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useEffect, useState } from "react";
 import { ChevronDown, LockKeyhole } from "lucide-react";
 import { Button as B } from "../../../ui/button";
 import type { Impact } from "./references";
@@ -21,70 +21,79 @@ export function hint(i: Impact) {
     );
   return action[i.state] + "此策略组（写入草稿）";
 }
-type Props = { info: Impact; toggle: (info: Impact) => void };
-export function PolicySwitch({ info, toggle }: Props) {
-  const { state, g } = info,
-    locked = state === "last";
+type Props = {
+  info: Impact;
+  toggle: (i: Impact) => void;
+  reason: string;
+  writable: boolean;
+};
+
+function useControl({ info, toggle, reason, writable }: Props) {
+  const locked = info.state === "last";
+  const [pulse, show] = useState(0);
+  useEffect(() => {
+    if (!pulse) return;
+    const timer = setTimeout(() => show(0), 2600);
+    return () => clearTimeout(timer);
+  }, [pulse]);
+  const title = locked ? lastMessage : reason || hint(info);
+  const control = {
+    title,
+    disabled: !writable,
+    "aria-disabled": locked || !!reason,
+    "data-state": info.state,
+    onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.currentTarget.focus({ preventScroll: true });
+      if (locked) show((n) => n + 1);
+      else if (!reason && writable) toggle(info);
+    },
+  };
+  const tooltip = locked && (
+    <span className="policy-hint" role="tooltip" data-pulse={!!pulse}>
+      {lastMessage}
+    </span>
+  );
+  return { control, tooltip };
+}
+export function PolicySwitch(props: Props) {
+  const { control, tooltip } = useControl(props);
+  const { g } = props.info;
   return (
     <>
       <button
+        {...control}
         type="button"
         role="switch"
         aria-checked={!g.disabled}
-        aria-disabled={locked}
         aria-label={
           (g.disabled ? "重新启用" : "停用") +
           "策略组 " +
           g.name +
           "，" +
-          hint(info)
+          control.title
         }
         className="policy-switch"
-        data-state={state}
-        title={hint(info)}
-        onClick={(e) => {
-          e.currentTarget.focus({ preventScroll: true });
-          toggle(info);
-        }}
       >
         <span className="policy-track">
           <span className="policy-switch-thumb" />
         </span>
       </button>
-      {locked && (
-        <span className="policy-hint" role="tooltip">
-          {lastMessage}
-        </span>
-      )}
+      {tooltip}
     </>
   );
 }
 export function Status({
-  info,
-  toggle,
   shortcut = false,
+  ...props
 }: Props & { shortcut?: boolean }) {
+  const { control, tooltip } = useControl(props);
+  const { state } = props.info;
   return (
     <>
-      <B
-        variant="ghost"
-        className="policy-action"
-        aria-disabled={info.state === "last"}
-        title={hint(info)}
-        onClick={(e) => {
-          e.currentTarget.focus({ preventScroll: true });
-          toggle(info);
-        }}
-      >
-        {shortcut && info.state === "review"
-          ? "处理引用并停用…"
-          : action[info.state]}
+      <B {...control} variant="ghost" className="policy-action">
+        {shortcut && state === "review" ? "处理引用并停用…" : action[state]}
       </B>
-      {info.state === "last" && (
-        <span className="policy-hint" role="tooltip">
-          {lastMessage}
-        </span>
-      )}
+      {tooltip}
     </>
   );
 }
@@ -110,6 +119,8 @@ export function Counts({ info, expand }: { info: Impact; expand: () => void }) {
 }
 export function Incoming({
   info,
+  reason,
+  writable,
   toggle,
   pick,
   onRules,
@@ -147,7 +158,7 @@ export function Incoming({
           >
             {expanded ? "收起" : "展开"}明细 <ChevronDown size={13} />
           </B>
-          <Status shortcut {...{ info, toggle }} />
+          <Status shortcut {...{ info, toggle, reason, writable }} />
         </div>
       </div>
       <div

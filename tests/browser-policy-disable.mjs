@@ -73,10 +73,19 @@ async function exercise(client, mode, width, accent) {
   const submit = button(dialog, "应用到当前草稿并停用");
   const choose = (label, value) =>
     dialog.getByLabel(label, { exact: true }).selectOption(value);
-  const undo = async () => {
+  const undo = async (clean = false) => {
     await button(toast, "撤销").click();
     await toast.waitFor({ state: "detached" });
-    assert.deepEqual((await read()).body.spec, spec);
+    const draft = await read();
+    if (!clean) {
+      assert.deepEqual(draft.body.spec, spec);
+      return;
+    }
+    assert(!draft);
+    await page
+      .getByText(/已生效/)
+      .first()
+      .waitFor();
   };
   await page.addInitScript(
     ([mode, accent]) => {
@@ -119,7 +128,7 @@ async function exercise(client, mode, width, accent) {
   await toggle("Unbound")
     .getAttribute("aria-checked")
     .then((v) => assert.equal(v, "false"));
-  await undo();
+  await undo(true);
   await toggle("Unbound").click();
   await toast.waitFor();
   await toggle("Unbound").click();
@@ -266,6 +275,11 @@ async function exercise(client, mode, width, accent) {
   const compare = page.locator(".st-publish");
   await compare
     .getByText(/启用中 → 已停用/)
+    .first()
+    .waitFor();
+  await compare
+    .locator(".nx-flow")
+    .filter({ hasText: "AI → 默认代理" })
     .first()
     .waitFor();
   const rendered = await compare.locator("pre").innerText();

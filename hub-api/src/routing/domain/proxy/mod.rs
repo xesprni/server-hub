@@ -98,6 +98,16 @@ pub fn restrict(spec: &Spec, pool: &mut Vec<V>) {
     }
 }
 pub fn resolve(spec: &Spec, authorized: Option<&[V]>) -> Result<Resolution> {
+    resolve_including(spec, authorized, &BTreeSet::new())
+}
+
+// Disabled parents participate in transition diagnostics only. The renderer
+// always uses resolve(), which omits them from the generated configuration.
+fn resolve_including(
+    spec: &Spec,
+    authorized: Option<&[V]>,
+    inspect: &BTreeSet<String>,
+) -> Result<Resolution> {
     let mi = spec.client == "mihomo";
     let mut out = Resolution {
         authorized: authorized.is_some(),
@@ -122,7 +132,7 @@ pub fn resolve(spec: &Spec, authorized: Option<&[V]>) -> Result<Resolution> {
     let mut scans = 0;
     let mut unavailable = vec![];
     for g in defs {
-        if g.disabled {
+        if g.disabled && !inspect.contains(&g.id) {
             continue;
         }
         if g.id == "Advertising" || g.name.eq_ignore_ascii_case("advertising") {

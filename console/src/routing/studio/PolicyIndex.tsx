@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { GripVertical, Plus } from "lucide-react";
 import { Button as B } from "../../ui/button";
 import { SearchBox } from "../../network/Common";
@@ -8,6 +8,8 @@ import type { Impact } from "./impact/references";
 import { Caption, PolicySwitch } from "./impact/Controls";
 export function PolicyIndex({
   all,
+  reason,
+  writable,
   g,
   invalid,
   live,
@@ -27,10 +29,12 @@ export function PolicyIndex({
   search: (v: string) => void;
   set: (v: string) => void;
   all: Group[];
+  reason: string;
+  writable: boolean;
   g: Group;
   invalid: (id: string) => unknown[];
-  live: (id: string) => Set<number>;
-  details: (g: Group) => Impact;
+  live: Map<string, number>;
+  details: Map<string, Impact>;
   toggle: (i: Impact) => void;
   pick: (id: string) => void;
   caption: (m?: Member) => string;
@@ -38,19 +42,21 @@ export function PolicyIndex({
   create: () => void;
 }) {
   const [drag, grab] = useState(-1);
-  const options = all.filter(
-    (x) =>
-      x.name.toLowerCase().includes(q.toLowerCase()) &&
-      (category === "全部" ||
-        (category === "异常" && (invalid(x.id).length || x.disabled)) ||
-        (category === "地区节点池" && isRegion(x.id)) ||
-        (category === "场景分流" && !isRegion(x.id)) ||
-        (category === "自定义" && x.id.startsWith("custom-"))),
-  );
-  const blocks = [
-    ["业务场景分流组", options.filter((x) => !isRegion(x.id))],
-    ["地区节点池", options.filter((x) => isRegion(x.id))],
-  ] as const;
+  const blocks = useMemo(() => {
+    const options = all.filter(
+      (x) =>
+        x.name.toLowerCase().includes(q.toLowerCase()) &&
+        (category === "全部" ||
+          (category === "异常" && (invalid(x.id).length || x.disabled)) ||
+          (category === "地区节点池" && isRegion(x.id)) ||
+          (category === "场景分流" && !isRegion(x.id)) ||
+          (category === "自定义" && x.id.startsWith("custom-"))),
+    );
+    return [
+      ["业务场景分流组", options.filter((x) => !isRegion(x.id))],
+      ["地区节点池", options.filter((x) => isRegion(x.id))],
+    ] as const;
+  }, [all, category, q, invalid]);
 
   return (
     <aside className="st-index">
@@ -76,12 +82,12 @@ export function PolicyIndex({
                   {heading} · {items.length}
                 </h3>
                 {items.map((x) => {
-                  const item = details(x);
+                  const item = details.get(x.id)!;
                   return (
                     <div
                       className={"st-item" + (x.id === g.id ? " chosen" : "")}
                       key={x.id}
-                      draggable
+                      draggable={writable}
                       onDragStart={() => grab(all.indexOf(x))}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={() => {
@@ -109,12 +115,17 @@ export function PolicyIndex({
                             invalid(x.id).length
                               ? "需检查"
                               : isRegion(x.id)
-                                ? live(x.id).size + " 个在线节点"
+                                ? (live.get(x.id) ?? 0) + " 个在线节点"
                                 : "首选 · " + caption(x.members[0])
                           }
                         />
                       </button>
-                      <PolicySwitch info={item} toggle={toggle} />
+                      <PolicySwitch
+                        info={item}
+                        toggle={toggle}
+                        reason={reason}
+                        writable={writable}
+                      />
                     </div>
                   );
                 })}
@@ -124,6 +135,7 @@ export function PolicyIndex({
       </div>
       <B
         variant="outline"
+        disabled={!writable}
         onClick={() => {
           create();
         }}

@@ -112,10 +112,15 @@ export const routing = {
         new URLSearchParams({ version: event.version, prior: event.prior }),
       signal,
     ),
-  save: (p: Plan, versions: unknown[], groupProof?: string) =>
+  save: (
+    p: Plan,
+    versions: unknown[],
+    groupProof?: string,
+    confirmDirect = false,
+  ) =>
     write<Plan>(
       p.id ? "plans/" + p.id : "plans",
-      { ...p, versions, groupProof },
+      { ...p, versions, groupProof, confirmDirect },
       !!p.id,
     ),
   preview: (body: Body, signal?: AbortSignal) =>

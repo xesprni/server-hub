@@ -26,7 +26,10 @@ export function Settings({
       close={close}
       footer={
         <>
-          <a href={"/routing?tab=plans&plan=" + plan.id}>
+          <a
+            title="高级编排直接保存生效。停用策略组前，请先在工作区检查引用。"
+            href={"/routing?tab=plans&plan=" + plan.id}
+          >
             高级编排与材料审阅 ↗
           </a>
           <B data-dismiss>完成</B>

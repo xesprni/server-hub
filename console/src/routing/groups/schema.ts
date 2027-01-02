@@ -63,6 +63,7 @@ export type Resolved = {
   members?: { matched: number; duplicates: number; values: string[] }[];
 };
 export type Layout = {
+  matchedMembers?: Record<string, number[]>;
   structureValid: boolean;
   authorized: boolean;
   groups: Resolved[];
@@ -106,7 +107,7 @@ export const initialTarget = (s: Spec) =>
 export const chooseTarget = () => t("请选择目标策略", "Choose a destination");
 export function uses(s: Spec, id: string) {
   const refs: string[] = [];
-  const profile = s.distribution?.profile ?? s.profile;
+  const profile = s.profile ?? s.distribution?.profile;
   if (s.terminal === id) refs.push(t("最终兜底", "Final route"));
   for (const x of s.sources)
     for (const i of x.items) if (i.target === id) refs.push(i.path);
@@ -198,6 +199,19 @@ export function problem(code: string) {
           "Disabled child group. Enable it or remove the reference.",
         ),
         "missing-target": t("出口引用已失效", "Missing destination"),
+        "invalid policy graph": t(
+          "策略组图无效，请核对成员和嵌套关系",
+          "Check group membership and nesting",
+        ),
+        "reject-becomes-primary": t(
+          "REJECT 不能意外升为首选，请更换替代组",
+          "Choose a replacement that does not promote REJECT",
+        ),
+        "confirm direct exit": t("请确认直连出口", "Confirm direct routing"),
+        "protected rule": t(
+          "受保护规则已变化，请重新检查引用",
+          "Protected rule changed. Review references.",
+        ),
         "empty-group": t("没有有效成员", "No effective members"),
         "unavailable-member": t(
           "手选节点已失效或无权访问",

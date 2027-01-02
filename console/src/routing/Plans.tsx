@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { txt as t } from "../locale";
 import { Button } from "../ui/button";
+import { directImpact } from "./studio/impact/references";
 import { useConfirmation } from "../ui/confirmation";
 import { Badge, Order, Panel, shift, useWork, Review } from "./Common";
 import { ReadPlan } from "./ReadPlan";
@@ -364,12 +365,24 @@ function Workbench({
   const save = () =>
     run(async () => {
       if (!(preview?.valid || preview?.canSave) || outdated) return;
+      const confirmDirect = !!plan.id && directImpact(initial.spec, plan.spec);
+      if (
+        confirmDirect &&
+        !(await ask(
+          t(
+            "停用或移除策略组可能让规则、最终出口或父组改走直连（DIRECT），流量将不再经过代理。确认保存并生效？",
+            "Disabling or removing this group may route rules, the final exit or a parent through DIRECT. Confirm direct traffic and save?",
+          ),
+        ))
+      )
+        return;
       let updated;
       try {
         updated = await routing.save(
           plan,
           preview.versions,
           preview.groupProof,
+          confirmDirect,
         );
       } catch (err) {
         if ((err as { status?: number }).status === 409) stale(true);

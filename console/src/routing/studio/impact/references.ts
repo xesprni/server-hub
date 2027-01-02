@@ -55,7 +55,7 @@ export function references(s: Spec): Ref[] {
         label: "RULE-SET " + (s.distribution?.aliases[b.path] || b.path),
         target: b.target,
         enabled: b.enabled,
-        linked: b.path === tail,
+        linked: b.path === tail && b.target === s.terminal,
         supplemental: !!s.policy && !s.policy.order.includes(b.path),
       });
   for (const d of s.definitions || [])
@@ -66,7 +66,7 @@ export function references(s: Spec): Ref[] {
       target: d.target,
       supplemental: true,
     });
-  const profile = s.distribution?.profile ?? s.profile;
+  const profile = s.profile ?? s.distribution?.profile;
   for (const key of layers)
     profile?.[key]?.forEach((row, i) =>
       refs.push({
@@ -103,7 +103,7 @@ export function redirect(s: Spec, updates: RuleUpdate[]) {
     next.definitions = s.definitions.map((row) =>
       retarget("definition:" + row.code, row),
     );
-  const profile = s.distribution?.profile ?? s.profile;
+  const profile = s.profile ?? s.distribution?.profile;
   if (profile) {
     const output = { ...profile };
     for (const key of layers)
@@ -111,9 +111,9 @@ export function redirect(s: Spec, updates: RuleUpdate[]) {
         output[key] = profile[key].map((row, i) =>
           retarget(key + ":" + i, row),
         );
-    if (s.distribution)
+    if (s.profile) next.profile = output;
+    else if (s.distribution)
       next.distribution = { ...s.distribution, profile: output };
-    else next.profile = output;
   }
   return next;
 }
@@ -126,7 +126,8 @@ export function first(parent: Group, members: Member[], layout?: Layout) {
     (m) =>
       m.kind === "group" ||
       m.kind === "builtin" ||
-      resolved?.[parent.members.indexOf(m)]?.matched !== 0,
+      (layout?.matchedMembers?.[parent.id]?.[parent.members.indexOf(m)] ??
+        resolved?.[parent.members.indexOf(m)]?.matched) !== 0,
   );
 }
 export function inspect(
@@ -169,14 +170,14 @@ export function inspect(
   const ad =
     s.client === "mihomo" &&
     (g.id === "AdChoice" ||
-      (g.name === "广告拦截" &&
-        s.sources.some((src) =>
-          src.items.some(
-            (b) =>
-              b.target === g.id &&
-              b.path === (s.distribution?.profile ?? s.profile)?.ads,
-          ),
-        )));
+      s.sources.some((src) =>
+        src.items.some(
+          (b) =>
+            b.target === g.id &&
+            !!b.path &&
+            b.path === (s.profile ?? s.distribution?.profile)?.ads,
+        ),
+      ));
   const top = g.members[0];
   return {
     s,
@@ -220,4 +221,37 @@ export function toggleSpec({ s, g, all }: Impact, pass = false): Spec {
           : { ...g, disabled: !g.disabled },
     ),
   };
+}
+
+// The advanced editor writes a live plan directly. Confirm any possible
+// change to DIRECT before submitting the exact previewed plan.
+export function directImpact(old: Spec, next: Spec) {
+  const current = new Map(
+    next.proxyGroups?.filter((g) => !g.disabled).map((g) => [g.id, g]),
+  );
+  const retired = new Set(
+    old.proxyGroups
+      ?.filter((g) => !g.disabled && !current.has(g.id))
+      .map((g) => g.id),
+  );
+  if (!retired.size) return false;
+  if (retired.has(old.terminal) && next.terminal === "DIRECT") return true;
+  const key = (r: Ref) =>
+    r.optional ? r.key.replace(/^(rules|additions):/, "custom:") : r.key;
+  const routes = new Map(references(next).map((r) => [key(r), r.target]));
+  if (
+    references(old).some(
+      (r) => retired.has(r.target) && routes.get(key(r)) === "DIRECT",
+    )
+  )
+    return true;
+  return (
+    old.proxyGroups?.some(
+      (g) =>
+        g.members.some((m) => m.kind === "group" && retired.has(m.groupId)) &&
+        next.proxyGroups
+          ?.find((n) => n.id === g.id)
+          ?.members.some((m) => m.kind === "builtin" && m.value === "DIRECT"),
+    ) ?? false
+  );
 }

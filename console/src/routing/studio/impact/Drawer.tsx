@@ -15,8 +15,19 @@ import "./drawer.css";
 
 // Bind every asynchronous answer to the exact projection that requested it.
 // A stale success cannot enable Apply, even before the effect cleanup runs.
-function useCheck(plan: Plan, result: Projection, current: boolean) {
-  const [checked, set] = useState<{ result: Projection; error: string }>();
+function useCheck(
+  plan: Plan,
+  result: Projection,
+  current: boolean,
+  writes: ReturnType<typeof useDraft>,
+  confirmed: boolean,
+) {
+  const { revision, updatedAt } = writes;
+  const [checked, set] = useState<{
+    result: Projection;
+    error: string;
+    stamp?: string;
+  }>();
   const blocked = !current || result.blockingErrors.length > 0;
   useEffect(() => {
     if (blocked) return;
@@ -24,20 +35,30 @@ function useCheck(plan: Plan, result: Projection, current: boolean) {
       signal = controller.signal;
     const timer = setTimeout(async () => {
       try {
-        const { resolution } = await change<Diff>(
+        const { resolution, policyError, policyStamp } = await change<Diff>(
           path(plan.id) + "diff",
-          { ...plan, spec: result.spec },
+          {
+            ...plan,
+            spec: result.spec,
+            policyChange: true,
+            draft_revision: revision,
+            draftUpdatedAt: updatedAt,
+            confirmDirect: confirmed,
+          },
           "POST",
           signal,
         );
         if (!signal.aborted)
           set({
             result,
-            error: resolution?.structureValid
-              ? ""
-              : resolution?.errors
-                  .map((e) => e.group + " · " + problem(e.code))
-                  .join("，") || "未完成策略组校验",
+            stamp: policyStamp,
+            error: policyError
+              ? problem(policyError)
+              : resolution?.structureValid
+                ? ""
+                : resolution?.errors
+                    .map((e) => e.group + " · " + problem(e.code))
+                    .join("，") || "未完成策略组校验",
           });
       } catch (e) {
         if (!signal.aborted) set({ result, error: message(e) });
@@ -47,8 +68,12 @@ function useCheck(plan: Plan, result: Projection, current: boolean) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [result, blocked, plan]);
-  return blocked ? "" : checked?.result === result ? checked.error : undefined;
+  }, [result, blocked, plan, revision, updatedAt, confirmed]);
+  return blocked
+    ? { error: "", stamp: undefined }
+    : checked?.result === result
+      ? checked
+      : undefined;
 }
 
 function Summary({ impact, result }: { impact: Impact; result: Projection }) {
@@ -99,12 +124,14 @@ function Summary({ impact, result }: { impact: Impact; result: Projection }) {
 
 export function ImpactDrawer({
   snapshot,
+  stale,
   layout,
   plan,
   writes,
   close,
 }: {
   snapshot: Impact;
+  stale: boolean;
   layout?: Layout;
   plan: Plan;
   writes: ReturnType<typeof useDraft>;
@@ -123,7 +150,11 @@ export function ImpactDrawer({
     cancel = useRef<HTMLButtonElement>(null);
   const { g, ad, pass, isFinal, active, disabled, rules, parents } = impact;
   const result = useMemo(() => project(impact, selection), [impact, selection]);
-  const check = useCheck(plan, result, plan.spec === impact.s);
+  const guard =
+    writes.reason ||
+    (stale || plan.spec !== impact.s ? "草稿已变更，请关闭后重新检查。" : "");
+  const checked = useCheck(plan, result, !guard, writes, !!selection.confirmed);
+  const check = done ? "" : guard || checked?.error;
   const pending = writes.busy || done;
   const update = (patch: Selection) => {
     if (pending) return;
@@ -152,6 +183,7 @@ export function ImpactDrawer({
   async function apply(allow = false) {
     if (
       leaving.current ||
+      !!guard ||
       pending ||
       (!allow && blocked) ||
       plan.spec !== impact.s
@@ -167,6 +199,7 @@ export function ImpactDrawer({
             impact.count +
             " 处引用变更写入草稿",
       !allow && selection.confirmed,
+      allow ? undefined : checked?.stamp,
     );
     if (saved) finish(true);
   }
@@ -209,7 +242,7 @@ export function ImpactDrawer({
             <span className="nx-tag">父组 {parents.length}</span>
           </div>
         </header>
-        <div className="nx-body" ref={body} inert={pending}>
+        <div className="nx-body" ref={body} inert={pending || !!guard}>
           {ad && (
             <section className="policy-disable-banner">
               <Info size={16} />
@@ -225,7 +258,11 @@ export function ImpactDrawer({
                       只需暂停广告拦截？将广告策略设为 PASS
                       放行即可继续匹配后续规则，无需停用此组或改投引用。
                     </p>
-                    <B variant="outline" onClick={() => apply(true)}>
+                    <B
+                      variant="outline"
+                      disabled={pending || !!guard}
+                      onClick={() => apply(true)}
+                    >
                       改为 PASS 放行并保留策略组
                     </B>
                   </>

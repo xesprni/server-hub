@@ -19,6 +19,7 @@ mod service;
 mod sources;
 mod studio;
 mod sync;
+mod validation;
 use crate::{
     accounts::Principals,
     domain::*,
@@ -129,7 +130,7 @@ impl Action for Routing {
                 }
                 Ok(json!(plan.spec))
             }
-            "routingEligible" => plans::eligible(tx, a, v).await,
+            "routingEligible" => studio::eligible(tx, a, v).await,
             "routingPlans" => plans::list(tx, a).await,
             "routingLinks" => service::list(tx, a).await,
             "routingPreview" => diagnostics::preview(tx, a, v).await,
@@ -138,9 +139,7 @@ impl Action for Routing {
                 tx.serialize("routing:mutations").await?;
                 match op {
                     "routingDelete" => plans::remove(tx, a, v).await,
-                    "routingCreate" | "routingEdit" => {
-                        plans::edit(tx, a, v, op == "routingEdit").await
-                    }
+                    "routingCreate" | "routingEdit" => plans::edit(tx, a, v, op).await,
                     "routingIssue" | "routingRotate" | "routingToggle" => {
                         service::change(tx, a, op, v).await
                     }

@@ -263,7 +263,8 @@ pub(super) fn parse(a: &Actor, v: &V) -> Result<Plan> {
         spec: Spec::parse(&v["spec"])?,
     })
 }
-pub(super) async fn edit(tx: &Tx, a: &Actor, v: &V, edit: bool) -> Result<V> {
+pub(super) async fn edit(tx: &Tx, a: &Actor, v: &V, op: &str) -> Result<V> {
+    let edit = op != "routingCreate";
     if edit && v.get("spec").is_none() {
         return activation::disable(tx, a, v).await;
     }
@@ -291,6 +292,9 @@ pub(super) async fn edit(tx: &Tx, a: &Actor, v: &V, edit: bool) -> Result<V> {
     }
     let sources = resolve_sources(tx, a, &p).await?;
     ensure(v["versions"] == manifest(&sources), CONFLICT)?;
+    if op == "routingEdit" {
+        validation::verify(tx, a, op, v, &p, &sources).await?;
+    }
     let outcome = outlets::live(tx, a, &p, &sources, prepare::status(&p, &sources)?).await?;
     outcome.confirm(v)?;
     let health = outcome.health;
@@ -329,21 +333,4 @@ pub(super) async fn remove(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
     )?;
     tx.remove_plan(&p).await?;
     Ok(json!({"id":p.id}))
-}
-pub(super) async fn eligible(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
-    let group = key(v, "group")?;
-    let id = v
-        .get("subscription")
-        .map(|_| num(v, "subscription"))
-        .transpose()?;
-    let list = crate::billing::select(tx, a, group, id).await?;
-    let mut result = vec![];
-    for s in list {
-        let mut item = json!({"id":s.id,"name":s.name,"nodes":s.nodes.len(),"expires":s.expires});
-        if id.is_some() {
-            item["options"] = json!(domain::proxy::nodes(&s.nodes)?);
-        }
-        result.push(item);
-    }
-    Ok(json!(result))
 }

@@ -11,6 +11,7 @@ static CACHE: LazyLock<Mutex<BTreeMap<String, V>>> = LazyLock::new(Default::defa
 #[derive(Default)]
 pub struct Stage {
     pub failure: Option<Error>,
+    pub(super) validation: std::cell::Cell<Option<validation::Checked>>,
     pub graphs: BTreeMap<String, outlets::Snapshot>,
     pub preview: Option<(String, Result<Compiled>)>,
     pub summaries: BTreeMap<String, V>,
@@ -58,9 +59,8 @@ async fn inputs(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<Vec<Plan>> {
     let v = cmd.body;
     match cmd.operation {
         "routingPlans" => tx.routing_plans(a).await,
-        "routingDiff" | "routingSimulate" | "routingPublish" | "routingRollback" => {
-            Ok(vec![studio::candidate(tx, a, cmd.operation, v).await?])
-        }
+        "routingDraft" | "routingDiff" | "routingSimulate" | "routingPublish"
+        | "routingRollback" => Ok(vec![studio::candidate(tx, a, cmd.operation, v).await?]),
         "routingLinks" => {
             let ids = tx
                 .routing_links(a)
@@ -116,6 +116,7 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
     if !matches!(
         cmd.operation,
         "routingPlans"
+            | "routingDraft"
             | "routingDiff"
             | "routingSimulate"
             | "routingPublish"
@@ -142,7 +143,24 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
         DENY,
     )?;
     hub.authenticated(cmd.credential)?;
-    let plans = inputs(&tx, &a, cmd).await?;
+    let mut plans = inputs(&tx, &a, cmd).await?;
+    let input = if matches!(
+        cmd.operation,
+        "routingDraft" | "routingDiff" | "routingEdit"
+    ) && let Some(p) = plans.first()
+    {
+        let s = plans::resolve_sources(&tx, &a, p).await?;
+        Some(validation::capture(&tx, &a, cmd.operation, cmd.body, p, &s).await?)
+    } else {
+        None
+    };
+    if cmd.operation == "routingDraft"
+        || plans
+            .first()
+            .is_some_and(|p| validation::graph_only(cmd.operation, cmd.body, p))
+    {
+        plans.clear();
+    }
     let mut pending = vec![];
     let roster =
         crate::billing::Roster::load(&tx, plans.iter().filter_map(|p| p.spec.group_subscription))
@@ -193,7 +211,7 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
         let (plan, _, _) = pending.first().ok_or(CONFLICT)?;
         Some((
             plan.spec.clone(),
-            studio::nodes(&tx, &a, plan).await?,
+            studio::nodes(&tx, &a, plan).await?.unwrap_or_default(),
             string(cmd.body, "target")?.to_owned(),
         ))
     } else {
@@ -201,6 +219,10 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
     };
     tx.commit().await?;
     let mut stage = Stage::default();
+    if let Some(snapshot) = input {
+        let checked = snapshot.compute().await?;
+        stage.validation.set(Some(checked));
+    }
     use futures_util::{StreamExt, stream};
     let preview = matches!(
         cmd.operation,

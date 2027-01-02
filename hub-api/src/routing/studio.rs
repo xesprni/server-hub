@@ -58,8 +58,9 @@ pub(super) async fn candidate(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<Pla
     validate_groups(tx, a, &p).await?;
     Ok(p)
 }
-pub(super) async fn nodes(tx: &Tx, a: &Actor, p: &Plan) -> Result<Vec<V>> {
+pub(super) async fn nodes(tx: &Tx, a: &Actor, p: &Plan) -> Result<Option<Vec<V>>> {
     let mut nodes = if let Some(subscription) = p.spec.group_subscription {
+        a.require("subscriptions")?;
         crate::billing::Roster::load(tx, [subscription])
             .await?
             .one(a, &p.group, Some(subscription))?
@@ -73,10 +74,10 @@ pub(super) async fn nodes(tx: &Tx, a: &Actor, p: &Plan) -> Result<Vec<V>> {
             .map(|n|json!({"id":n["id"],"name":n["name"],"region_code":n["region_code"],"group_ids":n["group_ids"]}))
             .collect()
     } else {
-        vec![]
+        return Ok(None);
     };
     proxy::restrict(&p.spec, &mut nodes);
-    Ok(nodes)
+    Ok(Some(nodes))
 }
 pub(super) async fn run(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     a.require("routing")?;
@@ -112,39 +113,35 @@ pub(super) async fn run(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         return Ok(json!({"versions":items,"draft":draft}));
     }
     if write {
-        ensure(
-            v["revision"] == current.revision
-                && v["draft_revision"].as_i64().unwrap_or(0)
-                    == draft["revision"].as_i64().unwrap_or(0),
-            CONFLICT,
-        )?;
+        validation::revision(v, &current, &draft)?;
     }
     let p = candidate(tx, a, op, v).await?;
     let sources = plans::resolve_sources(tx, a, &p).await?;
     if op == "routingDraft" {
         ensure(v.get("spec").is_some(), BAD)?;
-        let previous = if draft.is_null() {
-            current
-        } else {
-            ensure(draft["body"]["revision"] == current.revision, CONFLICT)?;
-            plans::parse(a, &draft["body"])?
-        };
-        let disabled = proxy::transition::disabling(&previous.spec, &p.spec);
-        if !disabled.is_empty() || v["policyChange"] == true {
-            validate_groups(tx, a, &previous).await?;
-            let pool = nodes(tx, a, &p).await?;
-            proxy::transition::check(
-                &previous.spec,
-                &p.spec,
-                &disabled,
-                (!pool.is_empty()).then_some(pool.as_slice()),
-                v["confirmDirect"] == true,
-            )?;
+        validation::verify(tx, a, op, v, &p, &sources).await?;
+        if v["undoToPublished"] == true {
+            tx.clear_draft(id).await?;
+            return Ok(V::Null);
         }
-        tx.store_draft(id, json!(p), &a.name).await?;
+        let mut body = json!(p);
+        // Retain only the exact prior legacy draft's identity for Undo.
+        // Plan serialization strips any client-supplied marker.
+        if v["policyChange"] == true
+            && !draft.is_null()
+            && draft["body"]["spec"]["proxyGroups"].is_null()
+            && p.spec.proxy_groups.is_some()
+        {
+            body["legacySnapshot"] = json!(hash(draft["body"].to_string()));
+        }
+        tx.store_draft(id, body, &a.name).await?;
         return tx.draft_record(id).await;
     }
     if write {
+        ensure(
+            op != "routingPublish" || json!(p) != json!(current),
+            conflict("no draft changes"),
+        )?;
         let health = prepare::status(&p, &sources)?;
         ensure(
             matches!(health["state"].as_str(), Some("ready" | "limited"))
@@ -159,10 +156,10 @@ pub(super) async fn run(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             v["confirmed"] == true && v["digest"] == review::key(&p, &sources),
             CONFLICT,
         )?;
-        return plans::edit(tx, a, &body, true).await;
+        return plans::edit(tx, a, &body, op).await;
     }
-    let mut nodes = nodes(tx, a, &p).await?;
     if op == "routingSimulate" {
+        let nodes = nodes(tx, a, &p).await?.unwrap_or_default();
         let outcome = outlets::live(tx, a, &p, &sources, prepare::status(&p, &sources)?).await?;
         ensure(
             matches!(outcome.health["state"].as_str(), Some("ready" | "limited")),
@@ -170,16 +167,25 @@ pub(super) async fn run(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         )?;
         return prepare::simulation(&p, &sources, &nodes);
     }
-    let data = prepare::preview(&p, &sources)?;
-    let graph = if p.spec.proxy_groups.is_some() {
-        Some(proxy::resolve(
-            &p.spec,
-            (!nodes.is_empty()).then_some(nodes.as_slice()),
-        )?)
-    } else {
-        None
-    };
+    let checked = validation::verify(tx, a, op, v, &p, &sources).await?;
+    let graph = checked.graph;
+    let mut nodes = checked.nodes;
     let conflicts = inspector::conflicts(&p.spec, graph.as_ref());
+    let mut resolution = json!(&graph);
+    if graph.is_some() {
+        resolution["matchedMembers"] = checked.matches;
+    }
+    // A legacy policy awaiting import can still repair draft references.
+    // Only the full compiler can grant a preview, simulation or publication.
+    if validation::graph_only(op, v, &p) {
+        return Ok(
+            json!({"changes":inspector::changes(&current,&p),"conflicts":conflicts,
+         "previous_conflicts":inspector::conflicts(&current.spec,None).len(),
+         "versions":plans::manifest(&sources),"health":review::blocked(&p),"client":p.spec.client,
+         "resolution":resolution,"policyError":checked.issue,"policyStamp":checked.stamp}),
+        );
+    }
+    let data = prepare::preview(&p, &sources)?;
     let live = outlets::live(tx, a, &p, &sources, data.report["health"].clone()).await?;
     let supported = live.health["state"] != "blocked"
         && live.health["state"] != "pending"
@@ -205,7 +211,25 @@ pub(super) async fn run(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     Ok(
         json!({"changes":inspector::changes(&current,&p),"conflicts":conflicts,
  "previous_conflicts":inspector::conflicts(&current.spec,None).len(),"versions":plans::manifest(&sources),"digest":review::key(&p,&sources),
- "health":live.health,"preview":preview,"client":p.spec.client,"groupProof":live.proof,"resolution":graph,
+ "health":live.health,"preview":preview,"client":p.spec.client,"groupProof":live.proof,"resolution":resolution,"policyError":checked.issue,"policyStamp":checked.stamp,
  "sets":data.report["policy"]["sets"],"effective":data.report["effective"]}),
     )
+}
+
+pub(super) async fn eligible(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
+    let group = key(v, "group")?;
+    let id = v
+        .get("subscription")
+        .map(|_| num(v, "subscription"))
+        .transpose()?;
+    let list = crate::billing::select(tx, a, group, id).await?;
+    let mut result = vec![];
+    for s in list {
+        let mut item = json!({"id":s.id,"name":s.name,"nodes":s.nodes.len(),"expires":s.expires});
+        if id.is_some() {
+            item["options"] = json!(domain::proxy::nodes(&s.nodes)?);
+        }
+        result.push(item);
+    }
+    Ok(json!(result))
 }

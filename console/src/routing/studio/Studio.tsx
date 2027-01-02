@@ -5,7 +5,6 @@ import { Button as B } from "../../ui/button";
 import { Sheet, useAction } from "../../network/Common";
 import {
   inventory,
-  change,
   read,
   message,
   type Directory,
@@ -13,20 +12,19 @@ import {
 } from "../../network/data";
 import { type Plan, type Store, type Spec } from "../model";
 import { routing } from "../transport";
-import { type Tab, type Timeline, type Diff, path, equal } from "./model";
+import { type Tab, type Timeline, path, equal } from "./model";
 import { Policies } from "./Policies";
 import { Rules } from "./Rules";
 import { Publish } from "./Publish";
 import { SourceStrip } from "../Sources";
 
-import { DraftToast, useDraft } from "./impact/Draft";
+import { DraftToast, useDraft, useDraftDiff } from "./impact/Draft";
 import "./studio.css";
 import "./impact/controls.css";
 export function Studio({ store, current }: { store: Store; current: Plan }) {
   const [plan, set] = useState(current),
     [baseline, saved] = useState(current),
     [timeline, historyRows] = useState<Timeline>(),
-    [result, preview] = useState<{ plan: Plan; diff: Diff }>(),
     [error, fail] = useState(""),
     [notice, note] = useState("");
   const first = new URLSearchParams(location.search).get("tab");
@@ -44,12 +42,12 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
     [options, subs] = useState<{ id: number; name: string }[]>([]);
   const work = useAction(),
     base = path(current.id),
-    spec = plan.spec,
-    diff = result?.plan === plan ? result.diff : undefined;
+    spec = plan.spec;
   const patch = (delta: Partial<Spec>) =>
     set((prev) => ({ ...prev, spec: { ...prev.spec, ...delta } }));
   const dirty = !equal(plan, baseline),
     draft = timeline?.draft;
+  const diff = useDraftDiff(plan, timeline, dirty, fail);
   useEffect(() => {
     const c = new AbortController();
     Promise.all([
@@ -74,49 +72,27 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
       });
     return () => c.abort();
   }, [base]);
-  useEffect(() => {
-    if (!timeline) return;
-    const c = new AbortController();
-    preview(undefined);
-    fail("");
-    const timer = setTimeout(
-      () =>
-        change<Diff>(base + "diff", { ...plan }, "POST", c.signal)
-          .then((r) => {
-            if (!c.signal.aborted) preview({ plan, diff: r });
-          })
-          .catch((e) => {
-            if (!c.signal.aborted) fail("校验未完成 · " + message(e));
-          }),
-      280,
-    );
-    return () => {
-      clearTimeout(timer);
-      c.abort();
-    };
-  }, [plan, timeline, base]);
-  useEffect(() => {
-    const leave = (e: BeforeUnloadEvent) => {
-      if (dirty) {
-        e.preventDefault();
-        e.returnValue = true;
-      }
-    };
-    window.addEventListener("beforeunload", leave);
-    return () => window.removeEventListener("beforeunload", leave);
-  }, [dirty]);
   function jump(key: Tab, target = "", only = false) {
     select(target);
     conflicts(only);
     go(key);
     note("");
   }
-  const writes = useDraft(plan, timeline, store.sources.write, (d) => {
-    historyRows({ ...timeline!, draft: d });
-    set(d.body);
-    saved(d.body);
-    note("");
-  });
+  const writes = useDraft(
+    plan,
+    timeline,
+    store.sources.write,
+    dirty,
+    current,
+    baseline,
+    (d) => {
+      historyRows((prev) => prev && { ...prev, draft: d });
+      const body = d?.body ?? current;
+      set(body);
+      saved(body);
+      note("");
+    },
+  );
   const save = async () => {
     if (await writes.save()) note("草稿已保存，当前订阅保持原版本");
   };
@@ -138,6 +114,7 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
   ] as const;
   const create = () =>
     work.run(async () => {
+      if (!writes.writable) return;
       const p = { ...plan, name: copy.trim(), id: 0, revision: 0 };
       const r = await routing.preview({ ...p, kind: "plan" });
       const result = await routing.save(p, r.versions, r.groupProof);
@@ -173,11 +150,19 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
                   " v" +
                   current.revision}
           </span>
-          <B variant="ghost" onClick={() => show(true)}>
+          <B
+            variant="ghost"
+            disabled={!writes.writable}
+            onClick={() => show(true)}
+          >
             <SlidersHorizontal />
             方案设置
           </B>
-          <B variant="ghost" onClick={() => duplicate(plan.name + " 副本")}>
+          <B
+            variant="ghost"
+            disabled={!writes.writable}
+            onClick={() => duplicate(plan.name + " 副本")}
+          >
             <Plus />
             新建 / 复制
           </B>
@@ -265,6 +250,11 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
           <Policies
             {...zone}
             writes={writes}
+            discard={() => {
+              writes.clear();
+              set(baseline);
+              note("已放弃未保存的编辑");
+            }}
             groups={directory?.items || []}
             nodes={nodes}
             onRules={(id) => jump("rules", id)}
@@ -303,7 +293,10 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
         </>
       )}
       {tab === "publish" && timeline && (
-        <Publish {...{ timeline, plan, current, diff, dirty, save }} />
+        <Publish
+          {...{ timeline, plan, current, diff, dirty, save }}
+          writable={writes.writable}
+        />
       )}
       {settings && (
         <Settings
@@ -319,7 +312,10 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
           footer={
             <>
               <a href="/routing?tab=plans&plan=new">从空白方案开始</a>
-              <B onClick={create} disabled={work.busy || !copy.trim()}>
+              <B
+                onClick={create}
+                disabled={!writes.writable || work.busy || !copy.trim()}
+              >
                 复制并打开
               </B>
             </>

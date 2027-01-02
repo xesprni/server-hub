@@ -4,6 +4,7 @@ import { change } from "../../network/data";
 import { Sheet, useAction } from "../../network/Common";
 import { type Timeline, type Diff, path } from "./model";
 import { type Plan } from "../model";
+import { nameOf } from "../groups/schema";
 const fields: Record<string, string> = {
   upstream: "上游优先级",
   members: "成员",
@@ -38,27 +39,39 @@ function display(field: string, v?: string | boolean) {
   const enabled = field === "enabled" ? v : !v;
   return enabled ? "启用中" : "已停用";
 }
-function Compare({ d }: { d: Diff }) {
+function Compare({ d, plan, current }: { d: Diff; plan: Plan; current: Plan }) {
   return (
     <>
       <h3>语义对比 · {d.changes.length} 项</h3>
       {!d.changes.length && <small>与当前生效版本一致</small>}
-      {d.changes.map((c, i) => (
-        <div className="nx-flow" key={i}>
-          <span className="nx-tag">{fields[c.field] || c.field}</span>
-          <b>{c.name}</b>
-          {changes[c.change || ""] || "修改"}
-          {c.from != null &&
-            c.to != null &&
-            c.from !== c.to &&
-            " #" + (c.from + 1) + " → #" + (c.to + 1)}
-          {c.attributes?.map((x) => (
-            <small key={x}>{fields[x] || x}</small>
-          ))}
-          {c.before != null &&
-            display(c.field, c.before) + " → " + display(c.field, c.after)}
-        </div>
-      ))}
+      {d.changes.map((c, i) => {
+        const target =
+          c.field === "terminal" ||
+          c.field === "target" ||
+          c.attributes?.includes("target");
+        const label = (value: string | boolean | undefined, p: Plan) =>
+          target &&
+          typeof value === "string" &&
+          !["DIRECT", "REJECT"].includes(value)
+            ? nameOf(p.spec, value)
+            : display(c.field, value);
+        return (
+          <div className="nx-flow" key={i}>
+            <span className="nx-tag">{fields[c.field] || c.field}</span>
+            <b>{c.name}</b>
+            {changes[c.change || ""] || "修改"}
+            {c.from != null &&
+              c.to != null &&
+              c.from !== c.to &&
+              " #" + (c.from + 1) + " → #" + (c.to + 1)}
+            {c.attributes?.map((x) => (
+              <small key={x}>{fields[x] || x}</small>
+            ))}
+            {c.before != null &&
+              label(c.before, current) + " → " + label(c.after, plan)}
+          </div>
+        );
+      })}
       <p>
         规则冲突 · {d.previous_conflicts} → {d.conflicts.length}
       </p>
@@ -84,6 +97,7 @@ export function Publish({
   plan,
   diff,
   dirty,
+  writable,
   save,
 }: {
   timeline: Timeline;
@@ -91,6 +105,7 @@ export function Publish({
   plan: Plan;
   diff?: Diff;
   dirty: boolean;
+  writable: boolean;
   save: () => void;
 }) {
   const [rollback, choose] = useState<{ version: number; d: Diff }>(),
@@ -100,12 +115,13 @@ export function Publish({
   const d = rollback?.d || diff;
   const apply = () =>
     run(async () => {
-      if (!d) return;
+      if (!d || blocked) return;
       await change(base + (rollback ? "rollback" : "publish"), {
         confirmed: true,
         version: rollback?.version,
         revision: current.revision,
         draft_revision: timeline.draft?.revision || 0,
+        draftUpdatedAt: timeline.draft?.updated_at ?? null,
         digest: d.digest,
         groupProof: d.groupProof,
         versions: d.versions,
@@ -113,7 +129,9 @@ export function Publish({
       location.assign("/routing?plan=" + current.id + "&tab=publish");
     });
   const blocked =
+    !writable ||
     !d ||
+    (!rollback && !d.changes.length) ||
     d.conflicts.length > 0 ||
     !["ready", "limited"].includes(d.health.state);
   return (
@@ -124,7 +142,9 @@ export function Publish({
             {plan.name} · v{current.revision}
           </h2>
           {dirty ? (
-            <B onClick={save}>先保存草稿</B>
+            <B disabled={!writable} onClick={save}>
+              先保存草稿
+            </B>
           ) : (
             <B
               onClick={() => ask(true)}
@@ -134,7 +154,11 @@ export function Publish({
             </B>
           )}
         </header>
-        {diff ? <Compare d={diff} /> : <p>正在生成配置…</p>}
+        {diff ? (
+          <Compare d={diff} {...{ plan, current }} />
+        ) : (
+          <p>正在生成配置…</p>
+        )}
         {!confirm && error}
       </section>
       <aside className="nx-card">
@@ -159,7 +183,7 @@ export function Publish({
             ) : (
               <B
                 variant="outline"
-                disabled={busy || dirty}
+                disabled={!writable || busy || dirty}
                 onClick={() =>
                   run(async () => {
                     const d = await change<Diff>(base + "diff", {
@@ -197,7 +221,7 @@ export function Publish({
         >
           <p>将创建新修订版并更新关联订阅。发布后当前草稿会被清除。</p>
           {error}
-          <Compare d={d} />
+          <Compare d={d} {...{ plan, current }} />
         </Sheet>
       )}
     </div>

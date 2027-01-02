@@ -142,7 +142,11 @@ try {
   assert.equal(applied.revision, 1);
   await toast.getByText("撤销").click();
   await toast.waitFor({ state: "detached" });
-  assert.deepEqual((await history()).body.spec, spec);
+  assert.equal(await history(), null);
+  assert.deepEqual(
+    (await call("/routing/plans")).find((p) => p.id === id).spec,
+    spec,
+  );
   console.log(
     "PASS keyboard, confirmation reset, double activation sends one atomic PATCH, complete impact undo",
   );
