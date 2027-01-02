@@ -20,6 +20,49 @@ fn action(mi: bool, line: &str, target: &str) -> String {
     format!("{line},{target}{}", if ip { ",no-resolve" } else { "" })
 }
 impl Bundle {
+    pub(super) fn linked(
+        spec: &Spec,
+        sets: Vec<Segment>,
+        observed: &BTreeMap<String, Vec<String>>,
+    ) -> Result<Self> {
+        let mi = spec.client == "mihomo";
+        let mut prefix = vec![];
+        for rule in spec
+            .rules
+            .iter()
+            .chain(&spec.additions)
+            .filter(|r| r.enabled)
+        {
+            prefix.push(action(mi, &rule.condition(true), &rule.target));
+        }
+        let distribution = spec.distribution.as_ref().ok_or(BAD)?;
+        for rule in &distribution.profile.guards {
+            prefix.extend(rule.lines(mi));
+        }
+        for r in &distribution.profile.exceptions {
+            prefix.push(render::udp(mi, &r.condition));
+            prefix.push(action(mi, &r.condition, &r.target));
+        }
+        let mut inline = BTreeMap::new();
+        for s in &sets {
+            let rows = distribution
+                .addresses
+                .get(&s.path)
+                .into_iter()
+                .flatten()
+                .chain(observed.get(&s.path).into_iter().flatten());
+            inline.insert(
+                s.path.clone(),
+                rows.map(|line| action(mi, line, &s.target)).collect(),
+            );
+        }
+        Ok(Self {
+            sets,
+            prefix,
+            early: vec![],
+            inline,
+        })
+    }
     pub fn build(spec: &Spec, batches: &[Batch]) -> Result<Self> {
         let mi = spec.client == "mihomo";
         let mut bundle = Self {
@@ -56,8 +99,11 @@ impl Bundle {
                     source: b.source,
                     path: b.path.clone(),
                     target: b.target.clone(),
+                    resolve: super::publication::resolve_ips(
+                        b.path != spec.profile().resolve,
+                        &lines,
+                    ),
                     lines,
-                    resolve: b.path == spec.profile().resolve,
                 }),
             }
         }
@@ -80,18 +126,19 @@ impl Bundle {
             .iter()
             .zip(names)
             .map(|(s, n)| {
-                let flag = if mi && !s.resolve && s.lines.iter().all(|l| l.starts_with("IP-")) {
-                    ",no-resolve"
-                } else {
-                    ""
-                };
+                let flag = if mi && !s.resolve { ",no-resolve" } else { "" };
                 (&s.path, (n, flag))
             })
             .collect::<BTreeMap<_, _>>();
         let mut out = self.prefix.clone();
         let profile = spec.profile();
         if let Some((n, _)) = lookup.get(&profile.ads) {
-            out.push(format!("RULE-SET,{n},Advertising"));
+            let target = self
+                .sets
+                .iter()
+                .find(|s| s.path == profile.ads)
+                .ok_or(BAD)?;
+            out.push(format!("RULE-SET,{n},{}", target.target));
         }
         for r in &profile.bypass {
             out.extend(r.lines(mi));

@@ -43,11 +43,13 @@ export function ReadPlan({ plan, store }: { plan: Plan; store: Store }) {
     <>
       <div className="rt-card rt-pad rt-bar">
         <b>{plan.name}</b>
-        <Switch
-          groups={spec.proxyGroups?.length ?? templates(spec).length}
-          show={show}
-          view={view}
-        />
+        {!spec.moduleExceptions && (
+          <Switch
+            groups={spec.proxyGroups?.length ?? templates(spec).length}
+            show={show}
+            view={view}
+          />
+        )}
       </div>
       {show && (
         <Workbench
@@ -138,7 +140,9 @@ export function ReadPlan({ plan, store }: { plan: Plan; store: Store }) {
               </span>
               <span>
                 {t("遥测例外", "Telemetry exceptions")} ·{" "}
-                {spec.telemetry ? t("已启用", "Enabled") : t("未启用", "Off")}
+                {spec.telemetry || spec.distribution
+                  ? t("已启用", "Enabled")
+                  : t("未启用", "Off")}
               </span>
             </div>
             <PolicyView spec={spec} />
@@ -220,7 +224,12 @@ export function ReadPlan({ plan, store }: { plan: Plan; store: Store }) {
                       )
                       .map((item) => (
                         <div className="rt-bar rt-ranked" key={item.path}>
-                          <code>{item.path}</code>
+                          <code>
+                            {spec.distribution?.dns.includes(item.path)
+                              ? t("DNS 转换 · ", "DNS view · ")
+                              : ""}
+                            {item.path}
+                          </code>
                           <div className="rt-actions">
                             <span>
                               {item.enabled
@@ -229,7 +238,16 @@ export function ReadPlan({ plan, store }: { plan: Plan; store: Store }) {
                             </span>
                             <Button
                               variant="outline"
-                              onClick={() => inspect({ s, path: item.path })}
+                              onClick={() =>
+                                inspect({
+                                  s,
+                                  path: spec.distribution?.dns.includes(
+                                    item.path,
+                                  )
+                                    ? item.path.slice(4)
+                                    : item.path,
+                                })
+                              }
                             >
                               <FileText />
                               {t("原文", "Inspect")}
@@ -247,16 +265,29 @@ export function ReadPlan({ plan, store }: { plan: Plan; store: Store }) {
             </div>
           </div>
           <div className="rt-card rt-pad">
-            <h2>{t("策略组与默认出口", "Policy destinations")}</h2>
-            <GroupSummary spec={spec} pick={pick} />
-            {!spec.proxyGroups &&
-              planPolicies(spec).map((k) => (
-                <div className="rt-matrix" key={k}>
-                  <b>{labels[k] ?? k}</b>
-                  {labels[spec.targets[k] || defaultTarget(k, spec)] ??
-                    defaultTarget(k, spec)}
-                </div>
-              ))}
+            {spec.moduleExceptions ? (
+              <>
+                <h2>{t("广告模块精确例外", "Ad module exceptions")}</h2>
+                {spec.moduleExceptions.map((x, i) => (
+                  <p key={i}>
+                    <code>{x}</code>
+                  </p>
+                ))}
+              </>
+            ) : (
+              <>
+                <h2>{t("策略组与默认出口", "Policy destinations")}</h2>
+                <GroupSummary spec={spec} pick={pick} />
+                {!spec.proxyGroups &&
+                  planPolicies(spec).map((k) => (
+                    <div className="rt-matrix" key={k}>
+                      <b>{labels[k] ?? k}</b>
+                      {labels[spec.targets[k] || defaultTarget(k, spec)] ??
+                        defaultTarget(k, spec)}
+                    </div>
+                  ))}
+              </>
+            )}
           </div>
         </div>
       </div>

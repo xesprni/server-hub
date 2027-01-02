@@ -1,5 +1,13 @@
 # 安装、发布与恢复
 
+## 分发与分流
+
+发布源码、二进制、静态站点和镜像时保留 [GPL-3.0-only 正文](../LICENSE)、[第三方声明](../THIRD_PARTY_NOTICES.md)与适用的依赖通知，并为实际交付的版本提供完整对应源码和构建说明。两个运行镜像的通知目录均为 `/usr/share/licenses/server-hub`。维护产品和客户网站的 RouteViews、RIPE NCC RIS 资料署名、官方标识和说明，发布基于观测结果的报告时也应保留。提供付费服务或在网站使用主标识前，运营方须核对并满足[来源方的特别条款和标识规定](../THIRD_PARTY_NOTICES.md)。独立数据各有许可。
+
+首次部署按[默认分流](routing-defaults.md)准备持久签名密钥、客户端可达的 HTTPS 源和出站网络，在任一默认主方案同步全部来源后签发。旧库升级保留原方案，备份须包含种子台账。
+
+发布静态站点时保留 `shared/web/static-notices.mjs` 供 Wrangler 打包。两站只读提供 `/LICENSE`、`/THIRD_PARTY_NOTICES.md`、`/bundled-licenses.json` 和清单内的 `/LICENSES/` 文件。门户还提供两份字体 OFL 文本。新增第三方文件时同步更新清单，验证构建包和边缘 GET 字节、HEAD 响应以及缺件处理。未列入清单的文件不会经许可入口发布。
+
 ## 分层版本升级
 
 主控通过 SeaORM 1.1.20 访问 PostgreSQL，底层 SQLx 0.8.6 沿用原连接池与迁移账本。升级前备份，按[数据库引导与升级](database.md)执行一次 migrate，核实两条完整历史。旧数据若缺失主体、任务修订或计量值，迁移会拒绝继续，须在隔离恢复库核实来源后再修正。分权范围见[门户与分权部署](portal.md)。不要导出 ORM 自动生成的建表语句覆盖旧库。Worker 在 monitor-worker 目录执行 npm ci --ignore-scripts 后再构建，Drizzle 0.45.4 映射三张原表与新增的 metric_frames、incident_feed，schema.sql 仍是初始化入口。监控侧先升级以同时接收单机和批量请求，再升级 Hub；整组回退时反向操作。

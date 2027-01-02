@@ -87,6 +87,11 @@ pub(super) async fn initialize(settings: Bootstrap, tables: &[&str]) -> Result<(
     // because these are direct connections, never returned to a pool.
     let applied = history::inspect(&mut tx).await?;
     if !verify::current(&mut tx, applied.counts()).await? {
+        // Fence older Hub writers before any ACL or routing table locks.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext('routing:mutations'))")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| database_error("routing upgrade lock", e))?;
         privileges::prepare(&mut tx).await?;
         applied.upgrade(&mut tx).await?;
         privileges::finish(&mut tx, !applied.complete()).await?;

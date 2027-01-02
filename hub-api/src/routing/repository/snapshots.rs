@@ -1,6 +1,38 @@
 use super::*;
 use sea_orm::ActiveModelTrait;
 impl Tx {
+    pub(in crate::routing) async fn routing_summaries(
+        &self,
+        ids: Vec<String>,
+    ) -> Result<std::collections::BTreeMap<String, V>> {
+        if ids.is_empty() {
+            return Ok(Default::default());
+        }
+        Ok(versions::Entity::find()
+            .filter(versions::Column::Sha.is_in(ids))
+            .all(self.connection())
+            .await?
+            .into_iter()
+            .map(|r| {
+                let mut value = r.summary;
+                value["tree"] = json!(r.tree);
+                (r.sha, value)
+            })
+            .collect())
+    }
+    // An editor may advance across exactly one completed sync, never an
+    // operator mutation, even when the settings were subsequently restored.
+    pub(in crate::routing) async fn last_sync_base(&self, source: i64) -> Result<Option<i64>> {
+        let last = history::Entity::find()
+            .filter(history::Column::Source.eq(source))
+            .order_by_desc(history::Column::Id)
+            .select_only()
+            .column(history::Column::Details)
+            .into_tuple::<V>()
+            .one(self.connection())
+            .await?;
+        Ok(last.and_then(|details| details["syncBaseRevision"].as_i64()))
+    }
     pub(in crate::routing) async fn routing_history(&self, source: i64, before: i64) -> Result<V> {
         let rows = history::Entity::find()
             .filter(history::Column::Source.eq(source))

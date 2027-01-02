@@ -1,6 +1,9 @@
 //! Canonical rules preserve the first occurrence and original attribute filters.
 use super::*;
+mod library;
+mod sites;
 use ipnet::IpNet;
+pub(super) use sites::reserved;
 use std::collections::HashSet;
 
 pub fn canonical(input: &str) -> Result<String> {
@@ -57,6 +60,7 @@ struct Item {
     rule: String,
     tags: Vec<String>,
 }
+#[derive(Clone)]
 enum Row {
     Rule(Item),
     Include(String, Vec<String>),
@@ -64,7 +68,8 @@ enum Row {
 type Library = BTreeMap<String, Vec<Row>>;
 
 fn parse_v2(body: &str) -> Result<Vec<Row>> {
-    body.lines()
+    body.trim_start_matches('\u{feff}')
+        .lines()
         .filter_map(|s| {
             let line = s.split('#').next()?.trim();
             (!line.is_empty()).then_some(line)
@@ -127,11 +132,12 @@ fn expand<'a>(
     Ok(())
 }
 
-fn classical(path: &str, body: &str) -> Result<Vec<String>> {
+pub(super) fn classical(path: &str, body: &str) -> Result<Vec<String>> {
     let mut list = vec![];
     let yaml = !path.ends_with(".list");
     let mut header = false;
     for line in body
+        .trim_start_matches('\u{feff}')
         .lines()
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.starts_with('#'))
@@ -198,6 +204,15 @@ pub fn validate(
                 if count > 0 { "groups" } else { "services" },
                 acc.into_iter().map(|x| x.rule.clone()).collect(),
             )
+        } else if origin.single() {
+            (
+                if origin.adapter == "cidr" || origin.observed() {
+                    "geoip"
+                } else {
+                    "rules"
+                },
+                feeds::convert(&origin.adapter, &body)?,
+            )
         } else {
             (
                 if path.starts_with("geoip/") {
@@ -214,7 +229,9 @@ pub fn validate(
         let mut payload = String::new();
         let mut reason = String::new();
         for line in rows {
-            if !unique.insert(line.clone()) {
+            // A GeoSite file is an ordered predicate stream. Repeated
+            // conditions also appear in native Apple and Microsoft lists.
+            if (!origin.compose || origin.adapter != "meta") && !unique.insert(line.clone()) {
                 continue;
             }
             if line.starts_with("DOMAIN-REGEX,") {
@@ -226,13 +243,13 @@ pub fn validate(
         if !reason.is_empty() {
             limited += 1;
         }
-        let entries = unique.len() as i32;
+        let entries = payload.lines().count() as i32;
         total += entries;
         payload_bytes += payload.len();
         ensure(payload_bytes < 100 * 1024 * 1024 && total <= 3_000_000, BAD)?;
         let digest = hash(&body);
         files.insert(
-            path,
+            path.clone(),
             SourceFile {
                 body,
                 payload,
@@ -246,7 +263,10 @@ pub fn validate(
         );
     }
     ensure(!files.is_empty() && total > 0, BAD)?;
-    let summary = json!({"commit":commit,"origin":origin,"license":license,"counts":{"files":files.len(),"rules":total,"includes":edges,"groups":groups,"limited":limited}});
+    let mut summary = json!({"commit":commit,"origin":origin,"license":license,"counts":{"files":files.len(),"rules":total,"includes":edges,"groups":groups,"limited":limited}});
+    if origin.compose && v2 {
+        library::build(&lib, &mut files, &mut summary)?;
+    }
     Ok(Snapshot {
         sha: origin.version(&commit),
         tree,
@@ -256,48 +276,12 @@ pub fn validate(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn filters_and_order() {
-        let lib = BTreeMap::from([
-            (
-                "leaf".to_owned(),
-                parse_v2("a.net @cn\nfull:x.org @ads\n").unwrap(),
-            ),
-            (
-                "root".to_owned(),
-                parse_v2("include:leaf @-cn\ninclude:leaf @cn").unwrap(),
-            ),
-        ]);
-        let mut output = vec![];
-        expand(
-            "root",
-            &lib,
-            &mut BTreeSet::new(),
-            &mut 8,
-            &mut output,
-            &mut vec![],
-        )
-        .unwrap();
-        assert_eq!(output[0].rule, "DOMAIN,x.org");
-        assert_eq!(output[1].rule, "DOMAIN-SUFFIX,a.net");
-    }
-    #[test]
-    fn cycles_and_urls() {
-        let lib = BTreeMap::from([("loop".to_owned(), parse_v2("include:loop").unwrap())]);
-        assert!(
-            expand(
-                "loop",
-                &lib,
-                &mut BTreeSet::new(),
-                &mut 10,
-                &mut vec![],
-                &mut vec![]
-            )
-            .is_err()
-        );
-        assert!(classical("x.list", "RULE-SET,http://127.0.0.1").is_err());
-        assert!(classical("x.yaml", "payload:\n  - !!exec x").is_err());
-    }
+mod tests;
+#[test]
+fn ignore_text_bom() {
+    assert!(parse_v2("\u{feff}include:test").is_ok());
+    assert_eq!(
+        classical("x.list", "\u{feff}DOMAIN,a.example").unwrap(),
+        ["DOMAIN,a.example"]
+    );
 }

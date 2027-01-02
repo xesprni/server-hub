@@ -213,3 +213,66 @@ for (const host of [
     );
   });
 }
+
+import { suite } from "./notice-edge.mjs";
+suite(edge, true);
+test("serve client chunks, fonts and exactly the two hashed attribution images", async () => {
+  for (const file of [
+    "main-1a2B3c4D.js",
+    "app-1a2B3c4D.css",
+    "font-1a2B3c4D.woff2",
+    "icon-1a2B3c4D.svg",
+    "RIPE-NCC-DPluRCrj.png",
+    "RouteViews-7q4luWm-.png",
+  ]) {
+    for (const method of ["GET", "HEAD"]) {
+      const url = origin + "/assets/" + file;
+      const r = await edge.fetch(new Request(url, { method }), {
+        ...env,
+        ASSETS: {
+          fetch(req) {
+            assert.equal(req.method, method);
+            assert.equal(req.url, url);
+            return new Response(null, {
+              headers: { "content-type": "image/png" },
+            });
+          },
+        },
+      });
+      assert.equal(r.status, 200);
+      assert.match(r.headers.get("cache-control"), /immutable/);
+    }
+  }
+});
+test("reject unknown, unhashed, hidden and HTML substitute logo assets", async () => {
+  for (const path of [
+    "logo-1a2B3c4D.png",
+    "RIPE-NCC.png",
+    "RIPE-NCC-12.png",
+    "RouteViews-7q4luWm-.png.map",
+    ".private.png",
+    "RIPE-NCC-12345678.png/other",
+  ]) {
+    assert.equal(
+      (await edge.fetch(new Request(origin + "/assets/" + path), env)).status,
+      404,
+    );
+  }
+  const logo = origin + "/assets/RIPE-NCC-12345678.png";
+  assert.equal(
+    (await edge.fetch(new Request(logo, { method: "POST" }), env)).status,
+    405,
+  );
+  assert.equal(
+    (
+      await edge.fetch(new Request(logo), {
+        ...env,
+        ASSETS: {
+          fetch: () =>
+            new Response("page", { headers: { "Content-Type": "text/html" } }),
+        },
+      })
+    ).status,
+    404,
+  );
+});

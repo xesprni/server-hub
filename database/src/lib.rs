@@ -3,6 +3,7 @@ mod config;
 mod guard;
 mod history;
 mod privileges;
+mod routing;
 mod verify;
 
 use anyhow::{Result, ensure};

@@ -4,6 +4,7 @@ use super::*;
 mod module;
 use combine::{Compiled, Segment};
 
+#[derive(Clone)]
 pub struct Document {
     pub body: String,
     pub format: String,
@@ -50,7 +51,28 @@ pub fn provider(segment: &Segment, mi: bool) -> Document {
         }
     }
 }
+pub fn ad_module(spec: &Spec, url: &str) -> Result<Document> {
+    let items = spec
+        .module_exceptions
+        .as_ref()
+        .ok_or(BAD)?
+        .iter()
+        .map(|s| format!("({s})"))
+        .collect::<Vec<_>>();
+    let guard = if items.len() == 1 {
+        items[0].clone()
+    } else {
+        format!("(OR,({}))", items.join(","))
+    };
+    Ok(Document {
+        body: format!(
+            "#!name=广告拦截\n#!desc=启用时拒绝广告请求，保留精确服务例外。关闭后沿用原有分流。\n\n[Rule]\nAND,((RULE-SET,{url}),(NOT,({guard}))),REJECT\n"
+        ),
+        format: "module".into(),
+    })
+}
 pub fn independent(compiled: &Compiled, spec: &Spec, format: &str) -> Result<Document> {
+    ensure(compiled.published.is_none(), BAD)?;
     ensure(
         compiled.report["adaptations"]["terminal"] == 0
             && compiled.report["adaptations"]["excluded"]
@@ -116,7 +138,9 @@ pub fn merged(
         selectors(&names, spec)
     };
     let mut providers = json!({});
-    let mut limits = if let Some(bundle) = &compiled.bundle {
+    let mut limits = if let Some(layout) = &compiled.published {
+        layout.rules(spec, urls, &mut providers)?
+    } else if let Some(bundle) = &compiled.bundle {
         let names = urls
             .iter()
             .enumerate()
@@ -216,10 +240,13 @@ pub fn merged(
         } else {
             json!(selectors)
         };
-        let cfg = json!({"mode":"rule","allow-lan":false,"proxies":proxies,"proxy-groups":selectors,"rule-providers":providers,"rules":limits,
+        let mut cfg = json!({"mode":"rule","allow-lan":false,"proxies":proxies,"proxy-groups":selectors,"rule-providers":providers,"rules":limits,
    "profile":{"store-selected":true,"store-fake-ip":true},
    "dns":{"enable":true,"enhanced-mode":"fake-ip","nameserver":["https://1.1.1.1/dns-query","https://8.8.8.8/dns-query"]},
    "sniffer":{"enable":spec.sniff,"override-destination":false,"sniff":{"HTTP":{"ports":[80]},"TLS":{"ports":[443]},"QUIC":{"ports":[443]}}}});
+        if let Some(d) = &spec.distribution {
+            publication::settings::mihomo(&mut cfg, d)?;
+        }
         Ok(Document {
             body: serde_yaml_ng::to_string(&cfg).map_err(|_| DOWN)?,
             format: "yaml".into(),
@@ -227,7 +254,9 @@ pub fn merged(
     } else {
         let mut out =
             String::from("[General]\nipv6 = false\nudp-policy-not-supported-behaviour = REJECT\n");
-        if let Some(dns) = &spec.profile().dns {
+        if let Some(d) = &spec.distribution {
+            publication::settings::shadow(&mut out, d)?;
+        } else if let Some(dns) = &spec.profile().dns {
             out.push_str(&format!("dns-server = {}\ndirect-dns-server = {}\nproxy-dns-server = {}\ndns-direct-system = false\ndns-direct-fallback-proxy = false\n",dns.remote.join(","),dns.direct.join(","),dns.direct.join(",")));
         }
         out.push_str("\n[Proxy]\n");

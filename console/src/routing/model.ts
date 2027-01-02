@@ -1,12 +1,30 @@
 import { txt } from "../locale";
 export type Client = "mihomo" | "shadowrocket";
 export type Origin = {
+  compose?: boolean;
   repo: string;
   reference: string;
   path: string;
-  adapter: "v2fly" | "meta" | "classical";
+  adapter:
+    | "routeviews"
+    | "v2fly"
+    | "meta"
+    | "classical"
+    | "publication"
+    | "domains"
+    | "cidr"
+    | "clash"
+    | "china"
+    | "dnsmasq"
+    | "tracker"
+    | "autoproxy"
+    | "hosts";
 };
 export type Source = {
+  canSync?: boolean;
+  canEnable?: boolean;
+  syncRetryAt?: number;
+  canSchedule?: boolean;
   id: number;
   name: string;
   origin: Origin;
@@ -18,9 +36,17 @@ export type Source = {
   version: string;
   state: string;
   checkedAt: number;
+  retryAt?: number;
   syncedAt: number;
   error: string;
   summary: {
+    access?: string;
+    canDeliver?: boolean;
+    canDeliverDns?: boolean;
+    permittedFiles?: string[];
+    detectedLicense?: string;
+    input?: string;
+    referenceOnly?: boolean;
     commit: string;
     license: string;
     verifiedFiles: number;
@@ -35,6 +61,7 @@ export type Source = {
   };
 };
 export type Sources = {
+  serverTime?: number;
   pending?: { state: string; error: string };
   items: Source[];
   admin: boolean;
@@ -44,6 +71,7 @@ export type Sources = {
   groups: string[];
 };
 export type FileRow = {
+  format?: string;
   path: string;
   name: string;
   kind: string;
@@ -82,6 +110,18 @@ export type Policy = {
   excluded: string[];
 };
 export type Health = {
+  restrictedInputs?: {
+    source: number;
+    alias: string;
+    input: string;
+    reason: string;
+    local?: boolean;
+    localInput?: string;
+  }[];
+  pendingSources?: number[] | null;
+  widened?: number;
+  templateOnly?: boolean;
+  selectSubscription?: boolean;
   enabled?: boolean;
   pendingReview?: number;
   groupErrors?: number;
@@ -93,7 +133,7 @@ export type Health = {
   unresolved?: number;
   needsReview?: boolean;
   warnings?: number;
-  state: "blocked" | "limited" | "ready";
+  state: "blocked" | "limited" | "ready" | "restricted" | "pending";
   blocking: number;
   excluded: number;
   converted: number;
@@ -102,13 +142,34 @@ export type Health = {
   deviceUnverified: boolean;
   mergedOnly?: boolean;
 };
+export type Extra =
+  string | { sourceId: number; path: string; pin?: string; inline?: boolean };
+export function newKey() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+}
 export type Spec = {
+  distribution?: {
+    terminalSet: string;
+    profile: NonNullable<Spec["profile"]>;
+    dns: string[];
+    aliases: Record<string, string>;
+    extra: Record<string, Extra>;
+    combine?: Record<string, Exclude<Extra, string>[]>;
+    selectSubscription?: boolean;
+    noResolve: string[];
+    addresses: Record<string, string[]>;
+  };
+  moduleExceptions?: string[];
   proxyGroups?: import("./groups/schema").Group[];
   groupDefaults?: import("./groups/schema").Probe;
   groupSubscription?: number | null;
   accepted?: string;
   importReceipt?: string;
   profile?: {
+    omit?: Record<string, string[]>;
     ads: string;
     earlyCode: string;
     directConditions: string[];
@@ -185,6 +246,7 @@ export type Part = {
 };
 type Restriction = { id: string; path: string; condition: string };
 export type Preview = {
+  canSave?: boolean;
   groupProof?: string;
   groupPreview?: string;
   groupResolution?: import("./groups/schema").Layout;
@@ -272,6 +334,8 @@ export const labels: Record<string, string> = {
   Final: txt("兜底", "Catch-all"),
   DIRECT: txt("直连", "Direct"),
   REJECT: txt("拒绝", "Reject"),
+  PASS: txt("继续匹配", "Continue matching"),
+  PROXY: txt("客户端代理", "Client proxy"),
   Advertising: txt("广告拦截", "Ad blocking"),
   HK: txt("香港", "Hong Kong"),
   TW: txt("台湾", "Taiwan"),
@@ -329,9 +393,21 @@ export const formatName = (f: string) =>
   )[f] || txt("格式受限", "Unsupported format");
 export function issueText(reason: string) {
   const messages: Record<string, string> = {
+    rate_limited: txt(
+      "上游限流，请等到指定时间再同步。",
+      "Upstream rate limit. Wait until the retry time.",
+    ),
+    upstream_forbidden: txt(
+      "上游拒绝访问，请核对公开访问权限。",
+      "Upstream access denied. Check public access.",
+    ),
     source_blocked: txt(
       "此仓库不在允许的公开来源内。",
       "This repository is not on the approved list.",
+    ),
+    empty_bound_input: txt(
+      "新版缺少已引用的集合或内容为空。已保留原版本，请核对上游文件或改绑。",
+      "A referenced input is missing or empty. The current version was kept. Check the source or change the binding.",
     ),
     invalid_source: txt(
       "目录、引用、摘要或规则格式未通过校验。",
@@ -426,6 +502,8 @@ export function issueText(reason: string) {
 }
 export function errorText(e: unknown) {
   const x = e as { status?: number; message?: string };
+  if (x.status === 429 && x.message === "rate_limited")
+    return issueText(x.message);
   if (x.status === 429)
     return txt("校验繁忙，请稍后重试。", "Routing is busy. Retry shortly.");
   if (x.status === 503)

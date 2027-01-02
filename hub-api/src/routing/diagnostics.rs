@@ -6,6 +6,7 @@ async fn preview_checked(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
     } else {
         tx.routing_plan(num(v, "plan")?, false).await?
     };
+    let plan = outlets::requested(plan, v);
     let sources = resolve_sources(tx, a, &plan).await?;
     let data = prepare::preview(&plan, &sources)?;
     let mut result = data.report.clone();
@@ -28,16 +29,27 @@ async fn preview_checked(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
     }
     result["versions"] = manifest(&sources);
     result["revision"] = json!(plan.revision);
+    if matches!(
+        outcome.health["state"].as_str(),
+        Some("pending" | "restricted")
+    ) {
+        result["canSave"] =
+            json!(v["kind"] == "plan" && result["valid"] == true && a.can("routing"));
+        result["valid"] = json!(false);
+        return Ok(result);
+    }
     if result["valid"] == true && v["kind"] != "plan" {
         ensure(plan.enabled, CONFLICT)?;
         let fmt = key(v, "format")?;
         if !review::supports(&outcome.health, fmt) {
             result["valid"] = json!(false);
             result["health"]["state"] = json!("blocked");
+            result["health"]["formats"] = json!([]);
             result["errors"] = json!([{"reason":"format not supported for selected rules"}]);
             return Ok(result);
         }
         let doc = service::preview(tx, a, &plan, &data, v, outcome.resolved.as_deref()).await?;
+        let doc = notices::document(doc, &sources, &plan.spec, data.resources());
         if result["health"]["state"] == "limited" || plan.spec.proxy_groups.is_some() {
             result["deliveryProof"] = json!(review::receipt(&plan, &sources, v, &a.name)?);
         }

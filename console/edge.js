@@ -1,3 +1,5 @@
+import { noticeType, serveNotice } from "../shared/web/static-notices.mjs";
+
 const route =
   /^\/(?:hosts|upgrades|notifications|quota-events|monitor|alerts|billing|releases|artifacts|release-policies|nodes|machines|subscriptions|traffic|roles|grants|display-grants|audit-events)(?:\/[a-zA-Z0-9_.-]+)?\/?$/;
 const routingPage = /^\/routing(?:\/sources)?\/?$/;
@@ -52,13 +54,22 @@ export default {
       );
     try {
       csp = policy(env);
+      const notice = noticeType(path, false);
+      if (notice)
+        return secure(
+          await serveNotice(request, env.ASSETS, notice),
+          csp,
+          false,
+        );
       const page =
         path === "/" ||
         path === "/index.html" ||
         route.test(path) ||
         routingPage.test(path) ||
         /^\/commerce\/(?:plans|customers|channels)\/?$/.test(path);
-      const asset = /^\/assets\/[\w.-]+\.(?:css|js|svg|woff2|png)$/.test(path);
+      const asset = /^\/assets\/[\w-][\w.-]*\.(?:css|js|svg|woff2|png)$/.test(
+        path,
+      );
       if ((!page && !asset) || /\/v\d+(?:\/|$)/i.test(path))
         return error(404, "Not found");
       if (!["GET", "HEAD"].includes(request.method))
@@ -70,7 +81,9 @@ export default {
       );
       if (
         result.status === 404 ||
-        (result.ok && asset && result.headers.get("content-type")?.includes("text/html"))
+        (result.ok &&
+          asset &&
+          result.headers.get("content-type")?.includes("text/html"))
       ) {
         result.body?.cancel().catch(() => {});
         return error(404, "Not found");

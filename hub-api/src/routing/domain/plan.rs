@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Spec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distribution: Option<publication::Distribution>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_exceptions: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy_groups: Option<Vec<proxy::Group>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_defaults: Option<proxy::Probe>,
@@ -216,7 +220,10 @@ impl Spec {
     pub fn profile(&self) -> &package::Profile {
         static EMPTY: std::sync::LazyLock<package::Profile> =
             std::sync::LazyLock::new(Default::default);
-        self.profile.as_ref().unwrap_or(&EMPTY)
+        self.profile
+            .as_ref()
+            .or_else(|| self.distribution.as_ref().map(|p| &p.profile))
+            .unwrap_or(&EMPTY)
     }
     pub fn parse(input: &V) -> Result<Self> {
         ensure(input.to_string().len() <= 256 * 1024, BAD)?;
@@ -230,7 +237,7 @@ impl Spec {
                 && spec.conversions.len() <= 512
                 && target(&spec.terminal)
                 && !spec.sources.is_empty()
-                && spec.sources.len() <= 12,
+                && spec.sources.len() <= 32,
             BAD,
         )?;
         for (name, exit) in &spec.targets {
@@ -249,10 +256,7 @@ impl Spec {
         let mut ids = BTreeSet::new();
         let mut total = 0;
         for source in &spec.sources {
-            ensure(
-                source.id > 0 && ids.insert(source.id) && !source.items.is_empty(),
-                BAD,
-            )?;
+            ensure(source.id > 0 && ids.insert(source.id), BAD)?;
             let mut paths = BTreeSet::new();
             for item in &source.items {
                 ensure(
@@ -265,7 +269,16 @@ impl Spec {
                 )?;
                 total += 1;
             }
-            ensure(source.items.iter().any(|i| i.enabled), BAD)?;
+            ensure(
+                source.items.iter().any(|i| i.enabled)
+                    || spec.distribution.as_ref().is_some_and(|d| {
+                        d.extra
+                            .values()
+                            .chain(d.combine.values().flatten())
+                            .any(|x| x.uses(source.id))
+                    }),
+                BAD,
+            )?;
         }
         ensure(total <= 128, BAD)?;
         for (k, v) in &spec.conversions {
@@ -318,6 +331,7 @@ impl Spec {
             BAD,
         )?;
         projects::validate(&spec)?;
+        publication::validate(&spec)?;
         if spec.profile.is_some() {
             policy::validate(&spec)?;
         }
@@ -325,25 +339,4 @@ impl Spec {
     }
 }
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn no_policy_injection() {
-        for value in [
-            "example.net\n[Script]",
-            "x.com,DIRECT",
-            "http://host",
-            "127.0.0.1",
-            "bad.local",
-        ] {
-            let rule = Custom {
-                id: "r1".into(),
-                kind: "DOMAIN".into(),
-                value: value.into(),
-                target: "DIRECT".into(),
-                enabled: true,
-            };
-            assert!(rule.validate().is_err());
-        }
-    }
-}
+mod tests;

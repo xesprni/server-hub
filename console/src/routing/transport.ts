@@ -30,6 +30,18 @@ export const routing = {
     }),
   sources: (signal?: AbortSignal) => read<Sources>("sources", signal),
   plans: (signal?: AbortSignal) => read<Plan[]>("plans", signal),
+  deactivatePlan: (p: Plan) =>
+    write<Pick<Plan, "id" | "enabled" | "revision">>(
+      "plans/" + p.id,
+      { revision: p.revision, enabled: false },
+      true,
+    ),
+  deletePlan: (p: Plan) =>
+    write("plans/" + p.id + "/delete", {
+      revision: p.revision,
+      name: p.name,
+      confirmed: true,
+    }),
   links: (signal?: AbortSignal) => read<Share[]>("links", signal),
   validate: (
     name: string,
@@ -46,13 +58,14 @@ export const routing = {
   validation: (id: number, signal?: AbortSignal) =>
     read<Source>("validation/" + id, signal),
   add: (validation: number) => write<Source>("sources", { validation }),
-  impact: (id: number) =>
+  impact: (id: number, revision?: number) =>
     write<{
+      revision: number;
       plans: (Plan & { activeLinks: number })[];
       links: Share[];
       restricted: boolean;
       proof: string;
-    }>("sources/" + id + "/impact", {}),
+    }>("sources/" + id + "/impact", { revision }),
   sync: (id: number) => write("sources/" + id + "/sync", {}),
   change: (s: Source, proof: string, body: Body, op = "") =>
     write(

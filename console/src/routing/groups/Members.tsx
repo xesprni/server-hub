@@ -87,9 +87,11 @@ export function Chain({
   );
 }
 function Condition({
+  clientOrder,
   item,
   set,
 }: {
+  clientOrder: boolean;
   item: Filter;
   set?: (item: Filter) => void;
 }) {
@@ -144,11 +146,16 @@ function Condition({
             <select
               aria-label={t("节点排序", "Node order")}
               value={item.sort}
+              disabled={clientOrder && item.sort === "id-asc"}
               onChange={(e) =>
                 set({ ...item, sort: e.target.value as Filter["sort"] })
               }
             >
-              <option value="id-asc">{t("编号升序", "ID ascending")}</option>
+              <option value="id-asc">
+                {clientOrder
+                  ? t("按客户端顺序", "Client order")
+                  : t("编号升序", "ID ascending")}
+              </option>
               <option value="name-asc">
                 {t("名称正序", "Name ascending")}
               </option>
@@ -185,7 +192,8 @@ function Condition({
         </>
       ) : (
         <p>
-          {item.field} · {item.mode} · {item.sort}
+          {item.field} · {item.mode} ·{" "}
+          {clientOrder ? t("按客户端顺序", "Client order") : item.sort}
           <br />+ {item.include.join(" / ") || "*"} · −{" "}
           {item.exclude.join(" / ") || "—"}
         </p>
@@ -229,25 +237,31 @@ export function Members({
           path: "",
         }))
       : kind === "group"
-        ? groups.map((child) => {
-            const chain = route(groups, child.id, g.id);
-            return {
-              id: child.id,
-              name: child.name,
-              path: chain.length
-                ? [g.id, ...chain]
-                    .map((x) => groups.find((y) => y.id === x)?.name)
-                    .join(" → ")
-                : "",
-            };
-          })
+        ? groups
+            .filter((child) => !child.disabled)
+            .map((child) => {
+              const chain = route(groups, child.id, g.id);
+              return {
+                id: child.id,
+                name: child.name,
+                path: chain.length
+                  ? [g.id, ...chain]
+                      .map((x) => groups.find((y) => y.id === x)?.name)
+                      .join(" → ")
+                  : "",
+              };
+            })
         : cap.builtins.map((k) => ({ id: k, name: k, path: "" }));
   const add = () => {
     let m: Member;
     if (kind === "node") m = { kind, nodeId: Number(key) };
     else if (kind === "group") m = { kind, groupId: key };
     else if (kind === "filter") m = filter();
-    else m = { kind: "builtin", value: key as "DIRECT" | "REJECT" };
+    else
+      m = {
+        kind: "builtin",
+        value: key as "DIRECT" | "REJECT" | "PASS" | "PROXY",
+      };
     patch?.({ members: [...g.members, m] });
     select("");
   };
@@ -325,6 +339,7 @@ export function Members({
               {m.kind === "filter" && (
                 <Condition
                   key={JSON.stringify([m.field, m.mode, m.sort])}
+                  clientOrder={!!g.includeAll}
                   item={m}
                   set={
                     patch

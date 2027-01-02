@@ -42,8 +42,18 @@ export function Original({
         {s.origin.repo} · {s.summary.commit.slice(0, 12)}
       </span>
       <code>
-        {s.origin.path}/{file.path}
+        {s.origin.path === file.path
+          ? file.path
+          : s.origin.path + "/" + file.path}
       </code>
+      {s.summary.referenceOnly && (
+        <small>
+          {t(
+            "离线索引的摘要对应当前展示的内容。完整原文需同步后查看。",
+            "The digest covers the displayed index entry. Sync to inspect the full source.",
+          )}
+        </small>
+      )}
       <small>SHA-256 · {file.sha256 || value?.sha256}</small>
       {file.reason && <p className="rt-alert">{issueText(file.reason)}</p>}
       {error ? (
@@ -79,6 +89,7 @@ export function Original({
 const kinds: Record<string, string> = {
   services: t("服务", "Service"),
   groups: t("聚合", "Collection"),
+  variants: t("客户端变体", "Client variants"),
   geosite: t("域名", "Domains"),
   geoip: t("地址段", "IP ranges"),
   rules: t("规则", "Rules"),
@@ -86,9 +97,11 @@ const kinds: Record<string, string> = {
 export function Catalog({
   s,
   choose,
+  dns = false,
 }: {
   s: Source;
   choose?: (item: FileRow) => void;
+  dns?: boolean;
 }) {
   const [q, search] = useState(""),
     [kind, category] = useState(""),
@@ -108,11 +121,15 @@ export function Catalog({
   const [phone, mobile] = useState(window.innerWidth < 680);
   const stride = phone || choose ? 92 : 48;
   const fields =
-    s.origin.adapter === "v2fly"
-      ? ["services", "groups"]
-      : s.origin.adapter === "meta"
-        ? ["geosite", "geoip"]
-        : ["rules"];
+    s.origin.adapter === "v2fly" && s.origin.compose
+      ? ["services", "groups", "variants", "geoip"]
+      : s.origin.adapter === "v2fly"
+        ? ["services", "groups"]
+        : s.origin.adapter === "meta"
+          ? ["geosite", "geoip"]
+          : s.origin.adapter === "cidr" || s.origin.adapter === "routeviews"
+            ? ["geoip"]
+            : ["rules"];
   useEffect(() => {
     const update = () => {
       mobile(window.innerWidth < 680);
@@ -132,7 +149,14 @@ export function Catalog({
     try {
       const result = await routing.catalog(
         s,
-        { q, kind, client, availability, after },
+        {
+          q,
+          kind,
+          client,
+          availability,
+          after,
+          ...(choose ? { binding: dns ? "dns" : "route" } : {}),
+        },
         ctrl.signal,
       );
       if (ctrl.signal.aborted || generation !== seq.current) return;
@@ -158,7 +182,7 @@ export function Catalog({
       seq.current++;
       requestRef.current?.abort();
     };
-  }, [s.id, s.version, q, kind, client, availability]);
+  }, [s.id, s.version, q, kind, client, availability, dns, !!choose]);
   const start = Math.max(0, Math.floor(top / stride) - 4),
     end = Math.min(rows.length, start + Math.ceil(height / stride) + 9);
   const counts = s.summary.counts;
@@ -293,17 +317,26 @@ export function Catalog({
                   <span>{n(row.entries)}</span>
                   <span>
                     <Badge tone={row.reason ? "warn" : "good"}>
-                      {row.reason
-                        ? t("正则待适配", "Regex review")
-                        : t("两端可用", "Both clients")}
+                      {row.format === "reference"
+                        ? t("待同步", "Sync first")
+                        : row.reason
+                          ? t("正则待适配", "Regex review")
+                          : t("两端可用", "Both clients")}
                     </Badge>
                   </span>
                   <Button
                     variant="outline"
+                    disabled={!!choose && row.format === "reference"}
                     onClick={() => (choose ? choose(row) : inspect(row))}
                   >
                     <FileText />
-                    {choose ? t("选择", "Select") : t("原文", "Inspect")}
+                    {choose
+                      ? row.format === "reference"
+                        ? t("需同步", "Sync first")
+                        : t("选择", "Select")
+                      : row.format === "reference"
+                        ? t("索引", "Index")
+                        : t("原文", "Inspect")}
                   </Button>
                 </div>
               ))}

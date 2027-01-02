@@ -1,3 +1,4 @@
+import { newKey } from "./model";
 import {
   Workbench as GroupWorkbench,
   Switch,
@@ -23,12 +24,24 @@ import {
 } from "lucide-react";
 import { txt as t } from "../locale";
 import { Button } from "../ui/button";
+import { useConfirmation } from "../ui/confirmation";
 import { Badge, Order, Panel, shift, useWork, Review } from "./Common";
 import { ReadPlan } from "./ReadPlan";
 import { usePreview, Results } from "./Preview";
 import { Status } from "./Status";
 import { Import } from "./Import";
 import { PolicyView } from "./Policy";
+import {
+  boundExtras,
+  appendSet,
+  ingredients,
+  canPick,
+  canSwitch,
+  terminalRoute,
+  replaceSet,
+  Exceptions,
+} from "./Distribution";
+import { Bindings } from "./Bindings";
 import { Projects } from "./Projects";
 import { Catalog } from "./Catalog";
 import { routing } from "./transport";
@@ -178,7 +191,7 @@ function CustomEditor({
           update([
             ...items,
             {
-              id: crypto.randomUUID(),
+              id: newKey(),
               target: initialTarget(spec),
               value: "",
               type: "DOMAIN-SUFFIX",
@@ -210,12 +223,24 @@ function Workbench({
 }) {
   const [plan, edit] = useState(initial),
     [picking, pick] = useState<Source>(),
+    [replacing, replace] = useState(""),
+    [combining, combine] = useState(false),
+    [pickerError, warnPicker] = useState(""),
     [q, search] = useState(""),
     [status, message] = useState("");
-  const spec = plan.spec,
+  const spec = plan.spec.distribution
+      ? {
+          ...plan.spec,
+          distribution: {
+            ...plan.spec.distribution,
+            extra: boundExtras(plan.spec, store.sources.items),
+          },
+        }
+      : plan.spec,
     write = store.sources.write,
     mi = spec.client === "mihomo";
   const { busy, notice, run } = useWork();
+  const { ask, dialog } = useConfirmation();
   const vector = store.sources.items
     .map((s) => [s.id, s.revision, s.version, s.enabled].join(":"))
     .join("|");
@@ -257,7 +282,9 @@ function Workbench({
     outdated || result.waiting
       ? undefined
       : (result.preview?.health ??
-        (!dirty && !result.active && !spec.proxyGroups
+        (!dirty &&
+        !result.active &&
+        (!spec.proxyGroups || initial.health?.selectSubscription)
           ? initial.health
           : undefined));
   useEffect(
@@ -268,6 +295,9 @@ function Workbench({
     !!plan.id &&
     plan.enabled &&
     !dirty &&
+    !health?.templateOnly &&
+    !health?.pendingSources?.length &&
+    !health?.restrictedInputs?.length &&
     !outdated &&
     !!health &&
     health.state !== "blocked" &&
@@ -289,6 +319,43 @@ function Workbench({
   const available = store.sources.items.filter(
     (s) => s.enabled && (s.group === "*" || s.group === plan.group),
   );
+  const pending = available.filter((s) =>
+    health?.pendingSources?.includes(s.id),
+  );
+  const sync = pending.length > 0 && (
+    <div className="rt-bar rt-pad rt-alert">
+      <span>
+        {t("首次下发前需同步", "Sync before first delivery")} ·{" "}
+        {pending.map((s) => s.name).join(" / ")}
+        {pending.some((s) => s.summary.access === "mixed") && (
+          <small>
+            {t(
+              " · 混合目录仅同步逐文件授权的路径。",
+              " · Mixed directories sync only individually approved paths.",
+            )}
+          </small>
+        )}
+      </span>
+      {pending.some((s) => s.canEdit && s.canSync !== false) && (
+        <Button
+          disabled={busy || pending.some((s) => s.state === "syncing")}
+          onClick={() =>
+            run(async () => {
+              try {
+                for (const s of pending)
+                  if (s.canEdit && s.canSync !== false)
+                    await routing.sync(s.id);
+              } finally {
+                store.reload();
+              }
+            })
+          }
+        >
+          {t("同步所需来源", "Sync required sources")}
+        </Button>
+      )}
+    </div>
+  );
   const update = (i: number, items: Spec["sources"][0]["items"]) =>
     modify({
       sources: spec.sources.map((s, j) => (i === j ? { ...s, items } : s)),
@@ -296,7 +363,7 @@ function Workbench({
     });
   const save = () =>
     run(async () => {
-      if (!preview?.valid || outdated) return;
+      if (!(preview?.valid || preview?.canSave) || outdated) return;
       let updated;
       try {
         updated = await routing.save(
@@ -327,6 +394,204 @@ function Workbench({
         );
       } else if (!plan.id) select(updated.id);
     });
+  const controls = (
+    <div className="rt-bar rt-tools">
+      <div className="rt-actions">
+        <b>{plan.name || t("新建方案", "New plan")}</b>
+        <Badge>{clientName(spec.client)}</Badge>
+        <small>
+          {t("修订", "Revision")} {plan.revision}
+        </small>
+      </div>
+      <div className="rt-actions">
+        <Button
+          variant="outline"
+          disabled={
+            busy ||
+            !plan.group.trim() ||
+            !plan.name.trim() ||
+            !spec.sources.length
+          }
+          onClick={inspect}
+        >
+          <Eye />
+          {t("校验与预览", "Validate & preview")}
+        </Button>
+        {write && (
+          <Button
+            variant="outline"
+            disabled={busy || !(preview?.valid || preview?.canSave) || outdated}
+            onClick={save}
+          >
+            <Save />
+            {t("保存方案", "Save plan")}
+          </Button>
+        )}
+        {write && !!plan.id && plan.enabled && !!initial.conflicts?.length && (
+          <Button
+            variant="outline"
+            disabled={busy || dirty || outdated}
+            onClick={() =>
+              run(async () => {
+                if (
+                  !(await ask(
+                    t(
+                      "仅停用此方案并暂停关联下发？",
+                      "Disable this plan and suspend its downloads?",
+                    ),
+                  ))
+                )
+                  return;
+                const saved = await routing.deactivatePlan(plan);
+                if (!session.current) return;
+                edit({ ...plan, ...saved });
+                store.reload();
+                message(t("方案已停用", "Plan disabled"));
+              })
+            }
+          >
+            {t("仅停用方案", "Disable plan only")}
+          </Button>
+        )}
+        {write && !!plan.id && (
+          <Button disabled={!issueOk} onClick={() => issue(plan.id)}>
+            <Link2 />
+            {t("从此方案下发", "Create link")}
+          </Button>
+        )}
+        {write && !!plan.id && (
+          <Button
+            variant="ghost"
+            disabled={
+              busy ||
+              dirty ||
+              outdated ||
+              store.links.some((l) => l.plan === plan.id)
+            }
+            onClick={() =>
+              run(async () => {
+                if (
+                  !(await ask(
+                    t(
+                      "确认删除未关联链接的方案 ",
+                      "Delete this unlinked plan? ",
+                    ) + plan.name,
+                  ))
+                )
+                  return;
+                await routing.deletePlan(plan);
+                browser.navigate(
+                  { tab: "plans", plan: "", pg: "", view: "" },
+                  true,
+                );
+                store.reload();
+              })
+            }
+          >
+            <Trash2 />
+            {t("删除方案", "Delete plan")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+  const fields = (
+    <div className="rt-formline">
+      <label>
+        {t("方案名称", "Plan name")}
+        <input
+          value={plan.name}
+          onChange={(e) => change({ name: e.target.value })}
+        />
+      </label>
+      <label>
+        {t("业务组", "Group")}
+        <input
+          disabled={!!plan.id || !!spec.policy}
+          list="rt-groups"
+          required
+          aria-invalid={!plan.group.trim()}
+          value={plan.group}
+          onChange={(e) =>
+            change({
+              group: e.target.value,
+              spec: { ...spec, sources: [] },
+            })
+          }
+        />
+        {!plan.group.trim() && (
+          <small role="alert">
+            {t("请先指定业务组", "Choose a group before previewing")}
+          </small>
+        )}
+      </label>
+      <label>
+        {t("客户端", "Client")}
+        <select
+          disabled={!!plan.id || !!spec.policy}
+          value={spec.client}
+          onChange={(e) =>
+            modify({
+              client: e.target.value as Spec["client"],
+              adBlock: false,
+            })
+          }
+        >
+          <option value="mihomo">Mihomo / Clash Meta</option>
+          <option value="shadowrocket">Shadowrocket</option>
+        </select>
+      </label>
+      <label className="rt-check">
+        <input
+          type="checkbox"
+          checked={plan.enabled}
+          onChange={(e) => change({ enabled: e.target.checked })}
+        />
+        {t("启用", "Enabled")}
+      </label>
+    </div>
+  );
+  if (spec.moduleExceptions) {
+    return (
+      <>
+        {dialog}
+        {initial.conflicts?.length > 0 && (
+          <div className="rt-bar rt-alert">
+            <b>
+              {t(
+                "依赖的来源不可用，发布与签发已暂停。",
+                "A required source is unavailable. Publishing and issuance are blocked.",
+              )}
+            </b>
+            <a href="/routing/sources">{t("检查来源", "Check sources")} →</a>
+          </div>
+        )}
+        <div className="rt-card">
+          {controls}
+          <Status health={health} /> {sync}
+          <fieldset className="rt-pad rt-stack" disabled={!write || busy}>
+            {fields}{" "}
+            <label>
+              {t(
+                "广告模块的精确例外，每行一个域名",
+                "Exact exceptions for the ad module, one domain per line",
+              )}
+              <Exceptions
+                values={spec.moduleExceptions}
+                update={(moduleExceptions) => modify({ moduleExceptions })}
+              />
+            </label>
+          </fieldset>
+        </div>
+        {notice}
+        {status && <Badge tone="good">{status}</Badge>}
+        {!outdated && <Results state={result} spec={spec} modify={modify} />}
+        {dirty && (
+          <small role="status">{t("有未保存更改", "Unsaved changes")}</small>
+        )}
+      </>
+    );
+  }
   return (
     <>
       <div className="rt-card rt-pad rt-stack-sm">
@@ -339,6 +604,20 @@ function Workbench({
           />
         </div>
         <Status health={health} />
+        {sync}
+        {write && (
+          <Bindings
+            spec={spec}
+            health={health}
+            available={available}
+            modify={modify}
+            pick={(alias, source, append = false) => {
+              combine(append);
+              replace(alias);
+              pick(source);
+            }}
+          />
+        )}
       </div>
       {dirty && (
         <div className="rt-dirty" role="status">
@@ -422,6 +701,7 @@ function Workbench({
         </Panel>
       )}
       <div className="rt-stack" style={show ? { display: "none" } : undefined}>
+        {dialog}
         {initial.conflicts?.length > 0 && (
           <div className="rt-bar rt-alert">
             <b>
@@ -434,41 +714,7 @@ function Workbench({
           </div>
         )}
         <div className="rt-card">
-          <div className="rt-bar rt-tools">
-            <div className="rt-actions">
-              <b>{plan.name || t("新建方案", "New plan")}</b>
-              <Badge>{clientName(spec.client)}</Badge>
-              <small>
-                {t("修订", "Revision")} {plan.revision}
-              </small>
-            </div>
-            <div className="rt-actions">
-              <Button
-                variant="outline"
-                disabled={busy || !plan.name.trim() || !spec.sources.length}
-                onClick={inspect}
-              >
-                <Eye />
-                {t("校验与预览", "Validate & preview")}
-              </Button>
-              {write && (
-                <Button
-                  variant="outline"
-                  disabled={busy || !preview?.valid || outdated}
-                  onClick={save}
-                >
-                  <Save />
-                  {t("保存方案", "Save plan")}
-                </Button>
-              )}
-              {write && !!plan.id && (
-                <Button disabled={!issueOk} onClick={() => issue(plan.id)}>
-                  <Link2 />
-                  {t("从此方案下发", "Create link")}
-                </Button>
-              )}
-            </div>
-          </div>
+          {controls}{" "}
           <fieldset className="rt-pad rt-stack" disabled={!write || busy}>
             <div className="rt-summary rt-flow">
               {[
@@ -504,7 +750,9 @@ function Workbench({
                 )}
               </small>
             )}
-            {spec.policy && spec.profile ? (
+            {spec.distribution ? (
+              <PolicyView spec={spec} modify={modify} />
+            ) : spec.policy && spec.profile ? (
               <>
                 <PolicyView spec={spec} modify={modify} />
                 <Import
@@ -584,6 +832,34 @@ function Workbench({
                             const next = Number(e.target.value);
                             if (spec.policy)
                               modify({
+                                distribution: spec.distribution
+                                  ? {
+                                      ...spec.distribution,
+                                      combine: Object.fromEntries(
+                                        Object.entries(
+                                          spec.distribution.combine ?? {},
+                                        ).map(([k, items]) => [
+                                          k,
+                                          items.map((b) =>
+                                            b.sourceId === id
+                                              ? { ...b, sourceId: next }
+                                              : b,
+                                          ),
+                                        ]),
+                                      ),
+                                      extra: Object.fromEntries(
+                                        Object.entries(
+                                          spec.distribution.extra,
+                                        ).map(([name, x]) => [
+                                          name,
+                                          typeof x !== "string" &&
+                                          x.sourceId === id
+                                            ? { ...x, sourceId: next }
+                                            : x,
+                                        ]),
+                                      ),
+                                    }
+                                  : undefined,
                                 sources: spec.sources.map((source, index) =>
                                   index === i
                                     ? { ...source, id: next }
@@ -607,10 +883,19 @@ function Workbench({
                             .filter(
                               (x) =>
                                 x.version &&
+                                (!spec.distribution ||
+                                  !!x.origin.compose === !!s?.origin.compose) &&
+                                canSwitch(spec, id, x) &&
+                                !spec.sources.some(
+                                  (bound) =>
+                                    bound.id !== id && bound.id === x.id,
+                                ) &&
                                 x.origin.adapter ===
-                                  (spec.projectSource === id
-                                    ? "v2fly"
-                                    : "meta"),
+                                  (spec.distribution
+                                    ? s?.origin.adapter
+                                    : spec.projectSource === id
+                                      ? "v2fly"
+                                      : "meta"),
                             )
                             .map((x) => (
                               <option key={x.id} value={x.id}>
@@ -641,7 +926,29 @@ function Workbench({
                   </div>
                 );
               })}
-              {spec.policy ? (
+              {spec.distribution ? (
+                <select
+                  value=""
+                  aria-label={t("添加规则集合", "Add a rule set")}
+                  onChange={(e) =>
+                    pick(available.find((s) => s.id === Number(e.target.value)))
+                  }
+                >
+                  <option disabled value="">
+                    {t(
+                      "从已同步的来源添加集合…",
+                      "Add a set from a synced source…",
+                    )}
+                  </option>
+                  {available
+                    .filter((s) => canPick(s))
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                </select>
+              ) : spec.policy ? (
                 !plan.id && (
                   <Button
                     variant="outline"
@@ -685,7 +992,10 @@ function Workbench({
                     {t("添加当前业务组的来源…", "Add a source in this group…")}
                   </option>
                   {available
-                    .filter((s) => !spec.sources.some((x) => x.id === s.id))
+                    .filter(
+                      (s) =>
+                        canPick(s) && !spec.sources.some((x) => x.id === s.id),
+                    )
                     .map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -694,53 +1004,7 @@ function Workbench({
                 </select>
               )}
             </div>
-            <div className="rt-formline">
-              <label>
-                {t("方案名称", "Plan name")}
-                <input
-                  value={plan.name}
-                  onChange={(e) => change({ name: e.target.value })}
-                />
-              </label>
-              <label>
-                {t("业务组", "Group")}
-                <input
-                  disabled={!!plan.id || !!spec.policy}
-                  list="rt-groups"
-                  value={plan.group}
-                  onChange={(e) =>
-                    change({
-                      group: e.target.value,
-                      spec: { ...spec, sources: [] },
-                    })
-                  }
-                />
-              </label>
-              <label>
-                {t("客户端", "Client")}
-                <select
-                  disabled={!!plan.id || !!spec.policy}
-                  value={spec.client}
-                  onChange={(e) =>
-                    modify({
-                      client: e.target.value as Spec["client"],
-                      adBlock: false,
-                    })
-                  }
-                >
-                  <option value="mihomo">Mihomo / Clash Meta</option>
-                  <option value="shadowrocket">Shadowrocket</option>
-                </select>
-              </label>
-              <label className="rt-check">
-                <input
-                  type="checkbox"
-                  checked={plan.enabled}
-                  onChange={(e) => change({ enabled: e.target.checked })}
-                />
-                {t("启用", "Enabled")}
-              </label>
-            </div>
+            {fields}{" "}
             <div className="rt-three">
               <div className="rt-box">
                 <div className="rt-bar">
@@ -751,27 +1015,45 @@ function Workbench({
                       : t("本地派生", "Local variant")}
                   </Badge>
                 </div>
-                <div className="rt-segment">
-                  {Object.keys(modes).map((k) => (
-                    <button
-                      key={k}
-                      aria-pressed={spec.mode === k}
-                      onClick={() => modify({ mode: k })}
-                    >
-                      {modes[k]}
-                    </button>
-                  ))}
-                </div>
-                <small>
-                  {t(
-                    "混合模式按区域切换，手动与故障转移是本地选项。",
-                    "Hybrid uses regional failover. Manual and failover modes are local options.",
-                  )}
-                </small>
+                {spec.distribution ? (
+                  <p>
+                    {t(
+                      "出口由策略组的类型和成员顺序决定。",
+                      "Group types and member order determine routing.",
+                    )}
+                  </p>
+                ) : (
+                  <>
+                    <div className="rt-segment">
+                      {Object.keys(modes).map((k) => (
+                        <button
+                          key={k}
+                          aria-pressed={spec.mode === k}
+                          onClick={() => modify({ mode: k })}
+                        >
+                          {modes[k]}
+                        </button>
+                      ))}
+                    </div>
+                    <small>
+                      {t(
+                        "混合模式按区域切换，手动与故障转移是本地选项。",
+                        "Hybrid uses regional failover. Manual and failover modes are local options.",
+                      )}
+                    </small>
+                  </>
+                )}
               </div>
               <div className="rt-box">
                 <b>{t("广告策略", "Ad policy")}</b>
-                {mi ? (
+                {mi && spec.distribution ? (
+                  <p>
+                    {t(
+                      "在广告策略组中将 PASS 或 REJECT 排到首位，设置默认选择。",
+                      "Put PASS or REJECT first in the ad group to set its default.",
+                    )}
+                  </p>
+                ) : mi ? (
                   <>
                     <label className="rt-check">
                       <input
@@ -864,7 +1146,9 @@ function Workbench({
               />
             </div>
             <fieldset disabled={!write || busy} className="rt-pad rt-stack">
-              <Projects spec={spec} modify={modify} store={store} />
+              {!spec.distribution && (
+                <Projects spec={spec} modify={modify} store={store} />
+              )}
               <details open={!!spec.rules.length || undefined}>
                 <summary>
                   {t("本地自定义", "Local overrides")} · {spec.rules.length}
@@ -912,23 +1196,28 @@ function Workbench({
               {!spec.policy && (
                 <>
                   <div className="rt-actions">
-                    {available.map((s) => (
-                      <label className="rt-check" key={s.id}>
-                        <input
-                          type="checkbox"
-                          checked={spec.sources.some((x) => x.id === s.id)}
-                          onChange={(e) =>
-                            modify({
-                              resolutions: "",
-                              sources: e.target.checked
-                                ? [...spec.sources, { id: s.id, items: [] }]
-                                : spec.sources.filter((x) => x.id !== s.id),
-                            })
-                          }
-                        />
-                        {s.name}
-                      </label>
-                    ))}
+                    {available
+                      .filter(
+                        (s) =>
+                          canPick(s) || spec.sources.some((x) => x.id === s.id),
+                      )
+                      .map((s) => (
+                        <label className="rt-check" key={s.id}>
+                          <input
+                            type="checkbox"
+                            checked={spec.sources.some((x) => x.id === s.id)}
+                            onChange={(e) =>
+                              modify({
+                                resolutions: "",
+                                sources: e.target.checked
+                                  ? [...spec.sources, { id: s.id, items: [] }]
+                                  : spec.sources.filter((x) => x.id !== s.id),
+                              })
+                            }
+                          />
+                          {s.name}
+                        </label>
+                      ))}
                   </div>
                   {spec.sources.map(({ id, items }, i) => {
                     const source = store.sources.items.find((x) => x.id === id);
@@ -1041,7 +1330,7 @@ function Workbench({
                 <Target
                   spec={spec}
                   value={spec.terminal}
-                  change={(terminal) => modify({ terminal })}
+                  change={(terminal) => modify(terminalRoute(spec, terminal))}
                 />
               </div>
             </fieldset>
@@ -1098,21 +1387,99 @@ function Workbench({
         </div>
       </div>
       {picking && (
-        <Panel title={picking.name} close={() => pick(undefined)}>
+        <Panel
+          title={picking.name}
+          close={() => {
+            pick(undefined);
+            replace("");
+            warnPicker("");
+          }}
+        >
+          {pickerError && (
+            <p role="alert" className="rt-alert">
+              {pickerError}
+            </p>
+          )}
           <Catalog
             s={picking}
+            dns={spec.distribution?.dns.some(
+              (p) => spec.distribution?.aliases[p] === replacing,
+            )}
             choose={(row) => {
+              if (spec.distribution) {
+                try {
+                  if (combining && replacing) {
+                    const list = spec.distribution.combine?.[replacing] ?? [];
+                    if (
+                      list.some(
+                        (x) => x.sourceId === picking.id && x.path === row.path,
+                      ) ||
+                      spec.sources.some(
+                        (s) =>
+                          s.id === picking.id &&
+                          s.items.some(
+                            (i) =>
+                              spec.distribution?.aliases[i.path] ===
+                                replacing &&
+                              i.path.replace(/^dns\//, "") === row.path,
+                          ),
+                      )
+                    )
+                      throw Error();
+                    modify(
+                      ingredients(spec, replacing, [
+                        ...list,
+                        {
+                          sourceId: picking.id,
+                          path: row.path,
+                          pin: row.sha256,
+                        },
+                      ]),
+                    );
+                  } else
+                    modify(
+                      replacing
+                        ? replaceSet(spec, replacing, picking, row)
+                        : appendSet(spec, picking, row),
+                    );
+                } catch {
+                  warnPicker(
+                    t(
+                      "该路径已使用，请选择另一个集合。",
+                      "Path already in use. Choose a different set.",
+                    ) +
+                      " " +
+                      row.path,
+                  );
+                  return;
+                }
+                warnPicker("");
+                replace("");
+                pick(undefined);
+                return;
+              }
               const i = spec.sources.findIndex((x) => x.id === picking.id);
               const items = spec.sources[i].items;
-              if (!items.some((x) => x.path === row.path))
-                update(i, [
-                  ...items,
-                  {
-                    path: row.path,
-                    target: initialTarget(spec),
-                    enabled: true,
-                  },
-                ]);
+              if (items.some((x) => x.path === row.path)) {
+                warnPicker(
+                  t(
+                    "该路径已使用，请选择另一个集合。",
+                    "Path already in use. Choose a different set.",
+                  ) +
+                    " " +
+                    row.path,
+                );
+                return;
+              }
+              warnPicker("");
+              update(i, [
+                ...items,
+                {
+                  path: row.path,
+                  target: initialTarget(spec),
+                  enabled: true,
+                },
+              ]);
               pick(undefined);
             }}
           />
@@ -1166,7 +1533,11 @@ export function Plans({
   const saved = (value: number) =>
     navigate({ tab: "plans", plan: String(value), pg: "" }, true);
   const p = fresh
-    ? blank(store.sources.groups[0] || "")
+    ? blank(
+        store.sources.groups[0] ||
+          store.plans[0]?.group ||
+          (store.sources.admin ? "default" : ""),
+      )
     : id
       ? store.plans.find((x) => x.id === id)
       : store.plans[0];

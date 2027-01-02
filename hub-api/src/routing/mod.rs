@@ -1,3 +1,4 @@
+mod activation;
 mod diagnostics;
 mod domain;
 mod download;
@@ -5,8 +6,10 @@ mod integration;
 mod outlets;
 mod plans;
 mod prepare;
+mod publication;
 mod repository;
 mod review;
+mod rights;
 mod routes;
 mod service;
 mod sources;
@@ -25,14 +28,30 @@ impl Action for Routing {
     }
     async fn execute(hub: &Hub, cmd: Command<'_>) -> Result<V> {
         let sync = matches!(cmd.operation, "sourceSync" | "sourceValidate");
-        let work = match prepare::stage(hub, &cmd).await {
-            Ok(work) => work,
-            Err(e) => prepare::Stage {
-                failure: Some(e),
-                ..Default::default()
-            },
+        // A sync wave can advance a version between staging and the list
+        // snapshot. Reauthorize and restage only reads. Never retry a write.
+        let mut retries = if matches!(cmd.operation, "routingPlans" | "routingLinks") {
+            3
+        } else {
+            0
         };
-        let output = prepare::WORK.scope(work, hub.execute::<Self>(cmd)).await?;
+        let output = loop {
+            let work = match prepare::stage(hub, &cmd).await {
+                Ok(work) => work,
+                Err(e) => prepare::Stage {
+                    failure: Some(e),
+                    ..Default::default()
+                },
+            };
+            let r = prepare::WORK
+                .scope(work, hub.execute::<Self>(Command { ..cmd }))
+                .await;
+            if matches!(&r,Err(e) if *e==CONFLICT) && retries > 0 {
+                retries -= 1;
+                continue;
+            }
+            break r?;
+        };
         if sync && output["started"] == true {
             tokio::spawn(hub.clone().routing_fetch(output.clone()));
         }
@@ -102,6 +121,7 @@ impl Action for Routing {
                 a.require("routing")?;
                 tx.serialize("routing:mutations").await?;
                 match op {
+                    "routingDelete" => plans::remove(tx, a, v).await,
                     "routingCreate" | "routingEdit" => {
                         plans::edit(tx, a, v, op == "routingEdit").await
                     }
@@ -115,5 +135,7 @@ impl Action for Routing {
     }
 }
 
+mod notices;
+mod observations;
 mod offers;
 pub(crate) use offers::{sale_options, sale_revision};

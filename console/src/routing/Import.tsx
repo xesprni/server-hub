@@ -1,3 +1,4 @@
+import { canPick } from "./Distribution";
 import { useRef, useState } from "react";
 import { txt as t } from "../locale";
 import { Button } from "../ui/button";
@@ -28,7 +29,13 @@ export function Import({
   const choices = (i: number) =>
     available.filter(
       (s) =>
-        s.version &&
+        canPick(s) &&
+        (!s.summary.permittedFiles ||
+          (Array.isArray(input?.sources[i]?.items) &&
+            input.sources[i].items.every(
+              (item) =>
+                !item?.enabled || s.summary.permittedFiles?.includes(item.path),
+            ))) &&
         (!input?.policy ||
           s.origin.adapter ===
             (input.projectSource === input.sources[i].id ? "v2fly" : "meta")),

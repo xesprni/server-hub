@@ -1,0 +1,57 @@
+{
+  "groups": [
+    "anime", "cn", "connectivity-check", "geolocation-!cn", "geolocation-cn",
+    "google-registry-tld", "goproxy", "misskey-universe", "private", "rsshub-3rd",
+    "test", "test-ipv6", "tld-!cn", "tld-cn", "tld-opennic", "tld-ru"
+  ],
+  "services": [
+    {"key":"claude","base":"anthropic","append":[
+      "DOMAIN,anthropic.auth0.com", "DOMAIN,anthropic.com.cdn.cloudflare.net",
+      "DOMAIN,anthropic-com.ghost.io", "IP-CIDR,160.79.104.0/21",
+      "IP-CIDR,153.61.224.0/22", "IP-CIDR,153.61.208.0/20",
+      "IP-CIDR6,2607:6bc0::/32"
+    ]},
+    {"key":"linuxdo","base":"linuxdo"},
+    {"key":"openai","base":"openai"},
+    {"key":"gemini","base":"google-gemini"},
+    {"key":"copilot","base":"github-copilot"},
+    {"key":"cursor","base":"cursor"},
+    {"key":"ibkr","base":"ibkr","append":["DOMAIN-SUFFIX,ibkr.com.cn","DOMAIN-SUFFIX,interactivebrokers.hk"]},
+    {"key":"bbae","append":["DOMAIN-SUFFIX,bbae.com"]},
+    {"key":"datadog-telemetry","append":[
+      "DOMAIN,browser-intake-datadoghq.com","DOMAIN,rum.browser-intake-datadoghq.com",
+      "DOMAIN,http-intake.logs.us5.datadoghq.com","DOMAIN,browser-intake-us5-datadoghq.com"
+    ]},
+    {"key":"sentry-telemetry","append":["DOMAIN,o33249.ingest.sentry.io","DOMAIN,o33249.ingest.us.sentry.io"]},
+    {"key":"qualtrics-feedback","append":["DOMAIN,openai.qualtrics.com"]},
+    {"key":"hsbc","base":"hsbc"},
+    {"key":"hsbc-hk","base":"hsbc","suffixes":["hsbc.com.hk"],"append":["DOMAIN,hsbc.edge.sdk.awswaf.com","DOMAIN,c-hsbc.lytics.io"]},
+    {"key":"oracle","base":"oracle","append":[
+      "DOMAIN-SUFFIX,oraclecloudapps.com","DOMAIN,oracle.sc.omtrdc.net",
+      "DOMAIN-SUFFIX,customer-oci.com","DOMAIN-SUFFIX,ocir.io","DOMAIN,oracle.112.2o7.net",
+      "DOMAIN,consent.trustarc.com","DOMAIN-SUFFIX,go-mpulse.net","DOMAIN-SUFFIX,akstat.io"
+    ]},
+    {"key":"futu-niuniu","base":"futu","suffixes":["futunn.com","futuniuniu.com","futuhk.com","futuhk1.com","futuhk2.com","futuhkapp.com"]},
+    {"key":"moomoo","base":"futu","suffixes":["moomoo.com","moomooequity.com","moomootrustee.com","futusg.com","futuau.com"]},
+    {"key":"tradingview","base":"category-finance","suffixes":["tradingview.com"]},
+    {"key":"mql5","base":"category-finance","suffixes":["mql5.com"]},
+    {"key":"ayabank","base":"category-bank-mm","suffixes":["ayabank.com"]},
+    {"key":"sevnb","base":"category-bank-ru","suffixes":["sevnb.ru"]},
+    {"key":"uralfd","base":"category-bank-ru","suffixes":["uralfd.ru"]},
+    {"key":"longbridge","base":"longbridge"},
+    {"key":"firstrade","base":"category-finance","suffixes":["firstrade.com"],"append":["DOMAIN-SUFFIX,firstrade.net"]},
+    {"key":"schwab","base":"schwab"},
+    {"key":"itiger","base":"itiger"},
+    {"key":"stripe","base":"stripe"}
+  ],
+  "collections": [
+    {"key":"ai","members":["claude","openai","gemini","copilot","cursor","category-ai-!cn"]},
+    {"key":"category-finance","members":["bbae"]},
+    {"key":"telemetry","members":["datadog-telemetry","sentry-telemetry","qualtrics-feedback"]},
+    {"key":"finance-proxy","members":[
+      "longbridge","itiger","moomoo","tradingview","mql5","ayabank","sevnb",
+      "uralfd","hsbc-hk","firstrade","schwab","ibkr","stripe"
+    ]}
+  ],
+  "routing": ["claude","openai","ai","category-finance"]
+}

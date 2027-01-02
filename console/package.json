@@ -1,10 +1,11 @@
 {
+  "license": "GPL-3.0-only",
   "name": "console",
   "version": "1.0.0",
   "description": "",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node ../deploy/static-notices.mjs",
     "preview": "vite preview"
   },
   "type": "module",

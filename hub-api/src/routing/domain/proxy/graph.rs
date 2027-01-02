@@ -71,7 +71,7 @@ pub(super) fn check<'a>(
 ) -> BTreeMap<&'a str, usize> {
     let mut all = BTreeMap::new();
     let mut seen = BTreeSet::new();
-    if groups.is_empty() {
+    if groups.iter().all(|g| g.disabled) {
         out.error("no-groups", "");
     }
     let mut ids = BTreeSet::new();
@@ -89,6 +89,18 @@ pub(super) fn check<'a>(
         }
         if !TYPES.contains(&g.kind.as_str()) {
             out.error("invalid-type", &g.id);
+        }
+    }
+    for g in groups.iter().filter(|g| !g.disabled) {
+        for m in &g.members {
+            if let Member::Group { group_id } = m
+                && all
+                    .get(group_id.as_str())
+                    .is_some_and(|child| child.disabled)
+            {
+                out.error("disabled-child", &g.id);
+                break;
+            }
         }
     }
     let profile = spec.profile();
@@ -114,7 +126,7 @@ pub(super) fn check<'a>(
     }
     for value in targets.by_ref() {
         if !matches!(value.as_str(), "REJECT" | "DIRECT" | "Advertising")
-            && !all.contains_key(value.as_str())
+            && all.get(value.as_str()).is_none_or(|g| g.disabled)
         {
             out.error("missing-target", value);
         }

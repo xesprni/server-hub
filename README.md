@@ -1,5 +1,7 @@
 # Server Hub
 
+本项目采用 [GNU GPL 第 3 版](LICENSE)（GPL-3.0-only）。独立数据与第三方材料遵循[各自许可和归属说明](THIRD_PARTY_NOTICES.md)。
+
 一个供小型主机群使用的运维台。Rust 主控和 PostgreSQL 存储授权、任务、服务发布、节点、订阅、流量和长期指标。Agent 通过出站连接领取任务，另向独立监控端上报数据。管理人员从同一个 React 站点操作。[客户门户](docs/portal.md)提供多语方案、账户安全和商业运营，默认关闭商业入口。[下单、资金与履约](docs/payments.md)支持本地验收，外部收款默认关闭。
 
 分层目录、真实请求链、实体映射和批量查询证据见[分层与持久化](docs/layers.md)。生产使用前请阅读[逐项验收与限制](docs/verification.md)、[接口与权限](docs/api.md)和[安装与恢复手册](docs/operations.md)。外部节点使用[定版客户端构建](docs/node.md)，Hub 只接受无版本路径。当前互通协议限定为 Shadowsocks AES-128-GCM。
@@ -13,10 +15,10 @@
 ```sh
 umask 077
 test ! -e deploy/.env && (
-  for name in DB_OWNER_KEY DB_APP_KEY BOOTSTRAP_KEY PORTAL_APP_KEY PORTAL_KEY SETTLEMENT_KEY HOOK_KEY FULFILL_KEY; do
+  for name in DB_OWNER_KEY DB_APP_KEY BOOTSTRAP_KEY PORTAL_APP_KEY PORTAL_KEY SETTLEMENT_KEY HOOK_KEY FULFILL_KEY ROUTING_SIGNING_KEY; do
     printf '%s=%s\n' "$name" "$(openssl rand -hex 32)"
   done
-  printf '%s\n' CONSOLE_ORIGIN=http://127.0.0.1:5173 PORT=8080
+  printf '%s\n' CONSOLE_ORIGIN=http://127.0.0.1:5173 PORT=8080 ROUTING_PUBLIC_ORIGIN=http://127.0.0.1:8080
 ) >deploy/.env
 docker compose --env-file deploy/.env -f deploy/compose.yaml up --build -d
 curl -fsS http://127.0.0.1:8080/ready
@@ -100,4 +102,4 @@ python3 tests/native.py
 
 监控端采用每主机每窗合并写入，告警投递独立于 D1 历史归档。容量约束和故障边界见[预算与恢复说明](docs/monitoring-budget.md)。更多命令与验证边界见[实测记录](docs/verification.md)。
 
-分流来源、外部模板的显式导入、受限格式与依赖签名见[分流说明](docs/routing.md)。数据来源及协议边界见[第三方声明](THIRD_PARTY_NOTICES.md)。
+空白路由库会一次性登记[默认分流方案和上游目录](docs/routing-defaults.md)。分流来源、外部模板的显式导入、受限格式与依赖签名见[分流说明](docs/routing.md)。数据来源及协议边界见[第三方声明](THIRD_PARTY_NOTICES.md)。

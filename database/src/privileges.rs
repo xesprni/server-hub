@@ -125,6 +125,7 @@ pub(super) async fn finish(db: &mut PgConnection, upgrading: bool) -> Result<()>
         execute(db, stage, grants(sql)?).await?;
     }
     execute(db, "migration projection", PROJECTION).await?;
+    crate::routing::initialize(db).await?;
     let fingerprint = verify::catalog(db).await?;
     let (hub, portal) = history::expected();
     // The same release may repair ACLs but must never silently accept a

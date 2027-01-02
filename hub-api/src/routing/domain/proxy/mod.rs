@@ -2,9 +2,12 @@
 //! the current authorized subscription. No matching or probe I/O occurs here.
 use super::*;
 use serde::{Deserialize, Serialize};
+mod client;
 mod filters;
 mod graph;
 mod probe;
+#[cfg(test)]
+mod tests;
 pub use filters::nodes;
 pub use probe::{Probe, capabilities};
 const TYPES: [&str; 4] = ["select", "url-test", "fallback", "load-balance"];
@@ -12,6 +15,14 @@ const TYPES: [&str; 4] = ["select", "url-test", "fallback", "load-balance"];
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Group {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+    #[serde(
+        rename = "includeAll",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub include_all: bool,
     pub id: String,
     pub name: String,
     #[serde(rename = "type")]
@@ -89,6 +100,9 @@ pub fn resolve(spec: &Spec, authorized: Option<&[V]>) -> Result<Resolution> {
     let mut scans = 0;
     let mut unavailable = vec![];
     for g in defs {
+        if g.disabled {
+            continue;
+        }
         if g.id == "Advertising" || g.name.eq_ignore_ascii_case("advertising") {
             out.error("invalid-name", &g.id);
         }
@@ -117,7 +131,11 @@ pub fn resolve(spec: &Spec, authorized: Option<&[V]>) -> Result<Resolution> {
                     }
                 }
                 Member::Builtin { value } => {
-                    if g.kind != "select" || !(value == "DIRECT" || mi && value == "REJECT") {
+                    let builtin = value == "DIRECT"
+                        || value == "REJECT"
+                        || (mi && value == "PASS")
+                        || (!mi && value == "PROXY");
+                    if g.kind != "select" || !builtin {
                         out.error("unsupported-builtin", &g.id);
                     }
                     candidates.push(value.clone());
@@ -138,10 +156,20 @@ pub fn resolve(spec: &Spec, authorized: Option<&[V]>) -> Result<Resolution> {
                 } => {
                     scans += pool.len();
                     ensure(scans <= 500_000, conflict("filter budget"))?;
-                    match filters::matching(&pool, field, mode, include, exclude, sort) {
+                    let result = if g.include_all {
+                        client::matching(&pool, m)
+                    } else {
+                        filters::matching(&pool, field, mode, include, exclude, sort)
+                    };
+                    match result {
                         Ok(nodes) => {
                             for node in nodes {
                                 candidates.push(available[&num(node, "id")?].clone());
+                            }
+                            // Mihomo sorts AllProxies by exported name before
+                            // applying include-all. Never reorder static members.
+                            if mi && g.include_all {
+                                candidates.sort_unstable();
                             }
                             if candidates.is_empty() && out.authorized {
                                 out.warnings += 1;
@@ -163,9 +191,14 @@ pub fn resolve(spec: &Spec, authorized: Option<&[V]>) -> Result<Resolution> {
         if g.members.is_empty() {
             out.error("empty-group", &g.id);
         } else if ordered.is_empty() && out.authorized {
-            unavailable.push(("empty-group", g.id.as_str()));
+            if !g.include_all {
+                unavailable.push(("empty-group", g.id.as_str()));
+            } else if mi {
+                ordered.push(client::EMPTY.into());
+            }
         }
         let mut item = json!({"id":g.id,"name":g.name,"type":g.kind,"depth":depths.get(g.id.as_str()),"probe":probe});
+        client::options(g, spec, &mut item, &mut out);
         if out.authorized {
             item["members"] = json!(members);
             item["ordered"] = json!(ordered);
@@ -229,7 +262,8 @@ pub fn config(resolution: &Resolution, mi: bool) -> Result<V> {
             .iter()
             .map(|s| s.as_str().ok_or(BAD))
             .collect::<Result<Vec<_>>>()?;
-        conf.push_str(&format!("{name} = {kind},{}", list.join(",")));
+        conf.push_str(&format!("{name} = {kind},"));
+        client::render(g, &mut row, &mut conf, &list)?;
         for k in ["url", "interval", "timeout", "tolerance"] {
             let v = &g["probe"][k];
             if !v.is_null() {

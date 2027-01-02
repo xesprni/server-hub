@@ -6,6 +6,19 @@ static LIMIT: std::sync::LazyLock<Arc<Semaphore>> =
     std::sync::LazyLock::new(|| Arc::new(Semaphore::new(2)));
 
 pub(super) async fn claim(tx: &Tx, s: &mut Source, actor: &str) -> Result<V> {
+    ensure(
+        rights::can_fetch(&s.origin, actor == "$scheduler"),
+        conflict("source review required"),
+    )?;
+    ensure(
+        s.retry_at(now()) == 0 && observations::deadline(tx, &s.origin).await? == 0,
+        integration::rate::LIMITED,
+    )?;
+    // Keep retired candidate records readable without starting another fetch.
+    ensure(
+        s.origin.adapter != "publication",
+        conflict("replace retired adapter"),
+    )?;
     if s.running != 0 {
         if !s.expired() {
             return Ok(json!({"started":false,"run":s.running}));
@@ -56,8 +69,10 @@ impl Hub {
         }
         s.checked = now();
         s.error.clear();
-        let (status, details, code) = match result {
-            Ok(Some(snapshot)) => {
+        let (status, mut details, code) = match result {
+            Ok(Some(mut snapshot)) => {
+                activation::check(&tx, &s, &snapshot).await?;
+                rights::annotate(&s.origin, &mut snapshot.summary);
                 let version = snapshot.sha.clone();
                 tx.save_snapshot(snapshot).await?;
                 let changes = diff(&tx, &s.active, &version).await?;
@@ -66,12 +81,21 @@ impl Hub {
                 ("ready", stats(&changes), 200)
             }
             Ok(None) => ("unchanged", json!({}), 200),
+            Err("rate_limited") => {
+                let retry = observations::deadline(&tx, &s.origin).await?;
+                s.error = format!("rate_limited:{retry}");
+                (
+                    "failed",
+                    json!({"error":"rate_limited","retryAt":retry}),
+                    429,
+                )
+            }
             Err(error) => {
                 s.error = error.to_owned();
                 (
                     "failed",
                     json!({"error":error}),
-                    if error == "permission_denied" {
+                    if matches!(error, "permission_denied" | "upstream_forbidden") {
                         403
                     } else {
                         503
@@ -79,6 +103,7 @@ impl Hub {
                 )
             }
         };
+        details["syncBaseRevision"] = json!(s.revision);
         tx.routing_finish(
             s.running,
             status,
@@ -101,7 +126,7 @@ impl Hub {
     }
     pub(super) async fn routing_fetch(self, job: V) {
         let Ok(permit) =
-            tokio::time::timeout(Duration::from_secs(60), LIMIT.clone().acquire_owned()).await
+            tokio::time::timeout(Duration::from_secs(140), LIMIT.clone().acquire_owned()).await
         else {
             let _ = self.routing_complete(&job, Err("busy")).await;
             return;
@@ -122,11 +147,18 @@ impl Hub {
         }
         let fetched = tokio::time::timeout(
             Duration::from_secs(430),
-            integration::fetch(origin, previous),
+            observations::fetch(
+                &self,
+                job["run"].as_i64().unwrap_or_default(),
+                origin,
+                previous,
+            ),
         )
         .await;
         let result = match fetched {
             Ok(Ok(snapshot)) => Ok(snapshot),
+            Ok(Err(integration::rate::LIMITED)) => Err("rate_limited"),
+            Ok(Err(Error(Failure::Forbidden, "upstream_forbidden"))) => Err("upstream_forbidden"),
             Ok(Err(BAD)) => Err("invalid_source"),
             Ok(Err(DENY)) => Err("source_blocked"),
             Ok(Err(_)) => Err("unavailable"),
@@ -136,7 +168,9 @@ impl Hub {
             && self
                 .routing_complete(
                     &job,
-                    Err(if matches!(e, DENY | AUTH | MISSING) {
+                    Err(if e == activation::EMPTY {
+                        "empty_bound_input"
+                    } else if matches!(e, DENY | AUTH | MISSING) {
                         "permission_denied"
                     } else {
                         "commit_failed"
@@ -164,6 +198,7 @@ impl Hub {
         }
         for entry in list.into_iter().filter(|s| s.due() || s.expired()) {
             let tx = self.store.begin().await?;
+            tx.serialize("routing:mutations").await?;
             let mut s = match tx.source(entry.id, true).await {
                 Err(MISSING) => {
                     tx.rollback().await?;
@@ -187,7 +222,11 @@ impl Hub {
                     request_id: None,
                 })
                 .await?;
-            } else if s.due() && LIMIT.available_permits() > 0 {
+            } else if s.due()
+                && observations::deadline(&tx, &s.origin).await? == 0
+                && rights::can_fetch(&s.origin, true)
+                && LIMIT.available_permits() > 0
+            {
                 let job = claim(&tx, &mut s, "$scheduler").await?;
                 tx.commit().await?;
                 tokio::spawn(self.clone().routing_fetch(job));

@@ -1,3 +1,4 @@
+import { newKey } from "./model";
 import { useEffect, useRef, useState } from "react";
 import { txt as t } from "../locale";
 import { Button } from "../ui/button";
@@ -31,7 +32,8 @@ export function usePreview(
   const [checked, remember] = useState("");
   const fingerprint = JSON.stringify([plan, vector, q]);
   useEffect(() => {
-    if (!revision && !plan.spec.proxyGroups) return;
+    if (!revision && !plan.spec.proxyGroups && !plan.spec.moduleExceptions)
+      return;
     const { rules, additions, definitions, sources } = plan.spec;
     if (
       [...rules, ...additions, ...(definitions || [])].some((r) => !r.target) ||
@@ -153,7 +155,7 @@ export function Results({
         {waiting
           ? t("正在核对当前版本与顺序…", "Checking versions and order…")
           : failure ||
-            (preview?.valid
+            (preview?.valid || preview?.canSave
               ? null
               : t("组合尚未通过校验。", "This combination needs review."))}
       </div>
@@ -418,7 +420,7 @@ function LocalChoice({
           modify({
             rules: [
               {
-                id: crypto.randomUUID(),
+                id: newKey(),
                 type,
                 value,
                 target: dest,

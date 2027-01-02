@@ -1,3 +1,4 @@
+import { newKey } from "../model";
 import { useEffect, useState, useRef } from "react";
 import {
   ChevronRight,
@@ -12,7 +13,7 @@ import {
 } from "lucide-react";
 import { txt as t } from "../../locale";
 import { Button } from "../../ui/button";
-import { Badge, Panel } from "../Common";
+import { Badge, Panel, Order, shift } from "../Common";
 import { Status } from "../Status";
 import { routing } from "../transport";
 import {
@@ -204,7 +205,7 @@ export function Workbench({
   }, [refresh, plan.group]);
   const capability = caps?.types[g?.type];
   const writable = write && custom && !stale;
-  const valid = !!preview?.valid && !stale && !busy;
+  const valid = !!(preview?.valid || preview?.canSave) && !stale && !busy;
   const legacy = custom ? null : (
     <div className="rt-box rt-stack-sm">
       <b>{t("沿用原方案模式", "Legacy routing mode")}</b>
@@ -313,10 +314,12 @@ export function Workbench({
           <div className="rt-actions">
             {writable && (
               <>
-                <Button variant="ghost" onClick={() => open("restore")}>
-                  <RotateCcw />
-                  {t("还原模板", "Restore template")}
-                </Button>
+                {!spec.distribution && (
+                  <Button variant="ghost" onClick={() => open("restore")}>
+                    <RotateCcw />
+                    {t("还原模板", "Restore template")}
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   disabled={!caps}
@@ -471,6 +474,7 @@ export function Workbench({
               >
                 <span className="rt-bar">
                   <b>{x.name}</b>
+                  {x.disabled && <Badge>{t("停用", "Disabled")}</Badge>}
                   {graph?.errors.some((e) => e.group === x.id) && (
                     <Badge tone="warn">!</Badge>
                   )}
@@ -496,6 +500,22 @@ export function Workbench({
               </Badge>
               {writable && (
                 <div className="rt-actions">
+                  <Order
+                    index={groups.indexOf(g)}
+                    count={groups.length}
+                    move={(delta) =>
+                      update(shift(groups, groups.indexOf(g), delta))
+                    }
+                  />
+                  <label className="rt-check">
+                    <input
+                      type="checkbox"
+                      checked={!g.disabled}
+                      disabled={!g.disabled && removeBlocked}
+                      onChange={(e) => patch({ disabled: !e.target.checked })}
+                    />
+                    {t("启用组", "Enable group")}
+                  </label>
                   <Button
                     variant="outline"
                     onClick={() => {
@@ -562,6 +582,28 @@ export function Workbench({
               </small>
             )}
             <b>2 · {t("引用链和有序成员", "References and ordered members")}</b>
+            {spec.distribution && (
+              <label className="rt-check">
+                <input
+                  type="checkbox"
+                  disabled={!writable}
+                  checked={!!g.includeAll}
+                  onChange={(e) => patch({ includeAll: e.target.checked })}
+                />
+                {t(
+                  "客户端包含全部节点并应用末项名称正则",
+                  "Include all nodes and apply the final name regex in the client",
+                )}
+              </label>
+            )}
+            {mi && g.includeAll && (
+              <small>
+                {t(
+                  "Mihomo 先列固定出口，再按导出的完整节点名称排序。筛选后没有成员时拒绝连接。",
+                  "Mihomo lists fixed exits first, then nodes by exported name. Empty matches fall back to REJECT.",
+                )}
+              </small>
+            )}
             <Chain
               spec={spec}
               current={g}
@@ -688,7 +730,7 @@ export function Workbench({
                     }
                     onClick={() => {
                       if (modal === "create") {
-                        const id = "pg-" + crypto.randomUUID();
+                        const id = "pg-" + newKey();
                         update([
                           ...groups,
                           {

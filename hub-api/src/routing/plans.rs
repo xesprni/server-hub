@@ -15,16 +15,30 @@ pub(super) fn manifest(sources: &[Source]) -> V {
     )
 }
 pub(super) async fn resolve_sources(tx: &Tx, a: &Actor, plan: &Plan) -> Result<Vec<Source>> {
+    let ids = plan.spec.sources.iter().map(|s| s.id).collect();
+    let available = tx
+        .selected_sources(ids)
+        .await?
+        .into_iter()
+        .map(|s| (s.id, s))
+        .collect();
+    resolve(&available, a, plan)
+}
+pub(super) fn resolve(
+    available: &BTreeMap<i64, Source>,
+    a: &Actor,
+    plan: &Plan,
+) -> Result<Vec<Source>> {
     a.group(&plan.group)?;
     let mut out = vec![];
     for selection in &plan.spec.sources {
-        let s = tx.source(selection.id, false).await?;
+        let s = available.get(&selection.id).ok_or(MISSING)?.clone();
         ensure(
             !s.draft && s.visible(a) && (s.group == "*" || s.group == plan.group),
             DENY,
         )?;
         ensure(
-            s.enabled && !s.active.is_empty(),
+            s.enabled && !s.active.is_empty() && s.origin.adapter != "publication",
             conflict("source disabled or unavailable"),
         )?;
         out.push(s);
@@ -47,7 +61,8 @@ pub(super) async fn compile(
     .map_err(|_| Error(Failure::Busy, "routing busy"))?
     .map_err(|_| DOWN)?;
     ensure(
-        plan.spec.profile.is_some()
+        plan.spec.distribution.is_some()
+            || plan.spec.profile.is_some()
             || !(plan.spec.telemetry
                 || plan.spec.template
                 || plan.spec.variants
@@ -61,6 +76,19 @@ pub(super) async fn compile(
         )?;
     }
     let tx = hub.store.snapshot().await?;
+    if plan.spec.distribution.is_some() || plan.spec.module_exceptions.is_some() {
+        let inputs = super::publication::inputs(&tx, &plan.spec, sources).await?;
+        tx.commit().await?;
+        let spec = plan.spec.clone();
+        let mut result = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            domain::publication::compile(&spec, inputs)
+        })
+        .await
+        .map_err(|_| DOWN)??;
+        review::describe(plan, sources, &mut result)?;
+        return Ok(result);
+    }
     let mut batches = vec![];
     let mut size = 0;
     let mut supplements = vec![];
@@ -188,25 +216,29 @@ pub(super) async fn list(tx: &Tx, a: &Actor) -> Result<V> {
         .into_iter()
         .map(|s| (s.id, s))
         .collect::<BTreeMap<_, _>>();
+    let roster =
+        crate::billing::Roster::load(tx, plans.iter().filter_map(|p| p.spec.group_subscription))
+            .await?;
     let mut out = vec![];
     for p in plans {
         let mut row = json!(p);
         let mut conflicts = vec![];
         for sel in &p.spec.sources {
             match active.get(&sel.id) {
-                Some(s) if s.enabled && (s.group == "*" || s.group == p.group) => (),
+                Some(s)
+                    if s.enabled
+                        && s.origin.adapter != "publication"
+                        && (s.group == "*" || s.group == p.group) => {}
                 _ => conflicts.push(sel.id),
             }
         }
         row["conflicts"] = json!(conflicts);
-        row["health"] = if let Ok(s) = resolve_sources(tx, a, &p).await {
-            outlets::live(tx, a, &p, &s, prepare::status(&p, &s)?)
-                .await?
-                .health
+        row["health"] = if let Ok(s) = resolve(&active, a, &p) {
+            outlets::current(&roster, a, &p, &s, prepare::status(&p, &s)?)?.health
         } else {
             review::blocked(&p)
         };
-        outlets::protect_references(tx, a, &p, &mut row).await?;
+        outlets::protect_references(&roster, a, &p, &mut row)?;
         out.push(row);
     }
     Ok(V::Array(out))
@@ -232,6 +264,9 @@ pub(super) fn parse(a: &Actor, v: &V) -> Result<Plan> {
     })
 }
 pub(super) async fn edit(tx: &Tx, a: &Actor, v: &V, edit: bool) -> Result<V> {
+    if edit && v.get("spec").is_none() {
+        return activation::disable(tx, a, v).await;
+    }
     let mut p = parse(a, v)?;
     ensure(edit || (p.id == 0 && p.revision == 0), BAD)?;
     if edit {
@@ -277,6 +312,16 @@ pub(super) async fn edit(tx: &Tx, a: &Actor, v: &V, edit: bool) -> Result<V> {
     let mut out = json!(saved);
     out["health"] = health;
     Ok(out)
+}
+pub(super) async fn remove(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
+    let p = tx.routing_plan(num(v, "plan_id")?, true).await?;
+    a.group(&p.group)?;
+    ensure(
+        v["confirmed"] == true && v["revision"] == p.revision && v["name"] == p.name,
+        CONFLICT,
+    )?;
+    tx.remove_plan(&p).await?;
+    Ok(json!({"id":p.id}))
 }
 pub(super) async fn eligible(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
     let group = key(v, "group")?;

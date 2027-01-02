@@ -82,7 +82,12 @@ pub fn describe(p: &Plan, s: &[Source], c: &mut Compiled) -> Result<()> {
     }
     let mi = p.spec.client == "mihomo";
     let mut formats = vec![];
-    if terminal == 0 && excluded == 0 {
+    let signing = download::configured() && service::origin().is_ok();
+    if c.published.is_some() {
+        if p.spec.module_exceptions.is_some() && signing {
+            formats.push("module");
+        }
+    } else if terminal == 0 && excluded == 0 {
         if mi {
             formats.push("classical");
             if c.report["domain"] == true {
@@ -95,11 +100,19 @@ pub fn describe(p: &Plan, s: &[Source], c: &mut Compiled) -> Result<()> {
             }
         }
     }
-    if download::configured() && service::origin().is_ok() {
+    if p.spec.module_exceptions.is_none() && signing {
         formats.push(if mi { "yaml" } else { "conf" });
+    }
+    let restricted = rights::restrictions(p, s);
+    if !valid || c.report["pendingSources"].is_array() || !restricted.is_empty() {
+        formats.clear();
     }
     let state = if !valid {
         "blocked"
+    } else if c.report["pendingSources"].is_array() {
+        "pending"
+    } else if !restricted.is_empty() {
+        "restricted"
     } else if changed || terminal > 0 {
         "limited"
     } else {
@@ -107,6 +120,16 @@ pub fn describe(p: &Plan, s: &[Source], c: &mut Compiled) -> Result<()> {
     };
     c.report["valid"] = json!(valid);
     c.report["health"] = json!({"state":state,"enabled":p.enabled,"unresolved":c.report["unresolved"],"needsReview":stale||message.is_some(),"pendingReview":u64::from(stale||message.is_some()),"blocking":c.report["unsupported"].as_u64().unwrap_or_default(),"excluded":excluded,"converted":converted,"terminal":terminal,"formats":formats,"deviceUnverified":!mi,"mergedOnly":terminal>0||excluded>0});
+    if !restricted.is_empty() {
+        c.report["health"]["restrictedInputs"] = json!(restricted);
+    }
+    if p.spec.distribution.is_some() {
+        c.report["health"]["mergedOnly"] = json!(true);
+    }
+    if c.published.is_some() {
+        c.report["health"]["pendingSources"] = c.report["pendingSources"].clone();
+        c.report["health"]["widened"] = c.report["widened"].clone();
+    }
     Ok(())
 }
 pub fn supports(status: &V, format: &str) -> bool {

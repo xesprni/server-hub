@@ -2,10 +2,19 @@ use super::super::domain::Origin;
 use super::*;
 use entity::routing_sources::{ActiveModel, Column as C, Entity, Model};
 use sea_orm::{ActiveModelTrait, PaginatorTrait};
+#[derive(FromQueryResult)]
+struct Selected {
+    #[sea_orm(nested)]
+    source: Model,
+    snapshot_date: Option<String>,
+    snapshot_commit: Option<String>,
+}
 impl TryFrom<Model> for Source {
     type Error = Error;
     fn try_from(m: Model) -> Result<Self> {
         Ok(Self {
+            snapshot_date: String::new(),
+            snapshot_commit: String::new(),
             id: m.id,
             name: m.name,
             actor: m.actor,
@@ -49,6 +58,28 @@ impl Tx {
             .await?
             .ok_or(MISSING)?
             .try_into()
+    }
+    pub(in crate::routing) async fn selected_sources(&self, ids: Vec<i64>) -> Result<Vec<Source>> {
+        // A resync or rollback can change sources.synced without changing
+        // the bytes. Use the version's creation time, including for branches.
+        Entity::find()
+            .join(JoinType::LeftJoin,Entity::belongs_to(versions::Entity)
+                .from(C::Active).to(versions::Column::Sha).into())
+            .column_as(Expr::cust("to_char(to_timestamp(routing_versions.created) AT TIME ZONE 'UTC','YYYY-MM-DD')"),"snapshot_date")
+            .column_as(Expr::cust("routing_versions.summary->>'commit'"),"snapshot_commit")
+            .filter(C::Id.is_in(ids))
+            .filter(C::Deleted.eq(false))
+            .into_model::<Selected>()
+            .all(self.connection())
+            .await?
+            .into_iter()
+            .map(|row|{
+                let mut s=Source::try_from(row.source)?;
+                s.snapshot_date=row.snapshot_date.unwrap_or_default();
+                s.snapshot_commit=row.snapshot_commit.unwrap_or_default();
+                Ok(s)
+            })
+            .collect()
     }
     pub(in crate::routing) async fn sources(&self, a: Option<&Actor>) -> Result<Vec<Source>> {
         let mut q = Entity::find().filter(C::Deleted.eq(false));
@@ -116,21 +147,25 @@ impl Tx {
         let mut visible = vec![];
         let mut ids = vec![];
         let mut restricted = false;
-        for row in p::Entity::find()
-            .order_by_asc(p::Column::Id)
+        use p::Column as P;
+        let rows = p::Entity::find()
+            .filter(P::Grp.ne(""))
+            .filter(Expr::cust_with_values(
+                "spec @> $1::jsonb",
+                [json!({"sources":[{"id":source}]}).to_string()],
+            ))
+            .select_only()
+            .columns([P::Id, P::Grp, P::Enabled, P::Name, P::Revision])
+            .order_by_asc(P::Id)
+            .into_tuple::<(i64, String, bool, String, i64)>()
             .all(self.connection())
-            .await?
-        {
-            if row.spec["sources"]
-                .as_array()
-                .is_some_and(|items| items.iter().any(|e| e["id"] == source))
-            {
-                if actor.group(&row.grp).is_ok() {
-                    ids.push(row.id);
-                    visible.push(json!({"id":row.id,"group":row.grp,"enabled":row.enabled,"name":row.name,"revision":row.revision}));
-                } else {
-                    restricted = true;
-                }
+            .await?;
+        for (id, group, enabled, name, revision) in rows {
+            if actor.group(&group).is_ok() {
+                ids.push(id);
+                visible.push(json!({"id":id,"group":group,"enabled":enabled,"name":name,"revision":revision}));
+            } else {
+                restricted = true
             }
         }
         let mut links = vec![];

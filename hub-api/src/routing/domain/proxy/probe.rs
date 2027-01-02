@@ -109,7 +109,7 @@ impl Probe {
 pub fn capabilities(mi: bool) -> V {
     let mut types = json!({});
     for ty in TYPES {
-        types[ty] = json!({"nested":mi||ty=="select","builtins":if ty!="select"{vec![]}else if mi{vec!["DIRECT","REJECT"]}else{vec!["DIRECT"]},"probe":ty!="select","tolerance":mi&&ty=="url-test"});
+        types[ty] = json!({"nested":mi||ty=="select","builtins":if ty!="select"{vec![]}else if mi{vec!["DIRECT","REJECT","PASS"]}else{vec!["DIRECT","REJECT","PROXY"]},"probe":ty!="select","tolerance":mi&&ty=="url-test"});
     }
     json!({"types":types,"maxDepth":8,"maxGroups":64,"timeoutUnit":if mi{"ms"}else{"s"},"intervalUnit":"s","deviceUnverified":!mi,
  "defaults":Probe::default().effective(&Probe::default(),mi,"url-test").ok()})

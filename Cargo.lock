@@ -893,6 +893,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "hmac",
+ "httpdate",
  "hub-database",
  "ipnet",
  "lettre",
@@ -920,6 +921,7 @@ name = "hub-database"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "serde_json",
  "shared",
  "sqlx",
  "tokio",

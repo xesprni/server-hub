@@ -6,7 +6,6 @@
 **/.dev.vars*
 **/.env*
 !**/.env.example
-/demand/
 .DS_Store
 *.log
 *.pem

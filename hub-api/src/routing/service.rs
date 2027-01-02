@@ -91,6 +91,10 @@ pub(super) async fn preview(
     groups: Option<&domain::proxy::Resolution>,
 ) -> Result<Document> {
     let request = draft(v, plan, a.name.clone())?;
+    if plan.spec.module_exceptions.is_some() {
+        ensure(request.kind == "rules" && request.path == "module", BAD)?;
+        return render::ad_module(&plan.spec, "https://redacted.invalid/provider/ads");
+    }
     if request.kind == "rules" {
         return render::independent(data, &plan.spec, &request.path);
     }
@@ -129,7 +133,7 @@ pub(super) async fn change(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         ensure(v["revision"] == link.revision, CONFLICT)?;
         link
     };
-    let plan = tx.routing_plan(link.plan, true).await?;
+    let plan = outlets::for_link(tx.routing_plan(link.plan, true).await?, link.subscription);
     a.group(&plan.group)?;
     let secret = if op == "routingToggle" {
         link.enabled = v["enabled"].as_bool().ok_or(BAD)?;
@@ -199,6 +203,41 @@ pub(super) async fn related(tx: &Tx, a: &Actor, ids: &[i64]) -> Result<V> {
     .await
 }
 async fn present(tx: &Tx, plans: Vec<Plan>, links: Vec<Link>, a: &Actor) -> Result<V> {
+    if links.is_empty() {
+        return Ok(json!([]));
+    }
+    let ids = plans
+        .iter()
+        .flat_map(|p| p.spec.sources.iter().map(|s| s.id))
+        .collect::<std::collections::BTreeSet<_>>();
+    let sources = tx
+        .selected_sources(ids.into_iter().collect())
+        .await?
+        .into_iter()
+        .map(|s| (s.id, s))
+        .collect();
+    let owners = links
+        .iter()
+        .map(|l| l.owner.clone())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let actors = tx
+        .actors(&owners)
+        .await?
+        .into_iter()
+        .map(|a| (a.name.clone(), a))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let roster = billing::Roster::load(
+        tx,
+        plans
+            .iter()
+            .filter_map(|p| p.spec.group_subscription)
+            .chain(links.iter().filter_map(|l| l.subscription)),
+    )
+    .await?;
+    let mut eligibility = std::collections::BTreeMap::new();
+    let mut health_by_plan = std::collections::BTreeMap::new();
     let plans = plans
         .into_iter()
         .map(|p| (p.id, p))
@@ -207,34 +246,38 @@ async fn present(tx: &Tx, plans: Vec<Plan>, links: Vec<Link>, a: &Actor) -> Resu
     for l in links {
         let p = plans.get(&l.plan).ok_or(MISSING)?;
         a.group(&p.group)?;
-        let health = if let Ok(s) = plans::resolve_sources(tx, a, p).await {
-            outlets::live(tx, a, p, &s, prepare::status(p, &s)?)
-                .await?
-                .health
-        } else {
-            review::blocked(p)
-        };
+        if let std::collections::btree_map::Entry::Vacant(entry) = health_by_plan.entry(p.id) {
+            let health = if let Ok(s) = plans::resolve(&sources, a, p) {
+                outlets::current(&roster, a, p, &s, prepare::status(p, &s)?)?.health
+            } else {
+                review::blocked(p)
+            };
+            entry.insert(health);
+        }
+        let health = &health_by_plan[&p.id];
         let status = if !l.enabled || !p.enabled {
             "disabled"
         } else if l.expires > 0 && l.expires <= now() {
             "expired"
         } else if health["access"] == "denied" {
             "restricted"
-        } else if let Ok(owner) = tx.actor(&l.owner).await {
+        } else if let Some(owner) = actors.get(&l.owner) {
             if !owner.scope.is_empty() || !owner.can("routing") || owner.group(&p.group).is_err() {
                 "revoked"
-            } else if p.spec.proxy_groups.is_some()
-                && (l.kind == "merged" && l.subscription != p.spec.group_subscription
-                    || outlets::pool(tx, &owner, p).await?.is_none())
-                || p.spec.proxy_groups.is_none()
-                    && l.kind == "merged"
-                    && selection(tx, &owner, &p.group, l.subscription)
-                        .await
-                        .is_err()
-            {
+            } else if (p.spec.proxy_groups.is_some() || l.kind == "merged") && {
+                let id = if p.spec.proxy_groups.is_some() && !outlets::selectable(p) {
+                    p.spec.group_subscription
+                } else {
+                    l.subscription
+                };
+                l.kind == "merged" && l.subscription != id
+                    || !*eligibility
+                        .entry((&owner.name, &p.group, id))
+                        .or_insert_with(|| roster.one(owner, &p.group, id).is_ok())
+            } {
                 "unavailable"
-            } else if plans::resolve_sources(tx, &owner, p).await.is_ok()
-                && review::supports(&health, &l.path)
+            } else if plans::resolve(&sources, owner, p).is_ok()
+                && review::supports(health, &l.path)
             {
                 "active"
             } else {
@@ -246,6 +289,7 @@ async fn present(tx: &Tx, plans: Vec<Plan>, links: Vec<Link>, a: &Actor) -> Resu
         let subscription = l.subscription.filter(|id| {
             a.can("subscriptions")
                 && (p.spec.proxy_groups.is_none()
+                    || (outlets::selectable(p) && roster.one(a, &p.group, Some(*id)).is_ok())
                     || (Some(*id) == p.spec.group_subscription && health["authorized"] == true))
         });
         out.push(json!({"id":l.id,"plan":l.plan,"revision":l.revision,"name":l.name,"group":p.group,"client":p.spec.client,"kind":l.kind,"subscription":subscription,"format":l.path,"enabled":l.enabled,"expires":l.expires,"state":status,"health":health,"canEdit":a.can("routing")&&(a.unrestricted()||a.name==l.owner)}));

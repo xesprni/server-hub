@@ -135,7 +135,14 @@ function Workspace({
         const busy =
           sources.pending?.state === "syncing" ||
           sources.items.some((s) => s.state === "syncing");
-        next = window.setTimeout(load, busy ? 1900 : 45000);
+        // Schedule against the server clock so a skewed client clock cannot
+        // leave an expired rate window on screen until the next full poll.
+        const observed = sources.serverTime ?? Date.now() / 1000;
+        const until = sources.items
+          .flatMap((s) => [s.retryAt, s.syncRetryAt])
+          .filter((t): t is number => !!t)
+          .map((t) => Math.max(250, (t - observed) * 1000 + 100));
+        next = window.setTimeout(load, Math.min(busy ? 1900 : 45000, ...until));
       } catch (e) {
         if (!c.signal.aborted) {
           fail(errorText(e));

@@ -1,3 +1,4 @@
+import { canPick } from "./Distribution";
 import { targets, nameOf, initialTarget, chooseTarget } from "./groups/schema";
 import { useState } from "react";
 import { Layers, Plus, Settings2 } from "lucide-react";
@@ -23,6 +24,7 @@ export function Projects({
   const options = store.sources.items.filter(
     (s) =>
       s.origin.adapter === "v2fly" &&
+      (s.id === spec.projectSource || canPick(s)) &&
       spec.sources.some((sel) => sel.id === s.id),
   );
   const library = spec.definitions || [];

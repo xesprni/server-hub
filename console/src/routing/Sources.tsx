@@ -1,3 +1,4 @@
+import { routingCredits } from "../../../shared/web/routingCredits";
 import { useAccess } from "../shell/Access";
 import { routingReturn } from "./useHistoryNavigation";
 import { useEffect, useState } from "react";
@@ -29,10 +30,26 @@ import { routing } from "./transport";
 
 const names = {
   v2fly: "V2Fly · data",
+  routeviews: "RouteViews · BGP",
   meta: "MetaCubeX · geo",
   classical: "Classical · LIST / YAML",
+  publication: t("旧发布目录 · 需改绑", "Retired catalog · rebind"),
+  domains: "Domain list",
+  cidr: "IP · CIDR",
+  clash: "Clash · LIST",
+  china: "ChinaMax · Domain",
+  dnsmasq: "dnsmasq",
+  tracker: "Tracker hosts",
+  autoproxy: "AutoProxy · DNS",
+  hosts: "Hosts",
 };
 const presets: Origin[] = [
+  {
+    adapter: "routeviews",
+    repo: "api.routeviews.org/guest",
+    reference: "live",
+    path: "asn/15169",
+  },
   {
     adapter: "v2fly",
     repo: "v2fly/domain-list-community",
@@ -77,7 +94,7 @@ function Editor({
   store: Store;
   close: () => void;
 }) {
-  const [origin, setOrigin] = useState<Origin>(current?.origin || presets[0]),
+  const [origin, setOrigin] = useState<Origin>(current?.origin || presets[1]),
     [name, setName] = useState(current?.name || ""),
     [group, setGroup] = useState(
       current?.group ||
@@ -152,27 +169,60 @@ function Editor({
           <select
             value={origin.adapter}
             onChange={(e) =>
-              setOrigin(presets.find((p) => p.adapter === e.target.value)!)
+              setOrigin(
+                presets.find((p) => p.adapter === e.target.value) ?? {
+                  ...origin,
+                  compose: undefined,
+                  adapter: e.target.value as Origin["adapter"],
+                },
+              )
             }
           >
-            {presets.map((p) => (
-              <option key={p.adapter} value={p.adapter}>
-                {names[p.adapter]}
-              </option>
-            ))}
+            {(Object.keys(names) as Origin["adapter"][])
+              .filter((a) => a !== "publication" || origin.adapter === a)
+              .map((adapter) => (
+                <option
+                  key={adapter}
+                  value={adapter}
+                  disabled={adapter === "publication"}
+                >
+                  {names[adapter]}
+                </option>
+              ))}
           </select>
         </label>
+        {["meta", "v2fly"].includes(origin.adapter) && (
+          <label className="rt-check">
+            <input
+              type="checkbox"
+              checked={!!origin.compose}
+              onChange={(e) =>
+                setOrigin({ ...origin, compose: e.target.checked || undefined })
+              }
+            />
+            {t(
+              "为默认分流生成集合（需完整原始目录）",
+              "Build collections for default plans (complete native tree required)",
+            )}
+          </label>
+        )}
         <label>
-          {t("公开 GitHub 仓库", "Public GitHub repository")}
+          {origin.adapter === "routeviews"
+            ? t("观测接口", "Route collector")
+            : t("公开 GitHub 仓库", "Public GitHub repository")}
           <input
+            disabled={origin.adapter === "routeviews"}
             value={origin.repo}
             placeholder="owner/repo"
             onChange={(e) => setOrigin({ ...origin, repo: e.target.value })}
           />
         </label>
         <label>
-          {t("分支、标签或提交", "Branch, tag or commit")}
+          {origin.adapter === "routeviews"
+            ? t("实时观测", "Live observation")
+            : t("分支、标签或提交", "Branch, tag or commit")}
           <input
+            disabled={origin.adapter === "routeviews"}
             value={origin.reference}
             onChange={(e) =>
               setOrigin({ ...origin, reference: e.target.value })
@@ -180,7 +230,9 @@ function Editor({
           />
         </label>
         <label>
-          {t("规则目录", "Rule directory")}
+          {origin.adapter === "routeviews"
+            ? "asn/…"
+            : t("规则目录", "Rule directory")}
           <input
             value={origin.path}
             onChange={(e) => setOrigin({ ...origin, path: e.target.value })}
@@ -209,8 +261,8 @@ function Editor({
       </fieldset>
       <p>
         {t(
-          "仅支持公开仓库，无需提供凭据。验证会读取完整版本并核对文件与引用，可能需要数分钟。",
-          "Public repositories only. Validation reads the full revision and checks references. It may take several minutes.",
+          "仅支持公开来源，无需提供凭据。验证会核对所选材料，可能需要数分钟。",
+          "Only public inputs are supported. Checks require no credentials and may take several minutes.",
         )}
       </p>
       {pending > 0 && (
@@ -238,6 +290,26 @@ function Editor({
       )}
       {notice}
       <div className="rt-footer">
+        {current && name.trim() && name.trim() !== current.name && (
+          <Button
+            disabled={busy || !!pending}
+            variant="outline"
+            onClick={() =>
+              run(async () => {
+                if (
+                  await apply(current, t("仅更新来源名称", "Rename source"), {
+                    name: name.trim(),
+                  })
+                ) {
+                  store.reload();
+                  close();
+                }
+              })
+            }
+          >
+            {t("仅保存名称", "Save name only")}
+          </Button>
+        )}
         <Button
           disabled={busy || !!pending || !name.trim() || !group || !origin.repo}
           variant="outline"
@@ -297,13 +369,19 @@ export function SourceStrip({
             <strong>{s.name}</strong>
             <code>{s.origin.repo}</code>
             <Badge>
-              {s.origin.reference === s.summary.commit
-                ? t("固定版本", "Pinned")
-                : s.origin.reference.slice(0, 32)}
+              {s.origin.adapter === "routeviews"
+                ? t("实时 BGP · SHA-256", "Live BGP · SHA-256")
+                : /^[0-9a-f]{40}$/.test(s.origin.reference) &&
+                    s.origin.reference === s.summary.commit
+                  ? t("固定版本", "Pinned")
+                  : t("分支或标签 ", "Branch or tag ") +
+                    s.origin.reference.slice(0, 32)}
             </Badge>
-            <code title={s.summary.commit}>
-              @{s.summary.commit?.slice(0, 8)}
-            </code>
+            {s.summary.commit && (
+              <code title={s.summary.commit}>
+                @{s.summary.commit?.slice(0, 8)}
+              </code>
+            )}
             <SourceBadge s={s} />
           </div>
           <small>
@@ -312,10 +390,13 @@ export function SourceStrip({
             {t("上次检查", "Last check")} {when(s.checkedAt)}
             {" · "}
             {s.summary.license}
+            {s.summary.detectedLicense && (
+              <span> · GitHub SPDX {s.summary.detectedLicense}</span>
+            )}
           </small>
         </div>
         <div className="rt-actions">
-          {s.canEdit ? (
+          {s.canEdit && s.canSchedule !== false ? (
             <Frequency
               value={s.intervalHours}
               change={(intervalHours) =>
@@ -338,11 +419,19 @@ export function SourceStrip({
           )}
           {s.canEdit && (
             <Button
-              disabled={busy || !s.enabled || s.state === "syncing"}
+              disabled={
+                busy ||
+                !s.enabled ||
+                s.state === "syncing" ||
+                s.canSync === false
+              }
               onClick={() =>
                 run(async () => {
-                  await routing.sync(s.id);
-                  reload();
+                  try {
+                    await routing.sync(s.id);
+                  } finally {
+                    reload();
+                  }
                 })
               }
             >
@@ -353,10 +442,20 @@ export function SourceStrip({
         </div>
       </div>
       {notice}
+      {!!s.syncRetryAt && (
+        <p role="status" className="rt-alert">
+          {t(
+            "上游限流，暂停同步至 ",
+            "Upstream rate limit. Sync paused until ",
+          )}
+          {when(s.syncRetryAt)}
+        </p>
+      )}
       {s.error && (
         <p className="rt-alert">
           {issueText(s.error)}{" "}
           {s.version &&
+            !s.summary.referenceOnly &&
             t(
               "继续提供上次成功的版本。",
               "The last verified revision remains active.",
@@ -372,6 +471,14 @@ export function SourcesPage({ store }: { store: Store }) {
   const { apply, dialog } = useImpact(),
     { busy, run, notice } = useWork();
   const { sources } = store;
+  const credits = routingCredits(
+    sources.items.some(
+      ({ origin: o }) =>
+        o.repo.toLowerCase() === "gaoyifan/china-operator-ip" &&
+        ["china46.txt", "china-rir46.txt"].includes(o.path),
+    ),
+    sources.items.some((s) => s.origin.adapter === "routeviews"),
+  );
   return (
     <>
       <div className="rt-bar">
@@ -436,7 +543,7 @@ export function SourcesPage({ store }: { store: Store }) {
             t("支持排序与冲突裁决", "Priority and conflict resolution"),
           ],
           [
-            t("已验证的规则集", "Verified rule sets"),
+            t("已登记的规则集", "Registered rule sets"),
             n(sources.items.reduce((n, s) => n + s.summary.counts.files, 0)),
             t("按源统计，同源编码只计一次", "Counted once per source and set"),
           ],
@@ -448,6 +555,48 @@ export function SourcesPage({ store }: { store: Store }) {
           </div>
         ))}
       </div>
+      {credits.length > 0 && (
+        <div className="rt-card rt-pad rt-stack-sm">
+          <strong>
+            <a
+              className="net-notice"
+              href="/THIRD_PARTY_NOTICES.md"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("网络路由数据来源与条款", "Routing data sources and terms")}
+            </a>
+          </strong>
+          <div className="net-credits" lang="en" dir="ltr">
+            {credits.map((c) => (
+              <div key={c.name}>
+                <a
+                  className="net-mark"
+                  href={c.url}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  <img alt={c.name} src={c.image} />
+                </a>
+                <p className="net-credit">{c.credit}</p>
+                <details>
+                  <summary>{c.label}</summary>
+                  <p>{c.description}</p>
+                  <a href={c.terms} rel="noreferrer" target="_blank">
+                    {c.name} · Terms of use
+                  </a>
+                </details>
+              </div>
+            ))}
+          </div>
+          <small>
+            {t(
+              "按来源 AS 观测到的前缀生成 CIDR，可能覆盖同一网络内的其他服务。每次同步记录内容摘要和日期。",
+              "CIDRs come from observed origin AS routes and can include other services. Each sync records a date and digest.",
+            )}
+          </small>
+        </div>
+      )}
       {!sources.items.length && (
         <div className="rt-card rt-empty">
           {t(
@@ -471,7 +620,7 @@ export function SourcesPage({ store }: { store: Store }) {
             <div className="rt-bar">
               <div className="rt-actions">
                 <Badge>{names[s.origin.adapter]}</Badge>
-                <code>{s.origin.path}/</code>
+                <code>{s.origin.path}</code>
                 <Badge>
                   {s.group === "*" ? t("所有业务组", "All groups") : s.group}
                 </Badge>
@@ -487,6 +636,32 @@ export function SourcesPage({ store }: { store: Store }) {
                 </span>
               </div>
             </div>
+            {s.summary.access === "review" && (
+              <div className="rt-alert">
+                {t(
+                  "须核实本地使用权限。请配置限定版本的 ROUTING_LOCAL_INPUTS 或改绑已获权来源。生产下发需另行核验。",
+                  "Check local rights and configure ROUTING_LOCAL_INPUTS for this exact revision or use an authorized source. Delivery requires separate verification.",
+                )}
+                <code>{s.summary.input}</code>
+              </div>
+            )}
+            {s.summary.access === "mixed" && (
+              <div className="rt-alert">
+                {t(
+                  "混合目录只同步经核实并写入 ROUTING_LOCAL_INPUTS 的具体文件。请将文件路径附在下列前缀之后，向第三方下发还需另行核权。",
+                  "Mixed directory. Set ROUTING_LOCAL_INPUTS only for files authorized for local use, appending each path to this prefix. Check delivery rights separately.",
+                )}
+                <code>{s.summary.input}</code>
+              </div>
+            )}
+            {s.summary.referenceOnly && (
+              <small>
+                {t(
+                  "离线目录 · 未下载完整原文。独立组合前请同步所需的原始来源。",
+                  "Offline index. Sync the original source before composing its full contents.",
+                )}
+              </small>
+            )}
             <div className="rt-actions">
               <small>
                 {t("引用方案", "Plans")} ·{" "}
@@ -513,20 +688,25 @@ export function SourcesPage({ store }: { store: Store }) {
                 {t("来源与转换说明", "Provenance and conversions")}
               </summary>
               <p>
-                {s.origin.adapter === "v2fly"
+                {s.origin.adapter === "routeviews"
                   ? t(
-                      "解析服务定义、属性筛选与包含图。引用数 ",
-                      "Service definitions, attribute filters and includes. References ",
-                    ) + n(s.summary.counts.includes)
-                  : s.origin.adapter === "meta"
+                      "只取指定 AS 的 IPv4 和 IPv6 通告，按地址族规范化和合并。",
+                      "Only IPv4 and IPv6 routes originated by this AS, normalized and coalesced.",
+                    )
+                  : s.origin.adapter === "v2fly"
                     ? t(
-                        "校验完整地理规则目录，选用域名与 IP 的原生列表。同源二进制和 YAML 不重复计数。",
-                        "The full geographic tree is verified. Domain and IP lists are counted once across encodings.",
-                      )
-                    : t(
-                        "只接受声明目录内的兼容规则集。",
-                        "Only compatible rule sets in this directory are accepted.",
-                      )}
+                        "解析服务定义、属性筛选与包含图。引用数 ",
+                        "Service definitions, attribute filters and includes. References ",
+                      ) + n(s.summary.counts.includes)
+                    : s.origin.adapter === "meta"
+                      ? t(
+                          "核对所选文件的 Git 对象与长度。混合目录只读取已核准的域名与 IP 列表。",
+                          "Git objects and sizes are checked. Mixed directories only fetch approved domain and IP lists.",
+                        )
+                      : t(
+                          "只接受声明目录内的兼容规则集。",
+                          "Only compatible rule sets in this directory are accepted.",
+                        )}
               </p>
               {s.origin.repo.toLowerCase() === "metacubex/meta-rules-dat" && (
                 <p>
@@ -540,12 +720,18 @@ export function SourcesPage({ store }: { store: Store }) {
                 rel="noreferrer"
                 target="_blank"
                 href={
-                  "https://github.com/" +
-                  s.origin.repo +
-                  "/tree/" +
-                  s.summary.commit +
-                  "/" +
-                  s.origin.path
+                  s.origin.adapter === "routeviews"
+                    ? "https://api.routeviews.org/guest/" + s.origin.path
+                    : "https://github.com/" +
+                      s.origin.repo +
+                      (["meta", "v2fly", "publication", "classical"].includes(
+                        s.origin.adapter,
+                      )
+                        ? "/tree/"
+                        : "/blob/") +
+                      (s.summary.commit || s.origin.reference) +
+                      "/" +
+                      s.origin.path
                 }
               >
                 {t("核对公开版本", "Inspect public revision")} →
@@ -567,7 +753,11 @@ export function SourcesPage({ store }: { store: Store }) {
                   </Button>
                   <Button
                     variant="outline"
-                    disabled={busy}
+                    disabled={
+                      busy ||
+                      s.state === "syncing" ||
+                      (!s.enabled && s.canEnable === false)
+                    }
                     onClick={() =>
                       run(async () => {
                         if (

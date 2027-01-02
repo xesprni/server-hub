@@ -32,6 +32,13 @@ def write(name, revision):
         "old.list": "DOMAIN,renamed.invalid\n",
         "removed.list": "DOMAIN,deleted.invalid\n",
     }
+    if name == "native-input":
+        data = {
+            "same.list": "# empty\n"
+            if revision == "vacant"
+            else f"full:{revision}.example\n",
+            "keep": "full:unchanged.example\n",
+        }
     if name in {"one", "two", "three"}:
         data["same.list"] = (
             "DOMAIN-SUFFIX,example.org\n"
@@ -89,7 +96,9 @@ def create(name, rev="base", key=member, commit=True):
             "repo": "fixture/" + name,
             "path": "rules",
             "reference": "main",
-            "adapter": "v2fly" if rev == "cycle" else "classical",
+            "adapter": "v2fly"
+            if rev == "cycle" or name == "native-input"
+            else "classical",
         },
         "intervalHours": 6,
         "group": team,

@@ -85,9 +85,11 @@ export function SourceBadge({ s }: { s: Source }) {
       ? t("同步失败", "Sync failed")
       : s.state === "syncing"
         ? t("同步中", "Syncing")
-        : s.version
-          ? t("服务中", "Serving")
-          : t("待同步", "Not synced");
+        : s.summary.referenceOnly
+          ? t("已登记", "Registered")
+          : s.version
+            ? t("服务中", "Serving")
+            : t("待同步", "Not synced");
   return (
     <Badge
       tone={

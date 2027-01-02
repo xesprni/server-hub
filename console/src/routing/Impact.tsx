@@ -132,7 +132,13 @@ export function useImpact() {
     body: Record<string, unknown>,
     op = "",
   ) {
-    const affected = await routing.impact(s.id);
+    // Only the server can attest that the sole intervening change was a
+    // sync. Preserve the original revision for deletes and rollbacks.
+    const editing = "name" in body || "validation" in body;
+    const affected = await routing.impact(
+      s.id,
+      editing ? s.revision : undefined,
+    );
     if (
       !(await new Promise<boolean>((done) =>
         set({ s, title, body, op, affected, done }),
@@ -140,7 +146,7 @@ export function useImpact() {
     )
       return false;
     await routing.change(
-      s,
+      editing ? { ...s, revision: affected.revision ?? s.revision } : s,
       affected.proof,
       op === "/delete" ? { repo: s.origin.repo } : body,
       op,

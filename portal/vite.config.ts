@@ -50,6 +50,7 @@ const clientBoundary: Plugin = {
 export default defineConfig({
   plugins: [clientBoundary, recovery],
   build: {
+    license: { fileName: "bundled-licenses.json" },
     rolldownOptions: {
       output: {
         codeSplitting: {
@@ -75,6 +76,7 @@ export default defineConfig({
       allow: [
         searchForWorkspaceRoot(fileURLToPath(new URL(".", import.meta.url))),
         fileURLToPath(new URL("../shared/web", import.meta.url)),
+        fileURLToPath(new URL("../LICENSES", import.meta.url)),
       ],
     },
   },

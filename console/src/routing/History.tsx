@@ -1,3 +1,4 @@
+import { boundExtras } from "./Distribution";
 import { useEffect, useState } from "react";
 import { History as Clock } from "lucide-react";
 import { Button } from "../ui/button";
@@ -65,6 +66,7 @@ export function History({ s, store }: { s: Source; store: Store }) {
     renamed: t("更名", "Renamed"),
   };
   const status: Record<string, string> = {
+    registered: t("已登记", "Registered"),
     ready: t("已同步", "Synced"),
     unchanged: t("无变化", "Unchanged"),
     rollback: t("已回滚", "Rolled back"),
@@ -80,11 +82,18 @@ export function History({ s, store }: { s: Source; store: Store }) {
       })),
     )
     .filter((x) => x.path.toLowerCase().includes(q.toLowerCase()));
-  const used = store.plans.flatMap((p) =>
-    p.spec.sources
+  const used = store.plans.flatMap((p) => [
+    ...p.spec.sources
       .filter((e) => e.id === s.id)
-      .flatMap((x) => x.items.map((i) => i.path)),
-  );
+      .flatMap((x) =>
+        x.items.map((i) =>
+          p.spec.distribution?.dns.includes(i.path) ? i.path.slice(4) : i.path,
+        ),
+      ),
+    ...Object.values(boundExtras(p.spec, store.sources.items)).flatMap((b) =>
+      typeof b !== "string" && b.sourceId === s.id ? [b.path] : [],
+    ),
+  ]);
   return (
     <div className="rt-history">
       {dialog}
@@ -111,7 +120,11 @@ export function History({ s, store }: { s: Source; store: Store }) {
             </div>
             <small>
               {when(e.at)} ·{" "}
-              {e.actor === "$scheduler" ? t("自动同步", "Scheduled") : e.actor}
+              {e.actor === "$bootstrap"
+                ? t("初始化", "Initialization")
+                : e.actor === "$scheduler"
+                  ? t("自动同步", "Scheduled")
+                  : e.actor}
             </small>
             <div className="rt-actions">
               {Object.keys(labels).map((k) => (

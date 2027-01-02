@@ -1,6 +1,10 @@
 *
 !Cargo.toml
 !Cargo.lock
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!LICENSES
+!LICENSES/**
 !agent
 !agent/src/**
 !agent/Cargo.toml
@@ -16,6 +20,7 @@
 !database/sql/**
 !shared
 !shared/Cargo.toml
+!shared/build.rs
 !shared/src/**
 !monitor-worker
 !monitor-worker/src/**
@@ -33,6 +38,7 @@
 !portal
 !portal/locales/**
 !deploy
+!deploy/crate-notices.sh
 !deploy/runtime.sql
 !deploy/portal-grants.sql
 !deploy/fulfillment.sql

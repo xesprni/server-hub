@@ -22,7 +22,7 @@
 ## 服务与前端
 
 - 按域组织 routes、domain、service 和 repository。账户偏好通过认证域门面复用持锁的身份校验，所有者取自会话。绑定材料只在本人刚验证密码的流程中显示。口令使用 Argon2id，令牌按用途以 HMAC 摘要存储，TOTP 种子使用随机 nonce 的 AES-GCM 并绑定客户 ID。前端和服务端错误通过稳定 code 和 params 关联。消息、收据、导入名按当前版本或未来业务快照继承。
-- 在 portal 和 console 分别运行 npm ci 和 npm run build。静态资源与 edge.js 组成各自的部署单元。Portal 边缘的 PORTAL_API 指向专用上游，PORTAL_ORIGIN 与浏览器入口完全一致。公网只允许列明的 /api 请求，路径剥离前缀后转发，/ready 留在私网。生产入口要求 HTTPS。真实反代部署应再按来源施加独立速率和体积限制。控制台的 VITE_HUB、VITE_MONITOR 与边缘白名单保持一致。
+- 在 portal 和 console 分别运行 npm ci 和 npm run build。从仓库内各应用目录按 wrangler.toml 部署，保留 edge.js 对 `shared/web/static-notices.mjs` 的打包引用。生产请求先经过 Worker，再访问 ASSETS。标识图像使用本地构建产出的带摘要路径。只读许可清单由两站边缘与打包脚本共用。Portal 边缘的 PORTAL_API 指向专用上游，PORTAL_ORIGIN 与浏览器入口完全一致。Release 版本要求 HTTPS 来源，即使监听回环地址也不允许使用 HTTP。客户网站启用默认分流前请阅读[数据使用和标识条件](../THIRD_PARTY_NOTICES.md)。公网只允许列明的 /api 请求，路径剥离前缀后转发，/ready 留在私网。生产入口要求 HTTPS。真实反代部署应再按来源施加独立速率和体积限制。控制台的 VITE_HUB、VITE_MONITOR 与边缘白名单保持一致。
 - 新语种增加 portal/locales 下的区域目录，提供 meta.json 和现有各命名空间。meta 包含 tag、aliases、dir、name、english、short、region 与扁平 fallback 顺序。两个前端和门户构建脚本自动发现。重新构建语言资产后，由运营补齐商品文案和站点口号。已有语言内容修订无需重新构建。
 - 本地验证采用 cargo build --locked -p portal-api --features local-mailbox 的调试产物。仅当监听地址与明文站点来源都位于回环且 PORTAL_MAILBOX 指向 0700 私有绝对目录时，才可写 0600 单次回执。PORTAL_WRITES=1 才允许写。不得提供静态访问该目录的路由。默认产物和优化发布产物拒绝该开关。真实邮件适配尚未开放，生产注册与找回会保持不可用。
 

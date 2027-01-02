@@ -48,11 +48,12 @@ impl Inline {
         if self.udp_only {
             return vec![render::udp(mi, &self.condition)];
         }
-        let mut out = vec![format!("{},{}", self.condition, self.target)];
+        let general = format!("{},{}", self.condition, self.target);
         if self.udp {
-            out.push(render::udp(mi, &self.condition));
+            vec![render::udp(mi, &self.condition), general]
+        } else {
+            vec![general]
         }
-        out
     }
 }
 fn condition(s: &str) -> Result<()> {
@@ -199,4 +200,27 @@ pub fn read(v: &V) -> Result<Spec> {
         s.id = id;
     }
     Spec::parse(&json!(spec))
+}
+
+#[test]
+fn udp_exceptions_precede_general_routes_on_both_clients() {
+    let mut rule = Inline {
+        condition: "DOMAIN-SUFFIX,example.com".into(),
+        target: "Apple".into(),
+        udp: true,
+        udp_only: false,
+    };
+    let general = "DOMAIN-SUFFIX,example.com,Apple".to_string();
+    assert_eq!(
+        rule.lines(true),
+        [render::udp(true, &rule.condition), general.clone()]
+    );
+    assert_eq!(
+        rule.lines(false),
+        [render::udp(false, &rule.condition), general.clone()]
+    );
+    rule.udp = false;
+    assert_eq!(rule.lines(true), [general]);
+    rule.udp_only = true;
+    assert_eq!(rule.lines(true), [render::udp(true, &rule.condition)]);
 }

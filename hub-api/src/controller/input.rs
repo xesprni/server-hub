@@ -36,8 +36,10 @@ pub(super) fn request(op: &str, path: Params, query: Params, body: Bytes) -> Res
                 | "node"
         ) || ((op.starts_with("source") || op.starts_with("routing"))
             && matches!(k.as_str(), "source_id" | "validation_id"))
-            || (matches!(op, "routingEdit" | "routingRotate" | "routingToggle")
-                && matches!(k.as_str(), "plan_id" | "link_id"))
+            || (matches!(
+                op,
+                "routingEdit" | "routingDelete" | "routingRotate" | "routingToggle"
+            ) && matches!(k.as_str(), "plan_id" | "link_id"))
         {
             json!(s.parse::<i64>().map_err(|_| BAD)?)
         } else {

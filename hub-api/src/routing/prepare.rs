@@ -1,5 +1,5 @@
-//! Compile outside the command transaction. Never cache accounts, issuers,
-//! subscriptions, node eligibility, links, provider bodies or credentials.
+//! Compile outside the command transaction. This cache holds health only.
+//! The separate delivery cache rechecks authorization on every request.
 use super::*;
 use crate::repository::Credentials;
 use domain::{Plan, Source, combine::Compiled};
@@ -75,11 +75,16 @@ async fn inputs(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<Vec<Plan>> {
                 a.require("routing")?;
             }
             let p = plans::parse(a, v)?;
-            Ok(vec![p])
+            Ok(vec![if cmd.operation == "routingPreview" {
+                outlets::requested(p, v)
+            } else {
+                p
+            }])
         }
-        "routingPreview" | "routingIssue" => {
-            Ok(vec![tx.routing_plan(num(v, "plan")?, false).await?])
-        }
+        "routingPreview" | "routingIssue" => Ok(vec![outlets::requested(
+            tx.routing_plan(num(v, "plan")?, false).await?,
+            v,
+        )]),
         "routingRotate" | "routingToggle" => {
             a.require("routing")?;
             let l = tx.link_for_review(num(v, "link_id")?).await?;
@@ -87,7 +92,10 @@ async fn inputs(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<Vec<Plan>> {
             if cmd.operation == "routingToggle" && v["enabled"] == false {
                 return Ok(vec![]);
             }
-            Ok(vec![tx.routing_plan(l.plan, false).await?])
+            Ok(vec![outlets::for_link(
+                tx.routing_plan(l.plan, false).await?,
+                l.subscription,
+            )])
         }
         _ => Ok(vec![]),
     }
@@ -120,8 +128,15 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
     hub.authenticated(cmd.credential)?;
     let plans = inputs(&tx, &a, cmd).await?;
     let mut pending = vec![];
+    let roster =
+        crate::billing::Roster::load(&tx, plans.iter().filter_map(|p| p.spec.group_subscription))
+            .await?;
+    let ids = plans
+        .iter()
+        .flat_map(|p| p.spec.sources.iter().map(|s| s.id))
+        .collect::<std::collections::BTreeSet<_>>();
     let sources = tx
-        .sources(Some(&a))
+        .selected_sources(ids.into_iter().collect())
         .await?
         .into_iter()
         .map(|s| (s.id, s))
@@ -138,7 +153,12 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
                 sources
                     .get(&b.id)
                     .filter(|s| {
-                        s.enabled && !s.active.is_empty() && (s.group == "*" || s.group == p.group)
+                        s.enabled
+                            && !s.draft
+                            && s.visible(&a)
+                            && !s.active.is_empty()
+                            && s.origin.adapter != "publication"
+                            && (s.group == "*" || s.group == p.group)
                     })
                     .cloned()
             })
@@ -147,7 +167,7 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
             continue;
         };
         let inventory = if p.spec.proxy_groups.is_some() {
-            outlets::pool(&tx, &a, &p).await?
+            outlets::members(&roster, &a, &p)?
         } else {
             None
         };
@@ -155,45 +175,66 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
     }
     tx.commit().await?;
     let mut stage = Stage::default();
-    for (p, s, inventory) in pending {
-        let key = review::key(&p, &s);
-        if p.spec.proxy_groups.is_some() {
-            let spec = p.spec.clone();
-            let stage_key = key.clone();
-            let snapshot = tokio::task::spawn_blocking(move || {
-                let pool = inventory.as_deref();
-                let binding = outlets::stamp(pool);
-                domain::proxy::resolve(&spec, pool)
-                    .map(|layout| (binding, std::sync::Arc::new(layout)))
-            })
-            .await
-            .map_err(|_| DOWN)??;
-            stage.graphs.insert(stage_key, snapshot);
-        }
-        let preview = cmd.operation == "routingPreview";
-        if !preview
-            && p.id > 0
-            && let Some(summary) = cached(&key)
-        {
-            stage.summaries.insert(key, summary);
-            continue;
-        }
-        let q = cmd.body["q"].as_str().unwrap_or_default();
-        let result = plans::compile(hub, &p, &s, q).await;
-        if preview {
-            stage.preview = Some((key, result));
-            break;
-        }
-        let summary = match result {
-            Ok(c) => {
-                let summary = c.report["health"].clone();
-                remember(&p, &s, &summary);
-                summary
+    use futures_util::{StreamExt, stream};
+    let preview = cmd.operation == "routingPreview";
+    let q = cmd.body["q"].as_str().unwrap_or_default();
+    // Each compiler has its own short snapshot. Bound both the number of
+    // outstanding futures and the lifetime of completed diagnostics.
+    let mut jobs = stream::iter(pending)
+        .map(|(p, s, inventory)| async move {
+            let key = review::key(&p, &s);
+            let graph = if p.spec.proxy_groups.is_some() {
+                let spec = p.spec.clone();
+                Some(
+                    tokio::task::spawn_blocking(move || {
+                        let pool = inventory.as_deref();
+                        let binding = outlets::stamp(pool);
+                        domain::proxy::resolve(&spec, pool)
+                            .map(|layout| (binding, std::sync::Arc::new(layout)))
+                    })
+                    .await
+                    .map_err(|_| DOWN)??,
+                )
+            } else {
+                None
+            };
+            if preview {
+                return Ok::<_, Error>((
+                    key,
+                    graph,
+                    None,
+                    Some(plans::compile(hub, &p, &s, q).await),
+                ));
             }
-            Err(e) if e == BAD || e == MISSING || e.0 == Failure::Conflict => review::blocked(&p),
-            Err(e) => return Err(e),
-        };
-        stage.summaries.insert(key, summary);
+            let summary = if let Some(found) = cached(&key) {
+                found
+            } else {
+                match plans::compile(hub, &p, &s, q).await {
+                    Ok(c) => {
+                        let health = c.report["health"].clone();
+                        remember(&p, &s, &health);
+                        health
+                    }
+                    Err(e) if e == BAD || e == MISSING || e.0 == Failure::Conflict => {
+                        review::blocked(&p)
+                    }
+                    Err(e) => return Err(e),
+                }
+            };
+            Ok((key, graph, Some(summary), None))
+        })
+        .buffer_unordered(3);
+    while let Some(done) = jobs.next().await {
+        let (key, graph, summary, result) = done?;
+        if let Some(g) = graph {
+            stage.graphs.insert(key.clone(), g);
+        }
+        if let Some(h) = summary {
+            stage.summaries.insert(key.clone(), h);
+        }
+        if let Some(r) = result {
+            stage.preview = Some((key, r));
+        }
     }
     Ok(stage)
 }

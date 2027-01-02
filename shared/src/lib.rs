@@ -1,4 +1,6 @@
 pub mod files;
+#[cfg(feature = "routing")]
+pub mod routing;
 pub mod task;
 #[cfg(feature = "payment-vault")]
 pub mod vault;

@@ -1,6 +1,9 @@
+import { noticeType, serveNotice } from "../shared/web/static-notices.mjs";
+
 const pages =
   /^\/(?:index\.html|products(?:\/[a-z][a-z0-9-]{1,63})?|auth(?:\/(?:register|verify|recover|reset))?|account(?:\/(?:security|messages))?|finance|services(?:\/[a-f0-9-]{36})?|cart|checkout|payment\/[a-f0-9-]{36})?$/;
-const assets = /^\/assets\/[\w.-]+\.(?:js|css|woff2|svg)$/;
+const assets = /^\/assets\/[\w-][\w.-]*\.(?:js|css|woff2|svg)$/;
+const creditLogo = /^\/assets\/(?:RIPE-NCC|RouteViews)-[\w-]{8}\.png$/;
 const allowed = {
   GET: /^\/(?:inbox(?:\/unread)?|cart|orders(?:\/[a-f0-9-]{36})?|wallet(?:\/ledger)?|services(?:\/[a-f0-9-]{36}\/usage)?|site-config|products(?:\/[a-z][a-z0-9-]{1,63})?|auth\/context|me(?:\/(?:sessions|security))?)$/,
   POST: /^\/(?:inbox\/(?:read-all|[a-f0-9-]{36}\/read)|services\/[a-f0-9-]{36}\/(?:links\/(?:reveal|rotate)|credentials\/reset)|cart\/(?:items(?:\/[a-f0-9-]{36}\/remove)?|clear)|orders(?:\/[a-f0-9-]{36}\/(?:cancel|resume))?|auth\/(?:register|login|logout|verifications(?:\/confirm)?|recovery(?:\/confirm)?)|me\/(?:password|mfa\/(?:enroll|confirm|disable)|sessions\/(?:revoke-others|[a-f0-9-]{36}\/revoke)))$/,
@@ -116,11 +119,23 @@ export default {
       }
     }
     if (!["GET", "HEAD"].includes(method)) return fail(405);
+    const notice = noticeType(path, true);
+    if (notice) return secure(await serveNotice(request, env.ASSETS, notice));
     if (pages.test(path))
       return secure(
         await env.ASSETS.fetch(new Request(url.origin + "/", { method })),
       );
-    if (assets.test(path)) return secure(await env.ASSETS.fetch(request), true);
+    if (assets.test(path) || creditLogo.test(path)) {
+      const file = await env.ASSETS.fetch(request);
+      if (
+        file.ok &&
+        /text\/html/i.test(file.headers.get("content-type") || "")
+      ) {
+        file.body?.cancel().catch(() => {});
+        return fail(404);
+      }
+      return secure(file, true);
+    }
     return fail(404);
   },
 };

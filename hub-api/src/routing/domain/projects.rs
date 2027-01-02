@@ -77,8 +77,15 @@ fn members<'a>(
     Ok(())
 }
 pub fn inputs(spec: &Spec) -> Result<Vec<String>> {
+    input_files(spec, None)
+}
+pub fn input_files(spec: &Spec, project: Option<&str>) -> Result<Vec<String>> {
     let mut required = BTreeSet::new();
-    for d in spec.definitions.iter().filter(|x| x.enabled) {
+    for d in spec
+        .definitions
+        .iter()
+        .filter(|x| x.enabled && project.is_none_or(|name| name == x.code))
+    {
         members(&spec.definitions, d, &mut required, &mut BTreeSet::new())?;
     }
     Ok(spec

@@ -16,6 +16,12 @@ export function summary(h?: Health) {
     t("待确认 ", "Pending confirmation ") + n(h.pendingReview || 0),
   ];
   if (h.state === "blocked") flags.push(t("已阻断", "Blocked"));
+  if (h.pendingSources?.length)
+    flags.push(t("待同步原始来源", "Native sync required"));
+  if (h.restrictedInputs?.length)
+    flags.push(t("需核验下发许可", "Check delivery rights"));
+  if (h.widened)
+    flags.push(t("放宽匹配 ", "Broadened matches ") + n(h.widened));
   if (h.converted)
     flags.push(
       t("已替代 " + n(h.converted) + " 项", n(h.converted) + " replacements"),
@@ -51,25 +57,82 @@ export function Status({
   if (!h) return <small role="status">{t("待校验", "Not validated")}</small>;
   return (
     <div className="rt-stack-sm rt-health">
+      {!!h.restrictedInputs?.length && (
+        <details className="rt-alert">
+          <summary>
+            {t("待核验的下发范围", "Delivery review")} ·{" "}
+            {h.restrictedInputs.length}
+          </summary>
+          <p>
+            {t(
+              "仅登记和本地同步不代表获得下发许可。请改绑您有权使用的来源，或在授权核验后由部署方逐项设置 ROUTING_DISTRIBUTABLE_INPUTS。",
+              "Registration and sync do not grant distribution rights. Rebind an authorized source or have the operator configure ROUTING_DISTRIBUTABLE_INPUTS for the reviewed files.",
+            )}
+          </p>
+          {h.restrictedInputs.map((x) => (
+            <div key={x.alias + x.input}>
+              <b>
+                {x.alias} · {x.reason}{" "}
+                {x.local === false
+                  ? t(
+                      "· 需核验本地取得权限 ROUTING_LOCAL_INPUTS",
+                      "· Check local rights for ROUTING_LOCAL_INPUTS",
+                    )
+                  : ""}
+              </b>
+              <br />
+              {x.local === false && x.localInput !== x.input && (
+                <div>
+                  ROUTING_LOCAL_INPUTS · <code>{x.localInput}</code>
+                </div>
+              )}
+              <code>{x.input}</code>
+            </div>
+          ))}
+        </details>
+      )}
+      {!!h.widened && (
+        <small>
+          {t("小火箭通配符放宽匹配", "Broadened wildcard matches")} ·{" "}
+          {n(h.widened)}
+        </small>
+      )}
       <div className="rt-actions">
         <span
           className={
             "rt-pill " +
-            (h.state === "ready" && h.enabled !== false ? "good" : "warn")
+            (h.state === "ready" &&
+            h.enabled !== false &&
+            !h.restrictedInputs?.length &&
+            !h.pendingSources?.length
+              ? "good"
+              : "warn")
           }
         >
-          {h.enabled === false
-            ? t("已停用 · 禁止签发", "Disabled · cannot issue")
-            : h.state === "blocked"
-              ? t("已阻断", "Blocked")
-              : h.state === "limited"
-                ? h.excluded
-                  ? t(
-                      "可生成（含 " + n(h.excluded) + " 项排除）",
-                      "Ready with " + n(h.excluded) + " exclusions",
-                    )
-                  : t("受限可生成", "Limited output")
-                : t("校验通过 · 零排除", "Validated · no exclusions")}
+          {h.pendingSources?.length
+            ? t(
+                "待同步原始来源 · 尚不可下发",
+                "Native sync required before delivery",
+              )
+            : h.restrictedInputs?.length
+              ? t("核验下发许可前不可签发", "Delivery rights required")
+              : h.templateOnly && h.enabled !== false && h.state !== "blocked"
+                ? t(
+                    "可编辑 · 下发前请绑定订阅",
+                    "Editable · bind a subscription for delivery",
+                  )
+                : h.enabled === false
+                  ? t("已停用 · 禁止签发", "Disabled · cannot issue")
+                  : h.state === "blocked"
+                    ? t("已阻断", "Blocked")
+                    : h.state === "limited"
+                      ? h.excluded
+                        ? t(
+                            "可生成（含 " + n(h.excluded) + " 项排除）",
+                            "Ready with " + n(h.excluded) + " exclusions",
+                          )
+                        : t("受限可生成", "Limited output")
+                      : t("校验通过 · 零排除", "Validated · no exclusions")}
         </span>
         {!!h.excluded && (
           <span className="rt-pill warn">
@@ -100,7 +163,9 @@ export function Status({
                   "No subscription permission · members hidden",
                 )
               : h.access === "unbound"
-                ? t("未绑定订阅", "No subscription bound")
+                ? h.selectSubscription
+                  ? t("签发时选择授权订阅", "Choose a subscription at issuance")
+                  : t("未绑定订阅", "No subscription bound")
                 : t("授权节点不可用", "Authorized nodes unavailable")}
           </span>
         )}

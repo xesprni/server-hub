@@ -3,8 +3,17 @@ use crate::registry::{DownloadNodes, Endpoint};
 use entity::nodes::{Column as N, Entity};
 use std::collections::BTreeMap;
 impl DownloadNodes for Tx {
-    async fn download_nodes(&self) -> Result<BTreeMap<i64, Endpoint>> {
+    async fn download_nodes(
+        &self,
+        ids: Vec<i64>,
+        groups: Vec<String>,
+    ) -> Result<BTreeMap<i64, Endpoint>> {
         let rows = Entity::find()
+            .filter(
+                Condition::any()
+                    .add(N::Id.is_in(ids))
+                    .add(N::Grp.is_in(groups)),
+            )
             .select_only()
             .columns([
                 N::Id,

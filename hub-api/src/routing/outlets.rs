@@ -17,10 +17,14 @@ pub fn stamp(nodes: Option<&[V]>) -> String {
     hash(json!(nodes).to_string())
 }
 pub async fn pool(tx: &Tx, a: &Actor, p: &Plan) -> Result<Option<Vec<V>>> {
+    let roster = crate::billing::Roster::load(tx, p.spec.group_subscription).await?;
+    members(&roster, a, p)
+}
+pub fn members(roster: &crate::billing::Roster, a: &Actor, p: &Plan) -> Result<Option<Vec<V>>> {
     if !a.can("subscriptions") || p.spec.group_subscription.is_none() {
         return Ok(None);
     }
-    match service::selection(tx, a, &p.group, p.spec.group_subscription).await {
+    match roster.one(a, &p.group, p.spec.group_subscription) {
         Ok(grant) => Ok(Some(grant.nodes)),
         Err(e) if e == DENY || e == MISSING || e.0 == Failure::Conflict => Ok(None),
         Err(e) => Err(e),
@@ -37,6 +41,37 @@ pub fn seal(p: &Plan, s: &[Source], binding: &str) -> Result<String> {
         &format!("{binding}/{}", review::key(&draft, s)),
     )
 }
+// A selector-only plan can take a subscription at issuance. Project the
+// grant into a request-local copy before graph resolution, proof and review.
+// A stored binding, static node or legacy template always keeps its old scope.
+pub fn selectable(p: &Plan) -> bool {
+    p.spec.group_subscription.is_none()
+        && p.spec
+            .distribution
+            .as_ref()
+            .is_some_and(|d| d.select_subscription)
+        && p.spec.proxy_groups.iter().flatten().all(|group| {
+            group.members.iter().all(|m| {
+                matches!(
+                    m,
+                    proxy::Member::Builtin { .. } | proxy::Member::Group { .. }
+                ) || group.include_all && matches!(m, proxy::Member::Filter { .. })
+            })
+        })
+}
+pub fn for_link(mut p: Plan, subscription: Option<i64>) -> Plan {
+    if selectable(&p) {
+        p.spec.group_subscription = subscription;
+    }
+    p
+}
+pub fn requested(p: Plan, v: &V) -> Plan {
+    if v["kind"] == "merged" {
+        for_link(p, v["subscription"].as_i64())
+    } else {
+        p
+    }
+}
 pub fn evaluate(p: &Plan, s: &[Source], health: V, snapshot: Option<Snapshot>) -> Result<Outcome> {
     let mut out = Outcome {
         health,
@@ -49,6 +84,19 @@ pub fn evaluate(p: &Plan, s: &[Source], health: V, snapshot: Option<Snapshot>) -
         return Ok(out);
     }
     let (stamp, g) = snapshot.ok_or(CONFLICT)?;
+    // Only client-side selectors with no account or static node references
+    // can be edited before a subscription exists. They grant no delivery.
+    let unbound = p.spec.distribution.is_some()
+        && p.spec.group_subscription.is_none()
+        && g.structure_valid
+        && p.spec.proxy_groups.iter().flatten().all(|group| {
+            group.members.iter().all(|m| {
+                matches!(
+                    m,
+                    proxy::Member::Builtin { .. } | proxy::Member::Group { .. }
+                ) || (group.include_all && matches!(m, proxy::Member::Filter { .. }))
+            })
+        });
     let h = &mut out.health;
     h["structureValid"] = json!(g.structure_valid);
     h["authorized"] = json!(g.authorized);
@@ -58,7 +106,12 @@ pub fn evaluate(p: &Plan, s: &[Source], health: V, snapshot: Option<Snapshot>) -
     if g.authorized {
         h["warnings"] = json!(g.warnings);
     }
-    if !g.valid() {
+    if unbound && selectable(p) {
+        h["selectSubscription"] = json!(true);
+    } else if unbound {
+        h["templateOnly"] = json!(true);
+        h["formats"] = json!([]);
+    } else if !g.valid() {
         h["state"] = json!("blocked");
         h["formats"] = json!([]);
     }
@@ -74,8 +127,11 @@ pub fn evaluate(p: &Plan, s: &[Source], health: V, snapshot: Option<Snapshot>) -
             h["state"] = json!("blocked");
         }
     }
+    if h["state"] == "blocked" {
+        h["formats"] = json!([])
+    }
     h["pendingReview"] = json!(u64::from(h["needsReview"] == true));
-    if h["state"] != "blocked" {
+    if h["state"] != "blocked" && !unbound {
         out.proof = Some(download::seal(
             "members",
             &format!("{stamp}/{}", review::key(p, s)),
@@ -88,7 +144,10 @@ pub fn evaluate(p: &Plan, s: &[Source], health: V, snapshot: Option<Snapshot>) -
 impl Outcome {
     pub fn confirm(&self, v: &V) -> Result<()> {
         ensure(self.health["state"] != "blocked", CONFLICT)?;
-        if self.resolved.is_some() {
+        if self.resolved.is_some()
+            && self.health["templateOnly"] != true
+            && self.health["selectSubscription"] != true
+        {
             ensure(
                 self.proof.is_some() && v["groupProof"] == json!(self.proof),
                 CONFLICT,
@@ -117,8 +176,18 @@ impl Outcome {
     }
 }
 pub async fn live(tx: &Tx, a: &Actor, p: &Plan, s: &[Source], health: V) -> Result<Outcome> {
+    let roster = crate::billing::Roster::load(tx, p.spec.group_subscription).await?;
+    current(&roster, a, p, s, health)
+}
+pub fn current(
+    roster: &crate::billing::Roster,
+    a: &Actor,
+    p: &Plan,
+    s: &[Source],
+    health: V,
+) -> Result<Outcome> {
     let snapshot = if p.spec.proxy_groups.is_some() {
-        let nodes = pool(tx, a, p).await?;
+        let nodes = members(roster, a, p)?;
         let snapshot = prepare::graph(&review::key(p, s))?;
         ensure(stamp(nodes.as_deref()) == snapshot.0, CONFLICT)?;
         Some(snapshot)
@@ -139,7 +208,12 @@ pub async fn live(tx: &Tx, a: &Actor, p: &Plan, s: &[Source], health: V) -> Resu
     }
     Ok(status)
 }
-pub async fn protect_references(tx: &Tx, a: &Actor, p: &Plan, row: &mut V) -> Result<()> {
+pub fn protect_references(
+    roster: &crate::billing::Roster,
+    a: &Actor,
+    p: &Plan,
+    row: &mut V,
+) -> Result<()> {
     if p.spec.proxy_groups.is_none()
         || (row["health"]["authorized"] == true && row["health"]["groupErrors"] == 0)
     {
@@ -149,11 +223,11 @@ pub async fn protect_references(tx: &Tx, a: &Actor, p: &Plan, row: &mut V) -> Re
         && a.can("routing")
         && a.can("subscriptions")
     {
-        crate::billing::editable_members(tx, a, &p.group, id).await?
+        roster.editable_members(a, &p.group, id)?
     } else {
         None
     };
-    if allowed.is_none() {
+    if allowed.is_none() && p.spec.group_subscription.is_some() {
         row["spec"]["groupSubscription"] = V::Null;
     }
     if let Some(groups) = row["spec"]["proxyGroups"].as_array_mut() {

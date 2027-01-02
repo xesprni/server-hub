@@ -23,6 +23,7 @@ pub struct Segment {
 }
 #[derive(Clone)]
 pub struct Compiled {
+    pub published: Option<publication::Layout>,
     pub(super) bundle: Option<bundle::Bundle>,
     pub groups: Vec<Segment>,
     pub report: V,
@@ -216,6 +217,7 @@ pub fn compile(spec: &Spec, inputs: Vec<Batch>, needle: &str) -> Result<Compiled
         None
     };
     Ok(Compiled {
+        published: None,
         groups,
         report,
         bundle,

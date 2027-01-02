@@ -256,7 +256,7 @@ export function usePlanLocation(
   useLayoutEffect(() => {
     if (entry.popped) local(undefined);
   }, [entry]);
-  const show = query.get("view") === "groups";
+  const show = !plan.spec.moduleExceptions && query.get("view") === "groups";
   const groups = plan.spec.proxyGroups;
   const active = ephemeral ?? query.get("pg") ?? "";
   const group = groups?.find((g) => g.id === active) ?? groups?.[0];

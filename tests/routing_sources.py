@@ -45,7 +45,9 @@ for bad in [
         member,
         status=400,
     )
-assert not req("/routing/sources", key=outsider)["items"]
+outside = req("/routing/sources", key=outsider)["items"]
+assert all(row["group"] == "*" and not row["canEdit"] for row in outside)
+assert not {alpha["id"], beta["id"]}.intersection(row["id"] for row in outside)
 req(f"/routing/sources/{alpha['id']}/impact", {}, outsider, status=403)
 req(f"/routing/catalog?source_id={alpha['id']}", key=outsider, status=403)
 alpha = rename(alpha)

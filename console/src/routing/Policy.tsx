@@ -1,4 +1,5 @@
 import { targets, nameOf } from "./groups/schema";
+import { Dependencies, removeSet } from "./Distribution";
 import { useState } from "react";
 import { txt as t } from "../locale";
 import { Button } from "../ui/button";
@@ -18,11 +19,11 @@ export function PolicyView({ spec, modify }: { spec: Spec; modify?: Modify }) {
   if (!p) return null;
   const update = (changes: Partial<Policy>) =>
     modify?.({ policy: { ...p, ...changes }, resolutions: "" });
-  const ads = spec.profile?.ads;
-  const early = spec.definitions?.find(
-    (d) => d.code === spec.profile?.earlyCode,
-  );
-  const movable = p.order.filter((s) => s !== ads);
+  const profile = spec.distribution?.profile ?? spec.profile;
+  const ads = profile?.ads;
+  const early = spec.definitions?.find((d) => d.code === profile?.earlyCode);
+  const last = spec.distribution?.terminalSet;
+  const movable = p.order.filter((s) => s !== ads && s !== last);
   const branch = (key: string) =>
     p.reject.includes(key) ? "reject" : p.direct.includes(key) ? "direct" : "";
   const role = (key: string, type: string) =>
@@ -53,58 +54,60 @@ export function PolicyView({ spec, modify }: { spec: Spec; modify?: Modify }) {
       <div>
         <b>1 · {t("拒绝", "Reject")}</b>
         <p>
-          {[
-            ...p.reject.map(short),
-            ...(spec.profile?.rejectConditions || []),
-          ].join(" / ")}
+          {[...p.reject.map(short), ...(profile?.rejectConditions || [])].join(
+            " / ",
+          )}
         </p>
       </div>
       <div>
         <b>2 · {t("直连", "Direct")}</b>
         <p>
-          {[
-            ...(spec.profile?.directConditions || []),
-            ...p.direct.map(short),
-          ].join(" / ")}
+          {[...(profile?.directConditions || []), ...p.direct.map(short)].join(
+            " / ",
+          )}
         </p>
       </div>
       <b>3 · {t("拒绝其余 UDP 443", "Reject remaining UDP 443")}</b>
       <small>
         {t(
-          "切换绑定来源会清除顺序确认和排除项。V2Fly 提供服务与项目，MetaCubeX 提供站点、IP 和广告筛选。",
-          "Changing a source clears order approvals and exclusions. V2Fly supplies services and projects. MetaCubeX supplies sites, IPs and the ad filter.",
+          "切换绑定来源会清除顺序确认和排除项。请核对站点、地址和额外提供方的实际绑定。",
+          "Changing a source clears order approvals and exclusions. Check the current bindings for sites, IPs and additional providers.",
         )}
       </small>
-      <details>
-        <summary>
-          {t("优先出口与项目条件", "Early routes and project conditions")}
-        </summary>
-        <small>
-          {t(
-            "勾选的项目条件优先于常规集合与最终出口。",
-            "Selected project conditions precede regular sets and the final route.",
-          )}
-        </small>
-        {[...new Set([...(early?.extra ?? []), ...p.early])]
-          .filter((s) => /^DOMAIN(-SUFFIX)?,/.test(s))
-          .map((s) => (
-            <label key={s} className="rt-check">
-              <input
-                type="checkbox"
-                disabled={!modify}
-                checked={p.early.includes(s)}
-                onChange={(e) =>
-                  update({
-                    early: e.target.checked
-                      ? [...p.early, s]
-                      : p.early.filter((x) => x !== s),
-                  })
-                }
-              />
-              <code>{s}</code> → {nameOf(spec, early?.target ?? "")}
-            </label>
-          ))}
-      </details>
+      {spec.distribution ? (
+        <Dependencies spec={spec} modify={modify} />
+      ) : (
+        <details>
+          <summary>
+            {t("优先出口与项目条件", "Early routes and project conditions")}
+          </summary>
+          <small>
+            {t(
+              "勾选的项目条件优先于常规集合与最终出口。",
+              "Selected project conditions precede regular sets and the final route.",
+            )}
+          </small>
+          {[...new Set([...(early?.extra ?? []), ...p.early])]
+            .filter((s) => /^DOMAIN(-SUFFIX)?,/.test(s))
+            .map((s) => (
+              <label key={s} className="rt-check">
+                <input
+                  type="checkbox"
+                  disabled={!modify}
+                  checked={p.early.includes(s)}
+                  onChange={(e) =>
+                    update({
+                      early: e.target.checked
+                        ? [...p.early, s]
+                        : p.early.filter((x) => x !== s),
+                    })
+                  }
+                />
+                <code>{s}</code> → {nameOf(spec, early?.target ?? "")}
+              </label>
+            ))}
+        </details>
+      )}
       <details>
         <summary>
           {t(
@@ -128,7 +131,7 @@ export function PolicyView({ spec, modify }: { spec: Spec; modify?: Modify }) {
           return (
             <div key={key} className="rt-bar rt-ranked">
               <div className="rt-actions">
-                {modify && key !== ads && (
+                {modify && key !== ads && key !== last && (
                   <Order
                     index={movable.indexOf(key)}
                     count={movable.length}
@@ -137,6 +140,7 @@ export function PolicyView({ spec, modify }: { spec: Spec; modify?: Modify }) {
                         order: [
                           ...p.order.filter((k) => k === ads),
                           ...shift(movable, movable.indexOf(key), delta),
+                          ...(last ? [last] : []),
                         ],
                       })
                     }
@@ -146,7 +150,7 @@ export function PolicyView({ spec, modify }: { spec: Spec; modify?: Modify }) {
                   {i + 1} · {key}
                 </code>
               </div>
-              {modify && key !== ads ? (
+              {modify && key !== ads && key !== last ? (
                 <div className="rt-actions">
                   <select
                     aria-label={t("常规出口", "Normal target") + " " + key}
@@ -188,6 +192,14 @@ export function PolicyView({ spec, modify }: { spec: Spec; modify?: Modify }) {
                     <option value="reject">QUIC · {t("拒绝", "Reject")}</option>
                     <option value="direct">QUIC · {t("直连", "Direct")}</option>
                   </select>
+                  {spec.distribution && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => modify(removeSet(spec, key))}
+                    >
+                      {t("移出组合", "Remove")}
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <b>{nameOf(spec, target)}</b>

@@ -1,6 +1,8 @@
 [workspace]
 resolver="2"
 members=["database","shared","hub-api","portal-api","agent","monitor-worker"]
+[workspace.package]
+license="GPL-3.0-only"
 [workspace.dependencies]
 hub-database={path="database"}
 shared={path="shared"}

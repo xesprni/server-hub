@@ -40,6 +40,7 @@ pub(crate) fn routes() -> Router<Hub> {
         ("get", "/routing/plans", "routingPlans"),
         ("post", "/routing/plans", "routingCreate"),
         ("patch", "/routing/plans/{plan_id}", "routingEdit"),
+        ("post", "/routing/plans/{plan_id}/delete", "routingDelete"),
         ("post", "/routing/preview", "routingPreview"),
         ("get", "/routing/eligible", "routingEligible"),
         ("get", "/routing/links", "routingLinks"),
@@ -55,7 +56,7 @@ pub(crate) fn routes() -> Router<Hub> {
 }
 
 use super::service::Document;
-use crate::domain::{MISSING, Result, hash};
+use crate::domain::{Failure, MISSING, Result, hash};
 use axum::{
     extract::{Path, State},
     http::header,
@@ -76,8 +77,10 @@ fn response(doc: Document) -> Response {
         ),
         _ => ("text/plain; charset=utf-8", "inline; filename=routing.list"),
     };
+    let tag = format!("\"{}\"", hash(&doc.body));
     (
         [
+            (header::ETAG, tag.as_str()),
             (header::CONTENT_TYPE, mime),
             (header::CONTENT_DISPOSITION, file),
             (header::REFERRER_POLICY, "no-referrer"),
@@ -87,21 +90,29 @@ fn response(doc: Document) -> Response {
     )
         .into_response()
 }
-async fn download(State(hub): State<Hub>, Path(token): Path<String>) -> Result<Response> {
-    if !shared::digest(&token) {
-        return Err(MISSING);
+fn delivery(result: Result<Document>) -> Response {
+    match result {
+        Ok(doc) => response(doc),
+        Err(e) if matches!(e.0, Failure::Busy | Failure::Unavailable) => (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            [
+                (header::RETRY_AFTER, "1"),
+                (header::CACHE_CONTROL, "private, no-store"),
+            ],
+        )
+            .into_response(),
+        Err(_) => MISSING.into_response(),
     }
-    hub.routing_download(&hash(token))
-        .await
-        .map(response)
-        .map_err(|_| MISSING)
+}
+async fn download(State(hub): State<Hub>, Path(token): Path<String>) -> Response {
+    if !shared::digest(&token) {
+        return MISSING.into_response();
+    }
+    delivery(hub.routing_download(&hash(token)).await)
 }
 async fn provider(
     State(hub): State<Hub>,
     Path((id, resource, signature)): Path<(i64, String, String)>,
-) -> Result<Response> {
-    hub.routing_provider(id, &resource, &signature)
-        .await
-        .map(response)
-        .map_err(|_| MISSING)
+) -> Response {
+    delivery(hub.routing_provider(id, &resource, &signature).await)
 }

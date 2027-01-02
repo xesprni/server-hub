@@ -105,6 +105,7 @@ def clean_profile():
 sp = build([("a.list", "DIRECT"), ("b.list", "DIRECT")])
 strict = inspect(sp)
 assert strict["health"]["state"] == "blocked" and strict["unsupported"] == 2
+assert not strict["health"]["formats"]
 first, second = strict["adaptations"]["pending"]
 assert first["id"] != second["id"]
 bad = dict(sp, conversions={first["condition"]: "DOMAIN,unit1.invalid"})

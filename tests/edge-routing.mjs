@@ -83,3 +83,6 @@ for (const status of [404, 502, 200])
     assert.equal(response.status, status === 502 ? 503 : 404);
     assert(canceled);
   });
+
+import { suite } from "./notice-edge.mjs";
+suite(edge, false);

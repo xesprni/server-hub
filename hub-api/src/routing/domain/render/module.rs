@@ -52,8 +52,23 @@ pub(super) fn render(c: &Compiled) -> Result<String> {
 mod tests {
     use super::*;
     #[test]
+    fn single_exact_exception_has_no_unary_or() {
+        let mut v = shared::routing::plan::module(1);
+        v["moduleExceptions"] = json!(["DOMAIN,safe.example"]);
+        let spec = Spec::parse(&v).unwrap();
+        let mut malformed = v.clone();
+        malformed["moduleExceptions"] = json!([]);
+        assert!(Spec::parse(&malformed).is_err());
+        let text = super::super::ad_module(&spec, "https://example.org/ads")
+            .unwrap()
+            .body;
+        assert!(text.contains("#!desc=") && text.contains("(NOT,((DOMAIN,safe.example)))"));
+        assert!(!text.contains("(OR,"));
+    }
+    #[test]
     fn output_budget_and_guards() {
         let mut c = Compiled {
+            published: None,
             bundle: None,
             report: json!({}),
             groups: vec![

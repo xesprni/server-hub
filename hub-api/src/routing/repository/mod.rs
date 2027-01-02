@@ -1,4 +1,6 @@
 mod catalog;
+mod observations;
+pub(super) use observations::Slot;
 mod entity;
 mod snapshots;
 use super::domain::{Digests, Snapshot, Source};

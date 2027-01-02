@@ -9,6 +9,7 @@ pub(crate) async fn sale_revision(tx: &Tx, a: &Actor, group: &str, id: i64) -> R
         plan.enabled
             && plan.group == group
             && plan.spec.group_subscription.is_none()
+            && plan.spec.module_exceptions.is_none()
             && plan.spec.proxy_groups.is_none(),
         BAD,
     )?;
@@ -21,7 +22,10 @@ pub(crate) async fn sale_options(tx: &Tx, a: &Actor) -> Result<Vec<V>> {
         .await?
         .into_iter()
         .filter(|p| {
-            p.enabled && p.spec.group_subscription.is_none() && p.spec.proxy_groups.is_none()
+            p.enabled
+                && p.spec.group_subscription.is_none()
+                && p.spec.proxy_groups.is_none()
+                && p.spec.module_exceptions.is_none()
         })
         .map(|p| json!({"id":p.id,"group":p.group,"name":p.name,"revision":p.revision}))
         .collect())

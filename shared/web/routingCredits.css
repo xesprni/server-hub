@@ -1,0 +1,53 @@
+.net-credits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 1rem;
+  font-size: 0.825rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  padding-block: 1rem;
+}
+.net-credits > div {
+  min-inline-size: 0;
+}
+.net-credits a.net-mark {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 218px;
+  block-size: 108px;
+  border-radius: 8px;
+  background: #fff;
+  padding: 0;
+  vertical-align: middle;
+  transform: none;
+}
+.net-credits .net-mark:focus-visible,
+.net-credits summary:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+.net-credits .net-mark img {
+  display: block;
+  block-size: auto;
+  max-inline-size: none;
+}
+.net-credits .net-mark img[alt="RIPE NCC"] {
+  inline-size: 160px;
+}
+.net-credits .net-mark img[alt="RouteViews"] {
+  inline-size: 82px;
+}
+.net-credits summary {
+  margin-block: 0.6rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+.net-credits p {
+  white-space: pre-line;
+  margin-block: 0.5rem;
+}
+.net-notice,
+.net-credits details a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}

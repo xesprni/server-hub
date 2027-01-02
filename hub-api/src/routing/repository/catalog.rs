@@ -26,8 +26,58 @@ impl Tx {
         Ok(digests)
     }
 
-    pub(in crate::routing) async fn routing_catalog(&self, sha: &str, v: &V) -> Result<V> {
+    // One batch of index probes. Public catalogs only need existence checks,
+    // while mixed inputs require an exact match for each approved path.
+    pub(in crate::routing) async fn binding_files(
+        &self,
+        requested: Vec<V>,
+    ) -> Result<Vec<(i64, bool, Option<String>)>> {
+        if requested.is_empty() {
+            return Ok(vec![]);
+        }
+        self.connection()
+            .query_all(statement(
+                "SELECT x.id,x.dns,x.path FROM jsonb_to_recordset($1::jsonb)
+             AS x(id bigint,sha text,dns boolean,path text)
+             WHERE EXISTS (SELECT FROM routing_files f WHERE f.sha=x.sha
+             AND (x.path IS NULL OR f.path=x.path) AND f.entries>0
+             AND f.format<>'reference' AND octet_length(f.payload)>0
+             AND (NOT x.dns OR (f.kind<>'geoip' AND f.payload ~ '(^|\n)DOMAIN(-SUFFIX)?,')))",
+                [json!(requested).into()],
+            ))
+            .await?
+            .into_iter()
+            .map(|r| {
+                Ok((
+                    r.try_get("", "id")?,
+                    r.try_get("", "dns")?,
+                    r.try_get("", "path")?,
+                ))
+            })
+            .collect()
+    }
+
+    pub(in crate::routing) async fn routing_catalog(
+        &self,
+        sha: &str,
+        v: &V,
+        binding: Option<(bool, Option<Vec<String>>)>,
+    ) -> Result<V> {
         let mut q = Library::find().filter(C::Sha.eq(sha));
+        if let Some((dns, paths)) = binding {
+            q = q
+                .filter(C::Entries.gt(0))
+                .filter(C::Format.ne("reference"))
+                .filter(Expr::cust("octet_length(payload)>0"));
+            if let Some(paths) = paths {
+                q = q.filter(C::Path.is_in(paths))
+            }
+            if dns {
+                q = q
+                    .filter(C::Kind.ne("geoip"))
+                    .filter(Expr::cust("payload ~ '(^|\n)DOMAIN(-SUFFIX)?,'"))
+            }
+        }
         for (name, col) in [("kind", C::Kind), ("format", C::Format)] {
             if let Some(s) = v[name].as_str().filter(|s| !s.is_empty()) {
                 q = q.filter(col.eq(s));
@@ -80,10 +130,18 @@ impl Tx {
         path: &str,
         offset: usize,
     ) -> Result<V> {
-        let f = Library::find_by_id((sha.to_owned(), path.to_owned()))
+        let found = Library::find_by_id((sha.to_owned(), path.to_owned()))
             .one(self.connection())
-            .await?
-            .ok_or(MISSING)?;
+            .await?;
+        let f = if let Some(f) = found {
+            f
+        } else {
+            let physical = path.strip_prefix("dns/").ok_or(MISSING)?;
+            Library::find_by_id((sha.to_owned(), physical.to_owned()))
+                .one(self.connection())
+                .await?
+                .ok_or(MISSING)?
+        };
         let lines = f.body.lines().skip(offset).take(101).collect::<Vec<_>>();
         let next = (lines.len() > 100).then_some(offset + 100);
         let lines = lines
@@ -113,6 +171,54 @@ impl Tx {
         Ok(groups.into_iter().collect())
     }
 
+    pub(in crate::routing) async fn populated_paths(
+        &self,
+        version: &str,
+    ) -> Result<std::collections::BTreeSet<String>> {
+        Ok(Library::find()
+            .filter(C::Sha.eq(version))
+            .filter(C::Entries.gt(0))
+            .filter(Expr::cust("btrim(payload, E' \\n\\t\\r') <> ''"))
+            .select_only()
+            .column(C::Path)
+            .into_tuple::<String>()
+            .all(self.connection())
+            .await?
+            .into_iter()
+            .collect())
+    }
+    pub(in crate::routing) async fn files_for_plan(
+        &self,
+        requests: &std::collections::BTreeMap<String, Vec<String>>,
+        content: bool,
+    ) -> Result<std::collections::BTreeMap<(String, String), (String, String)>> {
+        let mut selected = Condition::any();
+        for (version, paths) in requests {
+            selected = selected.add(
+                Condition::all()
+                    .add(C::Sha.eq(version))
+                    .add(C::Path.is_in(paths)),
+            );
+        }
+        let q =
+            Library::find()
+                .filter(selected)
+                .select_only()
+                .columns([C::Sha, C::Path, C::Digest]);
+        let q = if content {
+            q.column(C::Payload)
+        } else {
+            q.expr(Expr::val(""))
+        };
+        let rows = q
+            .into_tuple::<(String, String, String, String)>()
+            .all(self.connection())
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(sha, path, digest, data)| ((sha, path), (data, digest)))
+            .collect())
+    }
     pub(in crate::routing) async fn read_payloads(
         &self,
         version: &str,

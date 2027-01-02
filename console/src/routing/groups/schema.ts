@@ -25,9 +25,11 @@ export type Filter = {
 export type Member =
   | { kind: "node"; nodeId: number }
   | { kind: "group"; groupId: string }
-  | { kind: "builtin"; value: "DIRECT" | "REJECT" }
+  | { kind: "builtin"; value: "DIRECT" | "REJECT" | "PASS" | "PROXY" }
   | Filter;
 export type Group = {
+  includeAll?: boolean;
+  disabled?: boolean;
   id: string;
   name: string;
   type: GroupKind;
@@ -88,7 +90,11 @@ export const nameOf = (s: Spec, k: string) =>
   s.proxyGroups?.find((g) => g.id === k)?.name ?? labels[k] ?? k;
 export function targets(s: Spec) {
   return s.proxyGroups
-    ? [...s.proxyGroups.map((x) => x.id), "DIRECT", "REJECT"]
+    ? [
+        ...s.proxyGroups.filter((x) => !x.disabled).map((x) => x.id),
+        "DIRECT",
+        "REJECT",
+      ]
     : [...new Set([...planPolicies(s), ...exits])];
 }
 // "Default" is a stable legacy ID. Display names and array order are not destinations.
@@ -97,6 +103,7 @@ export const initialTarget = (s: Spec) =>
 export const chooseTarget = () => t("请选择目标策略", "Choose a destination");
 export function uses(s: Spec, id: string) {
   const refs: string[] = [];
+  const profile = s.distribution?.profile ?? s.profile;
   if (s.terminal === id) refs.push(t("最终兜底", "Final route"));
   for (const x of s.sources)
     for (const i of x.items) if (i.target === id) refs.push(i.path);
@@ -104,11 +111,11 @@ export function uses(s: Spec, id: string) {
     if (x.target === id) refs.push(x.value);
   for (const x of s.definitions || []) if (x.target === id) refs.push(x.code);
   for (const x of [
-    ...(s.profile?.guards || []),
-    ...(s.profile?.exceptions || []),
-    ...(s.profile?.bypass || []),
-    ...(s.profile?.before || []),
-    ...(s.profile?.after || []),
+    ...(profile?.guards || []),
+    ...(profile?.exceptions || []),
+    ...(profile?.bypass || []),
+    ...(profile?.before || []),
+    ...(profile?.after || []),
   ])
     if (x.target === id) refs.push(x.condition);
   return refs;
@@ -183,6 +190,10 @@ export function problem(code: string) {
         ),
         "invalid-id": t("组编号无效或重复", "Invalid or duplicate ID"),
         "missing-child": t("子组不存在", "Missing child"),
+        "disabled-child": t(
+          "子组已停用，请重新启用或解除引用",
+          "Disabled child group. Enable it or remove the reference.",
+        ),
         "missing-target": t("出口引用已失效", "Missing destination"),
         "empty-group": t("没有有效成员", "No effective members"),
         "unavailable-member": t(

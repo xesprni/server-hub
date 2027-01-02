@@ -93,7 +93,10 @@ export function Issue({
         store.plans.find(
           (p) =>
             p.enabled &&
-            (!sub || !p.spec.proxyGroups || p.spec.groupSubscription === sub),
+            (!sub ||
+              !p.spec.proxyGroups ||
+              p.health?.selectSubscription ||
+              p.spec.groupSubscription === sub),
         )?.id ||
         store.plans.find((p) => p.enabled)?.id,
     ),
@@ -129,13 +132,22 @@ export function Issue({
   const current = useRef(evidence);
   current.current = evidence;
   useEffect(() => check(undefined), [evidence]);
+  useEffect(() => {
+    if (plan?.spec.distribution) choose("merged");
+    else if (plan?.spec.moduleExceptions) {
+      choose("rules");
+      setFormat("module");
+    }
+  }, [plan?.id, plan?.revision]);
 
   useEffect(() => {
     const c = new AbortController();
     setOptions(undefined);
     fail("");
     if (merged && plan && store.sources.merged) {
-      if (plan.spec.proxyGroups) pick(sub || plan.spec.groupSubscription || 0);
+      if (plan.spec.proxyGroups && !plan.health?.selectSubscription)
+        pick(sub || plan.spec.groupSubscription || 0);
+      if (plan.health?.selectSubscription && sub) pick(sub);
       routing
         .eligible(plan.group, c.signal)
         .then((items) => {
@@ -151,6 +163,7 @@ export function Issue({
     merged,
     plan?.group,
     plan?.spec.groupSubscription,
+    plan?.health?.selectSubscription,
     store.epoch,
     sub,
     store.sources.merged,
@@ -168,6 +181,7 @@ export function Issue({
   const mismatch = !!(
     merged &&
     plan?.spec.proxyGroups &&
+    !plan.health?.selectSubscription &&
     subscription !== plan.spec.groupSubscription
   );
   const compatible =
@@ -246,7 +260,9 @@ export function Issue({
             <label>
               {t("授权订阅", "Authorized subscription")}
               <select
-                disabled={!!plan?.spec.proxyGroups}
+                disabled={
+                  !!plan?.spec.proxyGroups && !plan.health?.selectSubscription
+                }
                 value={subscription}
                 onChange={(e) => pick(+e.target.value)}
               >

@@ -62,6 +62,7 @@ const clientBoundary: Plugin = {
   },
 };
 export default defineConfig({
+  build: { license: { fileName: "bundled-licenses.json" } },
   server: {
     fs: {
       strict: true,
@@ -69,6 +70,7 @@ export default defineConfig({
         searchForWorkspaceRoot(fileURLToPath(new URL(".", import.meta.url))),
         fileURLToPath(new URL("../portal/locales", import.meta.url)),
         fileURLToPath(new URL("../shared/web", import.meta.url)),
+        fileURLToPath(new URL("../LICENSES", import.meta.url)),
       ],
     },
   },

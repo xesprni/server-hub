@@ -1,4 +1,5 @@
 [package]
+license.workspace = true
 name="shared"
 version="0.1.0"
 edition="2024"
@@ -8,5 +9,8 @@ serde_json.workspace=true
 sha2.workspace=true
 data-encoding={version="2",optional=true}
 ring={version="0.17",optional=true}
+[build-dependencies]
+serde_json.workspace=true
 [features]
+routing=[]
 payment-vault=["dep:ring","dep:data-encoding"]

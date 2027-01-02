@@ -140,6 +140,7 @@ hub	POST	/routing/import
 hub	POST	/routing/links
 hub	POST	/routing/links/{link_id}/rotate
 hub	POST	/routing/plans
+hub	POST	/routing/plans/{plan_id}/delete
 hub	POST	/routing/preview
 hub	POST	/routing/sources
 hub	POST	/routing/sources/validate

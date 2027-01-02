@@ -43,15 +43,16 @@ impl Tx {
             .collect())
     }
     pub(in crate::routing) async fn routing_links(&self, a: &Actor) -> Result<Vec<Link>> {
-        let mut q = Entity::find();
+        let mut allowed = routing_plans::Entity::find()
+            .select_only()
+            .column(routing_plans::Column::Id)
+            .filter(routing_plans::Column::Grp.ne(""));
         if !a.unrestricted() {
-            let allowed = routing_plans::Entity::find()
-                .select_only()
-                .column(routing_plans::Column::Id)
-                .filter(routing_plans::Column::Grp.is_in(&a.groups));
-            q = q.filter(L::Plan.in_subquery(allowed.into_query()));
+            allowed = allowed.filter(routing_plans::Column::Grp.is_in(&a.groups));
         }
-        Ok(q.order_by_desc(L::Id)
+        Ok(Entity::find()
+            .filter(L::Plan.in_subquery(allowed.into_query()))
+            .order_by_desc(L::Id)
             .limit(501)
             .all(self.connection())
             .await?

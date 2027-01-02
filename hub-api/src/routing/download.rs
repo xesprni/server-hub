@@ -5,6 +5,8 @@ use domain::{Link, combine::Compiled, render};
 use hmac::{Hmac, Mac};
 use service::Document;
 use sha2::Sha256;
+mod cache;
+mod provider;
 
 pub(super) fn configured() -> bool {
     std::env::var("ROUTING_SIGNING_KEY").is_ok_and(|s| shared::digest(&s))
@@ -32,13 +34,35 @@ fn signature(link: &Link, resource: &str) -> Result<Hmac<Sha256>> {
 }
 fn resource(data: &Compiled, revision: i64, index: usize, context: &str) -> Result<String> {
     let g = data.resources().get(index).ok_or(MISSING)?;
-    let digest = hash(json!([revision, g.source, g.path, g.target, g.lines]).to_string());
+    Ok(segment_key(g, revision, index, context))
+}
+fn segment_key(g: &domain::combine::Segment, revision: i64, index: usize, context: &str) -> String {
+    signed_key(
+        revision,
+        g.source,
+        &g.path,
+        &g.target,
+        &hash(g.lines.join("\n")),
+        index,
+        context,
+    )
+}
+fn signed_key(
+    revision: i64,
+    source: i64,
+    path: &str,
+    target: &str,
+    lines: &str,
+    index: usize,
+    context: &str,
+) -> String {
+    let digest = hash(json!([revision, source, path, target, lines]).to_string());
     let digest = if context.is_empty() {
         digest
     } else {
         hash(format!("{digest}/{context}"))
     };
-    Ok(format!("{index}-{digest}"))
+    format!("{index}-{digest}")
 }
 impl Hub {
     pub(super) async fn routing_download(&self, digest: &str) -> Result<Document> {
@@ -54,9 +78,13 @@ impl Hub {
         proof: &str,
     ) -> Result<Document> {
         ensure(key.len() <= 72 && proof.len() <= 64, MISSING)?;
+        let _slot = provider::permit().await?;
         let tx = self.store.snapshot().await?;
         let link = tx.read_link(id).await?;
-        ensure(link.kind == "merged", MISSING)?;
+        ensure(
+            link.kind == "merged" || (link.kind == "rules" && link.path == "module"),
+            MISSING,
+        )?;
         let bytes = URL_SAFE_NO_PAD.decode(proof).map_err(|_| MISSING)?;
         signature(&link, key)?
             .verify_slice(&bytes)
@@ -68,13 +96,14 @@ impl Hub {
 async fn authorize(
     tx: &Tx,
     link: &Link,
+    secret: bool,
 ) -> Result<(
     domain::Plan,
     Vec<domain::Source>,
     Option<crate::billing::Selection>,
 )> {
     ensure(link.expires == 0 || link.expires > now(), MISSING)?;
-    let plan = tx.routing_plan(link.plan, false).await?;
+    let plan = outlets::for_link(tx.routing_plan(link.plan, false).await?, link.subscription);
     let owner = if link.owner.starts_with("svc-")
         && link.owner[4..].parse::<uuid::Uuid>().is_ok()
         && tx.managed_link(link.id).await?
@@ -117,27 +146,61 @@ async fn authorize(
         ensure(link.subscription == plan.spec.group_subscription, MISSING)?;
     }
     let grant = if link.kind == "merged" || custom {
-        Some(
-            service::selection(
-                tx,
-                &owner,
-                &plan.group,
-                if custom {
-                    plan.spec.group_subscription
-                } else {
-                    link.subscription
-                },
-            )
-            .await?,
-        )
+        let id = if custom {
+            plan.spec.group_subscription
+        } else {
+            link.subscription
+        };
+        Some(if secret {
+            service::selection(tx, &owner, &plan.group, id).await?
+        } else {
+            crate::billing::Roster::load(tx, id)
+                .await?
+                .one(&owner, &plan.group, id)?
+        })
     } else {
         None
     };
     Ok((plan, sources, grant))
 }
 async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<Document> {
-    let (plan, sources, initial) = authorize(&tx, &link).await?;
+    let (plan, sources, initial) = authorize(&tx, &link, false).await?;
     tx.commit().await?;
+    let stamp = outlets::stamp(initial.as_ref().map(|g| g.nodes.as_slice()));
+    let _fill = if let Some(key) = child
+        && plan.spec.module_exceptions.is_none()
+        && plan.spec.distribution.is_none()
+    {
+        ensure(rights::restrictions(&plan, &sources).is_empty(), MISSING)?;
+        let namespace = provider::context(&plan, &sources, &stamp)?;
+        if let Some(doc) = provider::legacy(&namespace, key) {
+            return Ok((*doc).clone());
+        }
+        Some(provider::fill(&namespace).await?)
+    } else {
+        None
+    };
+    if let Some(key) = child
+        && let Some(doc) = provider::get(hub, &plan, &sources, &stamp, key).await?
+    {
+        if !doc.recheck {
+            return Ok((*doc.doc).clone());
+        }
+        let check = hub.store.snapshot().await?;
+        let fresh = check.read_link(link.id).await?;
+        let (current, versions, grant) = authorize(&check, &fresh, false).await?;
+        ensure(
+            fresh.revision == link.revision
+                && fresh.digest == link.digest
+                && fresh.owner == link.owner
+                && fresh.subscription == link.subscription
+                && review::key(&plan, &sources) == review::key(&current, &versions)
+                && stamp == outlets::stamp(grant.as_ref().map(|g| g.nodes.as_slice())),
+            MISSING,
+        )?;
+        check.commit().await?;
+        return Ok((*doc.doc).clone());
+    }
     let data = plans::compile(hub, &plan, &sources, "").await?;
     let graph = if plan.spec.proxy_groups.is_some() {
         let nodes = initial.as_ref().map(|g| g.nodes.as_slice());
@@ -155,14 +218,20 @@ async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<D
         fresh.revision == link.revision && fresh.digest == link.digest,
         MISSING,
     )?;
-    let (current, versions, grant) = authorize(&check, &fresh).await?;
+    let (current, versions, grant) = authorize(&check, &fresh, child.is_none()).await?;
+    // A still-authorized parent can refresh after a concurrent plan
+    // change. Never signal a retry for an obsolete signed child.
     ensure(
         review::key(&plan, &sources) == review::key(&current, &versions),
-        MISSING,
+        if child.is_none() && fresh.owner == link.owner && fresh.subscription == link.subscription {
+            Error(Failure::Busy, "routing changed")
+        } else {
+            MISSING
+        },
     )?;
     check.commit().await?;
     ensure(review::supports(&outcome.health, &link.path), MISSING)?;
-    let mut context = String::new();
+    let mut context = review::key(&plan, &sources);
     if outcome.resolved.is_some() {
         ensure(
             outcome.binding == outlets::stamp(grant.as_ref().map(|g| g.nodes.as_slice())),
@@ -170,10 +239,21 @@ async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<D
         )?;
         context = outcome.proof.clone().ok_or(MISSING)?;
     }
-    if link.kind == "rules" {
-        return render::independent(&data, &plan.spec, &link.path);
+    let module = plan.spec.module_exceptions.is_some();
+    if link.kind == "rules" && !module {
+        ensure(child.is_none(), MISSING)?;
+        return render::independent(&data, &plan.spec, &link.path)
+            .map(|doc| notices::document(doc, &sources, &plan.spec, data.resources()));
     }
-    let grant = grant.ok_or(MISSING)?;
+    let namespace = context.clone();
+    let provider_document = |g: &domain::combine::Segment| {
+        notices::document(
+            render::provider(g, plan.spec.client == "mihomo"),
+            &sources,
+            &plan.spec,
+            std::slice::from_ref(g),
+        )
+    };
     if let Some(key) = child {
         let i = key
             .split_once('-')
@@ -182,15 +262,22 @@ async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<D
             .parse::<usize>()
             .map_err(|_| MISSING)?;
         ensure(resource(&data, plan.revision, i, &context)? == key, MISSING)?;
-        return Ok(render::provider(
-            &data.resources()[i],
-            plan.spec.client == "mihomo",
-        ));
+        for (n, segment) in data.resources().iter().enumerate() {
+            provider::remember(
+                &namespace,
+                &resource(&data, plan.revision, n, &context)?,
+                provider_document(segment),
+            );
+        }
+        return Ok(provider_document(&data.resources()[i]));
     }
     let origin = service::origin()?;
     let urls = (0..data.resources().len())
         .map(|i| {
             let key = resource(&data, plan.revision, i, &context)?;
+            if data.published.is_none() {
+                provider::remember(&namespace, &key, provider_document(&data.resources()[i]));
+            }
             let proof = URL_SAFE_NO_PAD.encode(signature(&link, &key)?.finalize().into_bytes());
             Ok(format!(
                 "{origin}/routing/providers/{}/{key}/{proof}",
@@ -198,6 +285,12 @@ async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<D
             ))
         })
         .collect::<Result<Vec<_>>>()?;
+    if module {
+        ensure(link.path == "module" && urls.len() == 1, MISSING)?;
+        return render::ad_module(&plan.spec, &urls[0])
+            .map(|doc| notices::document(doc, &sources, &plan.spec, data.resources()));
+    }
+    let grant = grant.ok_or(MISSING)?;
     render::merged(
         &plan.spec,
         &data,
@@ -206,4 +299,5 @@ async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<D
         &urls,
         outcome.resolved.as_deref(),
     )
+    .map(|doc| notices::document(doc, &sources, &plan.spec, data.resources()))
 }

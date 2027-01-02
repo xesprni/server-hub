@@ -59,5 +59,9 @@ pub(crate) struct Endpoint {
     pub ready: bool,
 }
 pub(crate) trait DownloadNodes {
-    async fn download_nodes(&self) -> Result<std::collections::BTreeMap<i64, Endpoint>>;
+    async fn download_nodes(
+        &self,
+        ids: Vec<i64>,
+        groups: Vec<String>,
+    ) -> Result<std::collections::BTreeMap<i64, Endpoint>>;
 }

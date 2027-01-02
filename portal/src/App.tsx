@@ -29,7 +29,9 @@ import {
   Problem,
   Loading,
 } from "./ui/Boundary";
+import { routingCredits } from "../../shared/web/routingCredits";
 import { Ambient } from "./ui/Ambient";
+const credits = routingCredits(true, true);
 const Checkout = page("Checkout", () => import("./shop/Checkout")),
   Finance = page("Finance", () => import("./shop/Finance")),
   Workspace = page("Workspace", () => import("./shop/Workspace")),
@@ -273,13 +275,49 @@ export default function App() {
             </ChunkBoundary>
           </main>
           {!auth && (
-            <footer className="frame">
-              <Emblem />
-              <span>
-                © {new Date().getFullYear()} {site.name}
-              </span>
-              <span>USD</span>
-            </footer>
+            <>
+              <section className="frame" aria-label={t("routingCredits")}>
+                <small>
+                  <a
+                    className="net-notice"
+                    href="/THIRD_PARTY_NOTICES.md"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t("routingCredits")}
+                  </a>
+                </small>
+                <div className="net-credits" lang="en" dir="ltr">
+                  {credits.map((c) => (
+                    <div key={c.name}>
+                      <a
+                        className="net-mark"
+                        href={c.url}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        <img alt={c.name} src={c.image} />
+                      </a>
+                      <p className="net-credit">{c.credit}</p>
+                      <details>
+                        <summary>{c.label}</summary>
+                        <p>{c.description}</p>
+                        <a href={c.terms} rel="noreferrer" target="_blank">
+                          {c.name} · Terms of use
+                        </a>
+                      </details>
+                    </div>
+                  ))}
+                </div>
+              </section>
+              <footer className="frame">
+                <Emblem />
+                <span>
+                  © {new Date().getFullYear()} {site.name}
+                </span>
+                <span>USD</span>
+              </footer>
+            </>
           )}
           {bag && (
             <Sheet close={() => cart(false)}>

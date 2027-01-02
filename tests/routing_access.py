@@ -146,7 +146,9 @@ for fmt, plan in [
             prefix not in body
             and "127.0.0.1" not in body
             and "password" not in body
-            and "://" not in body
+            and all(
+                "://" not in line or line.startswith("# ") for line in body.splitlines()
+            )
         )
     print(fmt, "PASS", len(body))
 rule, rid, rbody = links["classical"]

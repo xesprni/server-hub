@@ -4,6 +4,8 @@ Hub 与 Portal 使用同一专用 PostgreSQL 18 集群和目标库。两份镜�
 
 ## 运行方式
 
+首次升级到含[默认分流目录](routing-defaults.md)的版本也需要运行引导或 migrate。私有表 `hub_bootstrap.routing_seed` 只记录一次安装或保留决定。运维备份与恢复应包含该表。运行账号没有该表的读写权限。
+
 - **生产及升级**。把引导变量只交给一次性作业。执行 `hub-api migrate` 或 `portal-api migrate` 中任意一个。成功退出后，业务进程只需自己的 DATABASE_URL 和应用配置。失败时不要放行新实例。
 - **直接启动**。给 Hub 或 Portal 主进程同时设置引导变量和本服务的低权限 DATABASE_URL。完成同一流程并关闭全部引导连接，才会创建运行池、监听 HTTP 和启动后台作业。进程环境仍然包含启动时注入的秘密，生产环境建议使用前一种方式。
 - **低权限启动**。完全移除 BOOTSTRAP_DATABASE_URL。每个服务只用当前运行账号，在只读事务内校验两条迁移链、状态和权限。缺库、落后、历史损坏、对象不全、提权或凭据错误均拒启。显式 migrate 需要引导连接。fulfill、hook、settle 只接受相应的低权限配置。

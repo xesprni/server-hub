@@ -9,6 +9,12 @@ CREATE TABLE IF NOT EXISTS hub_bootstrap.state (
  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
  policy text NOT NULL, catalog text NOT NULL, hub_count bigint NOT NULL, portal_count bigint NOT NULL
 );
+-- This private decision survives updates to the ACL and migration ledgers.
+CREATE TABLE IF NOT EXISTS hub_bootstrap.routing_seed (
+ singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+ decision text NOT NULL CHECK (decision IN ('installed','preserved')),
+ revision text NOT NULL, decided_at timestamptz NOT NULL DEFAULT now()
+);
 REVOKE ALL ON ALL TABLES IN SCHEMA hub_bootstrap FROM PUBLIC,hub_app,portal_runtime,
  portal_settlement,portal_hook,hub_fulfill;
 GRANT USAGE ON SCHEMA hub_bootstrap TO hub_app,portal_runtime,portal_settlement,portal_hook,hub_fulfill;
