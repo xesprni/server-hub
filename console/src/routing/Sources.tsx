@@ -367,6 +367,7 @@ export function SourceStrip({
           <div className="rt-actions">
             <GitBranch size={16} />
             <strong>{s.name}</strong>
+            {s.system && <Badge>{t("系统默认源", "System source")}</Badge>}
             <code>{s.origin.repo}</code>
             <Badge>
               {s.origin.adapter === "routeviews"
@@ -468,6 +469,7 @@ export function SourceStrip({
 export function SourcesPage({ store }: { store: Store }) {
   const { canOpen } = useAccess();
   const [editor, setEditor] = useState<Source | null | undefined>();
+  const [query, search] = useState("");
   const { apply, dialog } = useImpact(),
     { busy, run, notice } = useWork();
   const { sources } = store;
@@ -514,47 +516,236 @@ export function SourcesPage({ store }: { store: Store }) {
           close={() => setEditor(undefined)}
         />
       )}
-      <div className="rt-summary">
-        {[
-          [
-            t("已启用的来源", "Enabled sources"),
-            sources.items.filter((s) => s.enabled).length +
-              " / " +
-              sources.items.length,
-            t("各自同步与回滚", "Independent snapshots"),
-          ],
-          [
-            t("单源异常", "Sync failures"),
-            sources.items.length
-              ? sources.items.filter((s) => s.error).length
-              : "—",
-            !sources.items.length
-              ? t("尚无来源，待首次同步", "Awaiting first sync")
-              : !sources.items.some((s) => s.enabled)
-                ? t("尚无启用源", "No active sources")
-                : t(
-                    "同步失败时保留有效版本",
-                    "Last verified version retained on failure",
-                  ),
-          ],
-          [
-            t("多源组合方案", "Multi-source plans"),
-            store.plans.filter((p) => p.spec.sources.length > 1).length,
-            t("支持排序与冲突裁决", "Priority and conflict resolution"),
-          ],
-          [
-            t("已登记的规则集", "Registered rule sets"),
-            n(sources.items.reduce((n, s) => n + s.summary.counts.files, 0)),
-            t("按源统计，同源编码只计一次", "Counted once per source and set"),
-          ],
-        ].map(([title, value, hint]) => (
-          <div className="rt-card" key={title}>
-            <small>{title}</small>
-            <strong>{value}</strong>
-            <small>{hint}</small>
+      <div className="rt-bar rt-source-summary">
+        <input
+          type="search"
+          aria-label="筛选上游"
+          placeholder="搜索名称或来源"
+          value={query}
+          onChange={(e) => search(e.target.value)}
+        />
+        <span>
+          {sources.items.length} 个来源 ·{" "}
+          {sources.items.filter((s) => s.enabled).length} 已启用 ·{" "}
+          {sources.items.filter((s) => s.error).length} 异常 ·{" "}
+          {n(sources.items.reduce((n, s) => n + s.summary.counts.files, 0))}{" "}
+          个集合
+        </span>
+      </div>
+      {!sources.items.length && (
+        <div className="rt-card rt-empty">
+          {t(
+            "没有可见的来源。请先添加并验证公开仓库。",
+            "No visible sources. Add and validate a public repository to begin.",
+          )}
+        </div>
+      )}
+      {sources.items
+        .filter((s) =>
+          (s.name + " " + s.origin.repo + " " + s.origin.path)
+            .toLowerCase()
+            .includes(query.toLowerCase()),
+        )
+        .map((s) => (
+          <div key={s.id} className="rt-card">
+            <SourceStrip
+              s={s}
+              history={
+                canOpen("routing")
+                  ? () => location.assign("/routing?tab=history&source=" + s.id)
+                  : undefined
+              }
+              reload={store.reload}
+            />
+            <div className="rt-pad rt-stack">
+              <div className="rt-bar">
+                <div className="rt-actions">
+                  <Badge>{names[s.origin.adapter]}</Badge>
+                  <code>{s.origin.path}</code>
+                  <Badge>
+                    {s.group === "*" ? t("所有业务组", "All groups") : s.group}
+                  </Badge>
+                </div>
+                <div className="rt-actions">
+                  <strong>{n(s.summary.counts.files)}</strong>
+                  {t("集合", "sets")}
+                  <strong>{n(s.summary.counts.rules)}</strong>
+                  {t("规则", "rules")}
+                  <span>
+                    {t("小火箭受限", "Limited for Shadowrocket")}{" "}
+                    {n(s.summary.counts.limited)}
+                  </span>
+                </div>
+              </div>
+              {s.summary.access === "review" && (
+                <div className="rt-alert">
+                  {t(
+                    "须核实本地使用权限。请配置限定版本的 ROUTING_LOCAL_INPUTS 或改绑已获权来源。生产下发需另行核验。",
+                    "Check local rights and configure ROUTING_LOCAL_INPUTS for this exact revision or use an authorized source. Delivery requires separate verification.",
+                  )}
+                  <code>{s.summary.input}</code>
+                </div>
+              )}
+              {s.summary.access === "mixed" && (
+                <div className="rt-alert">
+                  {t(
+                    "混合目录只同步经核实并写入 ROUTING_LOCAL_INPUTS 的具体文件。请将文件路径附在下列前缀之后，向第三方下发还需另行核权。",
+                    "Mixed directory. Set ROUTING_LOCAL_INPUTS only for files authorized for local use, appending each path to this prefix. Check delivery rights separately.",
+                  )}
+                  <code>{s.summary.input}</code>
+                </div>
+              )}
+              {s.summary.referenceOnly && (
+                <small>
+                  {t(
+                    "离线目录 · 未下载完整原文。独立组合前请同步所需的原始来源。",
+                    "Offline index. Sync the original source before composing its full contents.",
+                  )}
+                </small>
+              )}
+              <div className="rt-actions">
+                <small>
+                  {t("引用方案", "Plans")} ·{" "}
+                  {
+                    store.plans.filter((p) =>
+                      p.spec.sources.some((x) => x.id === s.id),
+                    ).length
+                  }
+                </small>
+                <small>
+                  {t("关联链接", "Links")} ·{" "}
+                  {
+                    store.links.filter((l) =>
+                      store.plans
+                        .find((p) => p.id === l.plan)
+                        ?.spec.sources.some((x) => x.id === s.id),
+                    ).length
+                  }
+                </small>
+                <small>Mihomo · Shadowrocket</small>
+              </div>
+              <details>
+                <summary>
+                  {t("来源与转换说明", "Provenance and conversions")}
+                </summary>
+                <p>
+                  {s.origin.adapter === "routeviews"
+                    ? t(
+                        "只取指定 AS 的 IPv4 和 IPv6 通告，按地址族规范化和合并。",
+                        "Only IPv4 and IPv6 routes originated by this AS, normalized and coalesced.",
+                      )
+                    : s.origin.adapter === "v2fly"
+                      ? t(
+                          "解析服务定义、属性筛选与包含图。引用数 ",
+                          "Service definitions, attribute filters and includes. References ",
+                        ) + n(s.summary.counts.includes)
+                      : s.origin.adapter === "meta"
+                        ? t(
+                            "核对所选文件的 Git 对象与长度。混合目录只读取已核准的域名与 IP 列表。",
+                            "Git objects and sizes are checked. Mixed directories only fetch approved domain and IP lists.",
+                          )
+                        : t(
+                            "只接受声明目录内的兼容规则集。",
+                            "Only compatible rule sets in this directory are accepted.",
+                          )}
+                </p>
+                {s.origin.repo.toLowerCase() === "metacubex/meta-rules-dat" && (
+                  <p>
+                    {t(
+                      "历史版本可能包含 V2Fly、Loyalsoldier、blackmatrix7 的间接贡献。归属以该次构建声明为准。",
+                      "Historical versions can include indirect contributions from V2Fly, Loyalsoldier and blackmatrix7. Check the selected build for attribution.",
+                    )}
+                  </p>
+                )}
+                <a
+                  rel="noreferrer"
+                  target="_blank"
+                  href={
+                    s.origin.adapter === "routeviews"
+                      ? "https://api.routeviews.org/guest/" + s.origin.path
+                      : "https://github.com/" +
+                        s.origin.repo +
+                        (["meta", "v2fly", "publication", "classical"].includes(
+                          s.origin.adapter,
+                        )
+                          ? "/tree/"
+                          : "/blob/") +
+                        (s.summary.commit || s.origin.reference) +
+                        "/" +
+                        s.origin.path
+                  }
+                >
+                  {t("核对公开版本", "Inspect public revision")} →
+                </a>
+                <br />
+                <code>{s.summary.commit}</code>
+              </details>
+              <div className="rt-bar">
+                {canOpen("routing") && (
+                  <a href={"/routing?tab=catalog&source=" + s.id}>
+                    {t("查看规则库", "Browse rules")} <ArrowRight size={14} />
+                  </a>
+                )}
+                {s.canEdit && (
+                  <div className="rt-actions">
+                    <Button variant="outline" onClick={() => setEditor(s)}>
+                      <Pencil />
+                      {t("编辑", "Edit")}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={
+                        busy ||
+                        s.state === "syncing" ||
+                        (!s.enabled && s.canEnable === false)
+                      }
+                      onClick={() =>
+                        run(async () => {
+                          if (
+                            await apply(
+                              s,
+                              s.enabled
+                                ? t("停用来源", "Disable source")
+                                : t("重新启用", "Enable source"),
+                              { enabled: !s.enabled },
+                            )
+                          )
+                            store.reload();
+                        })
+                      }
+                    >
+                      <ButtonLabel
+                        active={s.enabled}
+                        idle={t("启用", "Enable")}
+                        alternate={t("停用", "Disable")}
+                      />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          if (
+                            await apply(
+                              s,
+                              t("删除来源", "Delete source"),
+                              {},
+                              "/delete",
+                            )
+                          )
+                            store.reload();
+                        })
+                      }
+                    >
+                      <Trash />
+                      {t("删除", "Delete")}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         ))}
-      </div>
       {credits.length > 0 && (
         <div className="rt-card rt-pad rt-stack-sm">
           <strong>
@@ -597,214 +788,6 @@ export function SourcesPage({ store }: { store: Store }) {
           </small>
         </div>
       )}
-      {!sources.items.length && (
-        <div className="rt-card rt-empty">
-          {t(
-            "没有可见的来源。请先添加并验证公开仓库。",
-            "No visible sources. Add and validate a public repository to begin.",
-          )}
-        </div>
-      )}
-      {sources.items.map((s) => (
-        <div key={s.id} className="rt-card">
-          <SourceStrip
-            s={s}
-            history={
-              canOpen("routing")
-                ? () => location.assign("/routing?tab=history&source=" + s.id)
-                : undefined
-            }
-            reload={store.reload}
-          />
-          <div className="rt-pad rt-stack">
-            <div className="rt-bar">
-              <div className="rt-actions">
-                <Badge>{names[s.origin.adapter]}</Badge>
-                <code>{s.origin.path}</code>
-                <Badge>
-                  {s.group === "*" ? t("所有业务组", "All groups") : s.group}
-                </Badge>
-              </div>
-              <div className="rt-actions">
-                <strong>{n(s.summary.counts.files)}</strong>
-                {t("集合", "sets")}
-                <strong>{n(s.summary.counts.rules)}</strong>
-                {t("规则", "rules")}
-                <span>
-                  {t("小火箭受限", "Limited for Shadowrocket")}{" "}
-                  {n(s.summary.counts.limited)}
-                </span>
-              </div>
-            </div>
-            {s.summary.access === "review" && (
-              <div className="rt-alert">
-                {t(
-                  "须核实本地使用权限。请配置限定版本的 ROUTING_LOCAL_INPUTS 或改绑已获权来源。生产下发需另行核验。",
-                  "Check local rights and configure ROUTING_LOCAL_INPUTS for this exact revision or use an authorized source. Delivery requires separate verification.",
-                )}
-                <code>{s.summary.input}</code>
-              </div>
-            )}
-            {s.summary.access === "mixed" && (
-              <div className="rt-alert">
-                {t(
-                  "混合目录只同步经核实并写入 ROUTING_LOCAL_INPUTS 的具体文件。请将文件路径附在下列前缀之后，向第三方下发还需另行核权。",
-                  "Mixed directory. Set ROUTING_LOCAL_INPUTS only for files authorized for local use, appending each path to this prefix. Check delivery rights separately.",
-                )}
-                <code>{s.summary.input}</code>
-              </div>
-            )}
-            {s.summary.referenceOnly && (
-              <small>
-                {t(
-                  "离线目录 · 未下载完整原文。独立组合前请同步所需的原始来源。",
-                  "Offline index. Sync the original source before composing its full contents.",
-                )}
-              </small>
-            )}
-            <div className="rt-actions">
-              <small>
-                {t("引用方案", "Plans")} ·{" "}
-                {
-                  store.plans.filter((p) =>
-                    p.spec.sources.some((x) => x.id === s.id),
-                  ).length
-                }
-              </small>
-              <small>
-                {t("关联链接", "Links")} ·{" "}
-                {
-                  store.links.filter((l) =>
-                    store.plans
-                      .find((p) => p.id === l.plan)
-                      ?.spec.sources.some((x) => x.id === s.id),
-                  ).length
-                }
-              </small>
-              <small>Mihomo · Shadowrocket</small>
-            </div>
-            <details>
-              <summary>
-                {t("来源与转换说明", "Provenance and conversions")}
-              </summary>
-              <p>
-                {s.origin.adapter === "routeviews"
-                  ? t(
-                      "只取指定 AS 的 IPv4 和 IPv6 通告，按地址族规范化和合并。",
-                      "Only IPv4 and IPv6 routes originated by this AS, normalized and coalesced.",
-                    )
-                  : s.origin.adapter === "v2fly"
-                    ? t(
-                        "解析服务定义、属性筛选与包含图。引用数 ",
-                        "Service definitions, attribute filters and includes. References ",
-                      ) + n(s.summary.counts.includes)
-                    : s.origin.adapter === "meta"
-                      ? t(
-                          "核对所选文件的 Git 对象与长度。混合目录只读取已核准的域名与 IP 列表。",
-                          "Git objects and sizes are checked. Mixed directories only fetch approved domain and IP lists.",
-                        )
-                      : t(
-                          "只接受声明目录内的兼容规则集。",
-                          "Only compatible rule sets in this directory are accepted.",
-                        )}
-              </p>
-              {s.origin.repo.toLowerCase() === "metacubex/meta-rules-dat" && (
-                <p>
-                  {t(
-                    "历史版本可能包含 V2Fly、Loyalsoldier、blackmatrix7 的间接贡献。归属以该次构建声明为准。",
-                    "Historical versions can include indirect contributions from V2Fly, Loyalsoldier and blackmatrix7. Check the selected build for attribution.",
-                  )}
-                </p>
-              )}
-              <a
-                rel="noreferrer"
-                target="_blank"
-                href={
-                  s.origin.adapter === "routeviews"
-                    ? "https://api.routeviews.org/guest/" + s.origin.path
-                    : "https://github.com/" +
-                      s.origin.repo +
-                      (["meta", "v2fly", "publication", "classical"].includes(
-                        s.origin.adapter,
-                      )
-                        ? "/tree/"
-                        : "/blob/") +
-                      (s.summary.commit || s.origin.reference) +
-                      "/" +
-                      s.origin.path
-                }
-              >
-                {t("核对公开版本", "Inspect public revision")} →
-              </a>
-              <br />
-              <code>{s.summary.commit}</code>
-            </details>
-            <div className="rt-bar">
-              {canOpen("routing") && (
-                <a href={"/routing?tab=catalog&source=" + s.id}>
-                  {t("查看规则库", "Browse rules")} <ArrowRight size={14} />
-                </a>
-              )}
-              {s.canEdit && (
-                <div className="rt-actions">
-                  <Button variant="outline" onClick={() => setEditor(s)}>
-                    <Pencil />
-                    {t("编辑", "Edit")}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={
-                      busy ||
-                      s.state === "syncing" ||
-                      (!s.enabled && s.canEnable === false)
-                    }
-                    onClick={() =>
-                      run(async () => {
-                        if (
-                          await apply(
-                            s,
-                            s.enabled
-                              ? t("停用来源", "Disable source")
-                              : t("重新启用", "Enable source"),
-                            { enabled: !s.enabled },
-                          )
-                        )
-                          store.reload();
-                      })
-                    }
-                  >
-                    <ButtonLabel
-                      active={s.enabled}
-                      idle={t("启用", "Enable")}
-                      alternate={t("停用", "Disable")}
-                    />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() =>
-                      run(async () => {
-                        if (
-                          await apply(
-                            s,
-                            t("删除来源", "Delete source"),
-                            {},
-                            "/delete",
-                          )
-                        )
-                          store.reload();
-                      })
-                    }
-                  >
-                    <Trash />
-                    {t("删除", "Delete")}
-                  </Button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      ))}
     </>
   );
 }

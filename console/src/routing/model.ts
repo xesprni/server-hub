@@ -21,6 +21,7 @@ export type Origin = {
     | "hosts";
 };
 export type Source = {
+  system?: boolean;
   canSync?: boolean;
   canEnable?: boolean;
   syncRetryAt?: number;
@@ -151,6 +152,7 @@ export function newKey() {
   ).join("");
 }
 export type Spec = {
+  node_group_ids?: number[];
   distribution?: {
     terminalSet: string;
     profile: NonNullable<Spec["profile"]>;

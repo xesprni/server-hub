@@ -77,6 +77,15 @@ function Catalog({ refreshAt }: { refreshAt: number }) {
   const [revision, reload] = useState(0);
   const { data, error } = useList<Shelf>("products", refreshAt, revision);
   const [drawer, open] = useState<{ item?: Item }>();
+  const [target, consume] = useState(() =>
+    new URLSearchParams(location.search).get("product"),
+  );
+  useEffect(() => {
+    if (!target || !data) return;
+    const item = data.items.find((x) => x.id === target);
+    if (item) open({ item });
+    consume(null);
+  }, [target, data]);
   const { can } = useAccess();
   if (!data) return <Status error={error} />;
   return (

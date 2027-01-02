@@ -10,6 +10,8 @@ import {
 import { txt as t } from "../locale";
 import { Button } from "../ui/button";
 import { routing } from "./transport";
+import { useAccess } from "../shell/Access";
+import { Studio } from "./studio/Studio";
 import { SourcesPage, SourceStrip } from "./Sources";
 import { Plans } from "./Plans";
 import { Links, Reveal, Issue } from "./Links";
@@ -63,6 +65,7 @@ function Workspace({
   canOpenSubscriptions: boolean;
 }) {
   const { query, navigate, entry } = useHistoryNavigation();
+  const { canOpen } = useAccess();
   const raw = query.get("subscription") || "";
   const sub =
     canOpenSubscriptions && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(+raw)
@@ -184,6 +187,24 @@ function Workspace({
     );
   }
   const { items, write } = data.sources;
+  // Explicit legacy links still open material review, import and issuance.
+  if (
+    !sourcesOnly &&
+    data.sources.admin &&
+    canOpen("nodes") &&
+    canOpenSubscriptions &&
+    !sub &&
+    !query.has("view") &&
+    !["plans", "catalog", "links", "history"].includes(
+      query.get("tab") || "",
+    ) &&
+    data.plans.length
+  ) {
+    const plan =
+      data.plans.find((p) => p.id === Number(query.get("plan"))) ||
+      data.plans[0];
+    return <Studio key={plan.id} store={store} current={plan} />;
+  }
   const current = items.find((s) => s.id === source) || items[0];
   const count = items.reduce((sum, s) => sum + s.summary.counts.files, 0);
   const tabs = [
@@ -219,7 +240,7 @@ function Workspace({
           <option key={g} value={g} />
         ))}
       </datalist>
-      <Availability sources={store.sources} />
+      {!sourcesOnly && <Availability sources={store.sources} />}
       {sourcesOnly ? (
         <SourcesPage store={store} />
       ) : (

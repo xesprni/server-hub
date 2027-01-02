@@ -42,8 +42,9 @@ const fields: Record<string, string> = {
   enabled: phrase("启用"),
   scope: phrase("流水线范围（服务/环境，可留空）"),
   address: phrase("地址"),
-  grp: phrase("节点组"),
+  grp: txt("业务权限范围", "Access group"),
   port: phrase("端口"),
+  region_code: txt("地区代码", "Region code"),
   nodes: phrase("节点编号"),
   expires: phrase("到期时间（Unix 秒，0 不限）"),
   quota: phrase("配额（字节，0 不限）"),
@@ -163,7 +164,29 @@ export function Editor({
           <RuleFields host={form.host} rules={form.values} />
         ) : (
           Object.entries(form.values).map(([k, v]) =>
-            ["group", "groups", "grp"].includes(k) ? (
+            k === "node_group_ids" && form.nodeGroups ? (
+              <fieldset key={k} className="directory">
+                <legend>{txt("节点分组", "Node groups")}</legend>
+                <div className="checks">
+                  {form.nodeGroups.map((g) => (
+                    <label key={g.id}>
+                      <input
+                        type="checkbox"
+                        name={k}
+                        value={g.id}
+                        defaultChecked={(v as number[]).includes(g.id)}
+                      />
+                      {g.name}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ) : k === "routes" && form.path.startsWith("/nodes") ? (
+              <details key={k}>
+                <summary>{txt("高级路由设置", "Advanced routing")}</summary>
+                <textarea name={k} defaultValue={JSON.stringify(v, null, 2)} />
+              </details>
+            ) : ["group", "groups", "grp"].includes(k) ? (
               <GroupField
                 key={k}
                 kind={

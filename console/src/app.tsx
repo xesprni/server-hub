@@ -96,6 +96,11 @@ const Output = lazyChunk(
   (m) => m.Output,
   (p) => p.close(),
 );
+const Network = lazyChunk(
+  "Network",
+  () => import("./network/Network"),
+  (m) => m.Network,
+);
 function App() {
   const state = useConsole();
   const {
@@ -131,7 +136,8 @@ function App() {
       document.title = txt("无权访问此页面", "Access denied") + " · Server Hub";
     else if (!page.startsWith("routing"))
       document.title = [
-        selected && (current?.name || detail),
+        selected &&
+          (page === "subscriptions" ? "#" + detail : current?.name || detail),
         title,
         "Server Hub",
       ]
@@ -160,11 +166,18 @@ function App() {
     );
   const visible = rows.filter((r) => matches(r, q, page));
   const add = forms[page];
+  const network =
+    can("admin") &&
+    !me.scope &&
+    ["nodes", "subscriptions"].includes(page) &&
+    state.canOpen("subscriptions") &&
+    state.canOpen("nodes");
   return (
     <Access.Provider value={me}>
       <Layout state={state}>
         <StreamNotice feed={state.feed} />
         {!state.overview &&
+          !network &&
           !(page === "hosts" && selected) &&
           !page.startsWith("routing") && (
             <div className="line">
@@ -213,6 +226,14 @@ function App() {
           />
         ) : !pages.length ? (
           <p>{phrase("此账号尚未分配菜单权限。")}</p>
+        ) : network && !selected ? (
+          <Network
+            page={page}
+            refreshAt={last}
+            edit={edit}
+            show={show}
+            key={JSON.stringify(me)}
+          />
         ) : page === "commerce/plans" ? (
           <Products key={JSON.stringify(me)} refreshAt={last} />
         ) : page === "commerce/channels" ? (

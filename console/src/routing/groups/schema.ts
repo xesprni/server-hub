@@ -8,6 +8,8 @@ import {
 } from "../model";
 export type GroupKind = "select" | "url-test" | "fallback" | "load-balance";
 export type Probe = {
+  lazy?: boolean;
+  strategy?: string;
   url?: string;
   intervalSeconds?: number;
   timeoutMs?: number;
@@ -23,6 +25,7 @@ export type Filter = {
   sort: "id-asc" | "name-asc" | "name-desc";
 };
 export type Member =
+  | { kind: "node_group"; group_id: number }
   | { kind: "node"; nodeId: number }
   | { kind: "group"; groupId: string }
   | { kind: "builtin"; value: "DIRECT" | "REJECT" | "PASS" | "PROXY" }

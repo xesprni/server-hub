@@ -1,0 +1,522 @@
+.nx {
+  --btn-stroke: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  color: var(--ink-primary);
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.nx :where(div, span, td, section, article, label, header, footer, aside) {
+  min-width: 0;
+}
+.nx :where(h1, h2, h3, p) {
+  margin: 0;
+}
+.nx h1 {
+  font-size: 21px;
+  letter-spacing: -0.45px;
+  font-weight: 650;
+}
+.nx h2 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.nx h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.nx :where(small, code) {
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+.nx code,
+.nx pre {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.nx pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 14px;
+  border-radius: 9px;
+  background: var(--bg-well);
+}
+.nx .btn {
+  font-size: 12.5px;
+}
+.nx :where(td, footer, .nx-bin, .nx-ref) .btn {
+  --btn-size: 26px;
+  font-size: 12px;
+  padding: 0 9px;
+}
+.nx :is(.nx-tag, .btn, .nx-filter)[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.nx-tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--border-default);
+}
+.nx-tabs :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 0 11px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink-secondary);
+  text-decoration: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  margin-bottom: -1px;
+  cursor: pointer;
+}
+.nx-tabs :is(a, button):hover,
+.nx-tabs [aria-current="page"] {
+  color: var(--ink-primary);
+  border-color: currentColor;
+}
+.nx-tabs span {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--ink-secondary);
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+}
+.nx-flow,
+.nx-row,
+.nx-check,
+.nx-id {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.nx-row {
+  justify-content: space-between;
+  gap: 10px;
+}
+.nx-grow {
+  flex: 1 1 120px;
+}
+.nx-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: flex-start;
+}
+.nx-workbench {
+  align-items: stretch;
+  gap: 16px;
+}
+.nx-strip,
+.nx-note {
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 11px 14px;
+  gap: 14px;
+  font-size: 12.5px;
+}
+.nx-strip > span + span {
+  border-left: 1px solid var(--border-default);
+  padding-left: 14px;
+}
+.nx-strip b {
+  margin-left: 4px;
+}
+.nx input:not([type="checkbox"], [type="radio"]),
+.nx select,
+.nx textarea {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  height: 32px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 4px 9px;
+  font-size: 12.5px;
+  color: var(--ink-primary);
+}
+.nx select {
+  padding-right: 20px;
+  text-overflow: ellipsis;
+}
+.nx textarea {
+  min-height: 72px;
+}
+.nx label:not(.nx-check, .nx-search) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 500;
+  font-size: 12.5px;
+}
+.nx input:is([type="checkbox"], [type="radio"]) {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+}
+.nx .nx-search {
+  position: relative;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+}
+.nx .nx-search svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-tertiary);
+  position: absolute;
+  left: 10px;
+}
+.nx .nx-search input[type="search"] {
+  padding-left: 32px;
+  width: 260px;
+  max-width: 100%;
+}
+.nx-cards,
+.nx-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.nx-grid {
+  gap: 9px;
+}
+.nx-cards.as-list {
+  grid-template-columns: 1fr;
+}
+.nx-card {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 17px 18px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+}
+.nx-card header {
+  align-items: flex-start;
+}
+.nx-card header > div {
+  flex: 1;
+}
+.nx-card header small {
+  display: block;
+  margin-top: 4px;
+}
+.nx-card footer {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+  margin-top: auto;
+}
+.nx-bin {
+  border-radius: 8px;
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+  padding: 10px 12px;
+}
+.nx-tag,
+.nx-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 16px;
+  max-width: 100%;
+}
+.nx :where(button, summary, select) {
+  cursor: pointer;
+}
+.nx button.nx-tag:hover {
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+.nx .nx-id {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+}
+.nx-tag svg.lucide,
+.nx-id svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.5;
+}
+.nx .is-ok {
+  color: var(--status-ok);
+}
+.nx .is-warn {
+  color: var(--status-warn);
+}
+.nx :is(.nx-danger, .is-bad) {
+  color: var(--status-crit);
+}
+.nx .nx-tag.is-ok {
+  background: var(--status-ok-bg);
+  border-color: var(--status-ok-border);
+}
+.nx .nx-tag.is-warn {
+  background: var(--status-warn-bg);
+  border-color: var(--status-warn-border);
+}
+.nx .nx-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 12.5px;
+}
+.nx-table :is(td, th) {
+  text-align: left;
+  padding: 11px 12px;
+  white-space: normal;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.nx-table th {
+  color: var(--ink-secondary);
+  font-weight: 500;
+  background: var(--bg-well);
+  font-size: 12px;
+}
+.nx-table tr:last-child td {
+  border: 0;
+}
+.nx-table tr:hover {
+  background: var(--bg-surface-hover);
+}
+.nx-table :is(a.nx-strong, strong) {
+  font-size: 13px;
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+.nx-usage {
+  display: grid;
+  gap: 6px;
+  min-width: 150px;
+}
+.nx-usage progress {
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--border-subtle);
+}
+.nx-usage progress::-webkit-progress-bar {
+  background: var(--border-subtle);
+}
+.nx-usage progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 8px;
+}
+.nx-usage.warm progress::-webkit-progress-value {
+  background: var(--status-warn);
+}
+.nx-usage.over progress::-webkit-progress-value {
+  background: var(--status-crit);
+}
+.hub-drawer:has(.nx-sheet) {
+  width: min(580px, 100vw);
+}
+.hub-drawer:has(.nx-wide) {
+  width: min(640px, 100vw);
+}
+.hub-dialog:has(.nx-sheet) {
+  width: min(520px, 94vw);
+}
+.nx-sheet {
+  height: 100%;
+  max-height: 95dvh;
+  gap: 0;
+}
+.hub-drawer .nx-sheet {
+  max-height: 100dvh;
+}
+.nx-sheet > header,
+.nx-sheet > footer {
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.nx-sheet > footer {
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 0;
+}
+.nx-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overscroll-behavior: contain;
+}
+.nx-body > * {
+  flex-shrink: 0;
+}
+.nx-scroll {
+  max-height: 300px;
+  overflow: auto;
+}
+.nx .nx-check,
+.nx-ref {
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 9px 4px;
+  font-size: 12.5px;
+}
+.nx summary {
+  font-size: 13px;
+  font-weight: 550;
+  padding: 8px 0;
+}
+.nx-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+.nx-steps span {
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--border-subtle);
+}
+.nx-steps [aria-current] {
+  color: var(--accent);
+  border-color: currentColor;
+  font-weight: 600;
+}
+.nx-qr {
+  display: grid;
+  place-items: center;
+}
+@media (min-width: 1250px) {
+  .nx-cards.as-list .nx-card {
+    display: grid;
+    grid-template-columns: 2fr 1.5fr 1.5fr auto;
+    align-items: center;
+  }
+  .as-list .nx-card footer {
+    padding: 0;
+    border: 0;
+    margin: 0;
+  }
+}
+@media (max-width: 1100px) {
+  .nx-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 1024px) {
+  .nx .nx-table,
+  .nx-table tbody {
+    display: block;
+    background: transparent;
+    border: 0;
+    overflow: visible;
+  }
+  .nx-table thead {
+    display: none;
+  }
+  .nx-table tbody {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+    gap: 10px;
+  }
+  .nx-table tr {
+    padding: 13px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    border: 1px solid var(--border-default);
+    border-radius: 10px;
+  }
+  .nx-table td {
+    padding: 0;
+    border: 0;
+    max-width: 100%;
+  }
+  .nx-table td:last-child {
+    width: 100%;
+  }
+}
+@media (max-width: 600px) {
+  .nx {
+    gap: 12px;
+  }
+  .nx.nx-sheet {
+    gap: 0;
+  }
+  .nx .nx-tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .nx-tabs :is(a, button) {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .nx-card {
+    padding: 13px;
+    gap: 10px;
+  }
+  .nx-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nx-steps {
+    font-size: 11.5px;
+  }
+  .nx h1 {
+    font-size: 18px;
+  }
+  .nx .btn {
+    --btn-size: 30px;
+    padding: 0 9px;
+  }
+  .nx .nx-check {
+    gap: 5px;
+  }
+  .nx-body {
+    padding: 15px;
+  }
+  .nx :is(.nx-row, .nx-flow) {
+    gap: 6px;
+  }
+  .nx .nx-search {
+    width: 100%;
+  }
+  .nx .nx-search input[type="search"] {
+    width: 100%;
+  }
+  .nx-strip > span + span {
+    border: 0;
+    padding: 0;
+  }
+  .nx .nx-tag {
+    font-size: 11px;
+    padding-inline: 6px;
+  }
+}

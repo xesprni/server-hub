@@ -10,6 +10,13 @@ export function submit(form: Form, fd: FormData) {
   const data: Row = {};
   for (const [k, v] of Object.entries(form.values)) {
     const val = String(fd.get(k) ?? "").trim();
+    if (k === "node_group_ids") {
+      const before = v as number[],
+        after = fd.getAll(k).map(Number);
+      data.add_group_ids = after.filter((id) => !before.includes(id));
+      data.remove_group_ids = before.filter((id) => !after.includes(id));
+      continue;
+    }
     if (k === "targets" || k === "routes") {
       try {
         data[k] = JSON.parse(val);

@@ -8,6 +8,7 @@ export type Form = {
   method?: string;
   host?: string;
   caps?: string[];
+  nodeGroups?: { id: number; name: string }[];
   existing?: boolean;
   notice?: string;
   editor?: "rules" | "asset";

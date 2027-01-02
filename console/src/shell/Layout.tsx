@@ -244,26 +244,35 @@ export function Layout({
         </header>
 
         <main className="workspace is-route-anim">
-          {section && !state.denied && !selected && section.tabs.length > 1 && (
-            <nav className="context-tabs" aria-label={section.label}>
-              {section.tabs.map((t) => (
-                <a
-                  key={t.href}
-                  href={t.href}
-                  aria-current={
-                    t.key === page &&
-                    (state.view
-                      ? t.href.endsWith("=" + state.view)
-                      : !t.href.includes("?"))
-                      ? "page"
-                      : undefined
-                  }
-                >
-                  {t.label}
-                </a>
-              ))}
-            </nav>
-          )}
+          {section &&
+            !state.denied &&
+            !selected &&
+            section.tabs.length > 1 &&
+            !(
+              state.can("admin") &&
+              state.canOpen("nodes") &&
+              state.canOpen("subscriptions") &&
+              ["nodes", "subscriptions"].includes(page)
+            ) && (
+              <nav className="context-tabs" aria-label={section.label}>
+                {section.tabs.map((t) => (
+                  <a
+                    key={t.href}
+                    href={t.href}
+                    aria-current={
+                      t.key === page &&
+                      (state.view
+                        ? t.href.endsWith("=" + state.view)
+                        : !t.href.includes("?"))
+                        ? "page"
+                        : undefined
+                    }
+                  >
+                    {t.label}
+                  </a>
+                ))}
+              </nav>
+            )}
           {children}
         </main>
       </div>

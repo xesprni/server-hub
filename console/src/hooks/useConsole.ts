@@ -213,7 +213,8 @@ export function useConsole() {
       !(
         page.startsWith("commerce/") ||
         page.startsWith("routing") ||
-        page === "subscriptions"
+        page === "subscriptions" ||
+        page === "nodes"
       )
     )
       return;

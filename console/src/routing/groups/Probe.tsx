@@ -18,7 +18,13 @@ export function ProbeFields({
   const manual = kind === "select";
   const seconds = caps.timeoutUnit === "s";
   const tolerance = (!kind || kind === "url-test") && !seconds;
-  const fields: [keyof Probe, string, string, number, number][] = [
+  const fields: [
+    Exclude<keyof Probe, "lazy" | "strategy">,
+    string,
+    string,
+    number,
+    number,
+  ][] = [
     ["url", t("测速网址", "Probe URL"), "", 0, 0],
     ["intervalSeconds", t("检查间隔", "Interval"), "s", 30, 86400],
     [

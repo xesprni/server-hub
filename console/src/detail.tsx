@@ -1,3 +1,4 @@
+import { Network } from "./network/Network";
 import { validCustomer, validSubscription } from "./commerce/links";
 import { useAccess } from "./shell/Access";
 import { useList } from "./commerce/useCommerce";
@@ -49,6 +50,14 @@ export function Detail({
   const { ask, dialog } = useConfirmation();
   const details = useDetail(detail, current, can, actor);
   const { subscription } = details;
+  if (page === "subscriptions" && can("admin") && canOpen("nodes"))
+    return (
+      <Network
+        page={page}
+        detail={detail}
+        refreshAt={Number(current.changed)}
+      />
+    );
   return (
     <article>
       {dialog}

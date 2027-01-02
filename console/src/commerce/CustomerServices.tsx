@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { formatBytes } from "../../../shared/web/bytes";
 import { validSubscription } from "./links";
 import { txt } from "../locale";
 import { useAccess } from "../shell/Access";
 import { Button } from "../ui/button";
+import { read } from "../network/data";
 import { Save, Status } from "./Shared";
 import { useList, useWrite } from "./useCommerce";
 type Plan = {
@@ -43,9 +44,30 @@ export function CustomerServices({
     "customers/" + id + "/services",
     refreshAt,
   );
+  const [linked, bindings] = useState<{ id: number; name: string }[]>([]);
+  const allowed = can("admin") && canOpen("subscriptions") && canOpen("nodes");
+  useEffect(() => {
+    if (!allowed) return;
+    const c = new AbortController();
+    read<{ id: number; name: string }[]>(
+      "subscriptions?customer_id=" + encodeURIComponent(id),
+      c.signal,
+    )
+      .then((rows) => {
+        if (!c.signal.aborted) bindings(rows);
+      })
+      .catch(() => bindings([]));
+    return () => c.abort();
+  }, [allowed, id, refreshAt]);
   return (
     <section className="customer-services">
       <h3>{txt("客户服务", "Customer services")}</h3>
+      {allowed &&
+        linked.map((row) => (
+          <a key={row.id} href={"/subscriptions/" + row.id}>
+            {row.name} · {txt("订阅工作台", "Subscription")} ↗
+          </a>
+        ))}
       {!data ? (
         <Status error={error} />
       ) : (

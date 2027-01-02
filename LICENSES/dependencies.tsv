@@ -472,6 +472,7 @@ console	napi-windows-process-start-time	0.1.0	MIT
 console	picocolors	1.1.1	ISC
 console	picomatch	4.0.7	MIT
 console	postcss	8.5.35	MIT
+console	qrcode.react	4.2.0	ISC
 console	react	19.3.1	MIT
 console	react-dom	19.3.1	MIT
 console	react-remove-scroll	2.7.2	MIT

@@ -23,7 +23,9 @@ export function MemberList(props: ComponentProps<typeof Members>) {
                 ? (groups.find((v) => v.id === m.groupId)?.name ?? m.groupId)
                 : m.kind === "builtin"
                   ? labels[m.value]
-                  : m.include.join(" / ") || t("全部节点", "All nodes");
+                  : m.kind === "node_group"
+                    ? t("节点分组", "Node group") + " #" + m.group_id
+                    : m.include.join(" / ") || t("全部节点", "All nodes");
           return (
             <div key={i} className="pg-member-row">
               <span>{i + 1}</span>
