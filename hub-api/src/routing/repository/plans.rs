@@ -71,13 +71,15 @@ impl Tx {
             .connection()
             .query_one(statement(
                 "SELECT EXISTS (SELECT FROM portal.plans WHERE routing_id=$1)
-             OR EXISTS (SELECT FROM public.routing_links WHERE plan=$1)",
+             OR EXISTS (SELECT FROM public.routing_links WHERE plan=$1)
+             OR EXISTS (SELECT FROM subscription_profiles WHERE routing_plan_id=$1 AND NOT deleted)",
                 [p.id.into()],
             ))
             .await?
             .ok_or(MISSING)?
             .try_get_by_index(0)?;
         ensure(!referenced, conflict("plan in use"))?;
+        self.notify_bindings(p.id).await?;
         ActiveModel {
             id: Set(p.id),
             grp: Set(String::new()),

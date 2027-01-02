@@ -28,6 +28,7 @@ pub(super) fn request(op: &str, path: Params, query: Params, body: Bytes) -> Res
                 | "release_id"
                 | "sub_id"
                 | "node_id"
+                | "node_group_id"
                 | "machine_id"
                 | "before"
                 | "from"
@@ -35,7 +36,7 @@ pub(super) fn request(op: &str, path: Params, query: Params, body: Bytes) -> Res
                 | "subscription"
                 | "node"
         ) || ((op.starts_with("source") || op.starts_with("routing"))
-            && matches!(k.as_str(), "source_id" | "validation_id"))
+            && matches!(k.as_str(), "source_id" | "validation_id" | "plan_id"))
             || (matches!(
                 op,
                 "routingEdit" | "routingDelete" | "routingRotate" | "routingToggle"
@@ -87,6 +88,7 @@ pub(super) fn target(op: &str, v: &V) -> String {
         "release_id",
         "sub_id",
         "node_id",
+        "node_group_id",
         "machine_id",
         "path",
     ]

@@ -121,6 +121,14 @@ pub fn merged(
     urls: &[String],
     resolved: Option<&proxy::Resolution>,
 ) -> Result<Document> {
+    let mut scoped_nodes;
+    let nodes = if spec.node_group_ids.is_empty() {
+        nodes
+    } else {
+        scoped_nodes = nodes.to_vec();
+        proxy::restrict(spec, &mut scoped_nodes);
+        &scoped_nodes
+    };
     ensure(
         !nodes.is_empty() && urls.len() == compiled.resources().len(),
         BAD,

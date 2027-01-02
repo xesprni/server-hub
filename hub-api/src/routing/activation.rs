@@ -77,6 +77,10 @@ pub(super) async fn disable(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
     let p = tx.routing_plan(num(v, "plan_id")?, true).await?;
     a.group(&p.group)?;
     ensure(p.enabled && v["revision"] == p.revision, CONFLICT)?;
+    tx.record_version(&json!(p), "system").await?;
     tx.deactivate_plan(&p).await?;
+    tx.record_version(&json!(tx.routing_plan(p.id, false).await?), &a.name)
+        .await?;
+    tx.notify_bindings(p.id).await?;
     Ok(json!({"id":p.id,"revision":p.revision+1,"enabled":false}))
 }

@@ -8,6 +8,7 @@ pub(super) mod combine;
 mod feeds;
 mod finite;
 mod groups;
+pub(super) mod inspector;
 mod native;
 mod overlap;
 pub(super) mod package;

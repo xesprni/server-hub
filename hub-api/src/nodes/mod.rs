@@ -9,7 +9,9 @@ use crate::{
     service::{Action, Command},
 };
 pub(crate) use routes::routes;
+mod groups;
 mod panel;
+mod repository;
 mod service;
 struct Nodes;
 impl Action for Nodes {

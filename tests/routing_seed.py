@@ -256,7 +256,7 @@ def exercise(sql):
     assert sql("SHOW server_version_num").startswith("18")
     assert sql(LEDGER) == "installed"
     before = histories(sql)
-    assert [len(v) for v in before.values()] == [19, 32]
+    assert [len(v) for v in before.values()] == [21, 32]
     matrix(sql)
     app, config = service(False, True)
     config.update(
@@ -274,12 +274,12 @@ def exercise(sql):
     print(
         "PASS user rename, probes, order, disables, reference checks, group/plan/source deletions and concurrent migrations"
     )
-    sql("TRUNCATE " + TABLES)
+    sql("TRUNCATE routing_revisions,routing_drafts,subscription_profiles," + TABLES)
     empty = fingerprints(sql)
     repeat(sql)
     assert sql(LEDGER) == "installed" and fingerprints(sql) == empty
 
-    # Model the preceding policy (no ledger) on the identical 51 migrations.
+    # Model the preceding policy (no ledger) after applying all migrations.
     prior = "DROP TABLE hub_bootstrap.routing_seed; UPDATE hub_bootstrap.state SET policy='previous'"
     for command in [
         "INSERT INTO routing_history(source,at,actor,status,sha,prior,details) VALUES(77,1,'example','failed','','','{}')",
@@ -290,7 +290,7 @@ def exercise(sql):
         saved = fingerprints(sql)
         repeat(sql)
         assert sql(LEDGER) == "preserved" and fingerprints(sql) == saved
-        sql("TRUNCATE " + TABLES)
+        sql("TRUNCATE routing_revisions,routing_drafts,subscription_profiles," + TABLES)
         repeat(sql)
         assert sql(LEDGER) == "preserved" and fingerprints(sql) == empty
     print(

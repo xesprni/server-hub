@@ -23,9 +23,9 @@ def api_routes(src, name):
         if name == "portal" and file.relative_to(src).as_posix() == "payments/presenter.rs":
             listener = "hook"
             assert "portal_api::private(" in (src / "main.rs").read_text()
-        methods = re.findall(r'\(\s*"(get|post|put|patch)",\s*"(/[^"]+)"', code)
+        methods = re.findall(r'\(\s*"(get|post|put|patch|delete)",\s*"(/[^"]+)"', code)
         direct = re.findall(
-            r'\.route\(\s*"(/[^"]*)",\s*(?:axum::routing::)?(get|post|put|patch)\(',
+            r'\.route\(\s*"(/[^"]*)",\s*(?:axum::routing::)?(get|post|put|patch|delete)\(',
             code,
         )
         methods.extend((method, path) for path, method in direct)

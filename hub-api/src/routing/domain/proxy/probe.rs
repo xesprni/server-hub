@@ -4,6 +4,10 @@ use super::*;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Probe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lazy: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strategy: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interval_seconds: Option<u32>,
@@ -58,6 +62,17 @@ impl Probe {
     ) -> std::result::Result<V, &'static str> {
         let automatic = kind != "select";
         let test = kind == "url-test";
+        if self.lazy.is_some() && (!mi || !automatic)
+            || self.strategy.as_ref().is_some_and(|s| {
+                !mi || kind != "load-balance"
+                    || !matches!(
+                        s.as_str(),
+                        "consistent-hashing" | "round-robin" | "sticky-sessions"
+                    )
+            })
+        {
+            return Err("unsupported-strategy");
+        }
         if !automatic
             && (self.url.is_some()
                 || self.interval_seconds.is_some()
@@ -100,6 +115,12 @@ impl Probe {
         }
         let mut v =
             json!({"url":url,"interval":interval,"timeout":if mi{timeout}else{timeout/1000}});
+        if let Some(lazy) = self.lazy {
+            v["lazy"] = json!(lazy);
+        }
+        if let Some(s) = &self.strategy {
+            v["strategy"] = json!(s);
+        }
         if mi && test {
             v["tolerance"] = json!(tolerance);
         }

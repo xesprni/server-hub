@@ -86,7 +86,7 @@ impl Hub {
     pub(super) async fn node_snapshot(
         &self,
         identity: &NodeIdentity,
-    ) -> Result<(Vec<V>, Vec<(i64, V, Vec<V>)>)> {
+    ) -> Result<(Vec<V>, Vec<(i64, V, Vec<V>, bool)>)> {
         let tx = self.store.begin().await?;
         let nodes = tx.servers(identity, false).await?;
         self.authenticated(&identity.secret)?;
@@ -96,7 +96,14 @@ impl Hub {
         self.note_contact(&nodes, true).await;
         let data = nodes
             .iter()
-            .map(|n| (n.id, config(n), users.remove(&n.id).unwrap_or_default()))
+            .map(|n| {
+                (
+                    n.id,
+                    config(n),
+                    users.remove(&n.id).unwrap_or_default(),
+                    n.synced == 0,
+                )
+            })
             .collect();
         Ok((configs(&nodes), data))
     }

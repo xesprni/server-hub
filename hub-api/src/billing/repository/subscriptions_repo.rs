@@ -7,6 +7,8 @@ impl Tx {
             .one(self.connection())
             .await?
             .ok_or(MISSING)?;
+        let retired:bool=self.connection().query_one(statement("SELECT EXISTS(SELECT FROM subscription_profiles WHERE subscription_id=$1 AND deleted)",[id.into()])).await?.ok_or(DOWN)?.try_get_by_index(0)?;
+        ensure(!retired, MISSING)?;
         Ok(Subscription {
             name: r.name,
             enabled: r.enabled,
@@ -73,6 +75,7 @@ impl Tx {
         }
     }
     pub(in crate::billing) async fn link(&self, id: i64, hash: String) -> Result<()> {
+        self.connection().execute(statement("UPDATE routing_links SET enabled=false,revision=revision+1 WHERE id=(SELECT routing_link_id FROM subscription_profiles WHERE subscription_id=$1)",[id.into()])).await?;
         saved(
             Subs::update_many()
                 .col_expr(S::Token, Expr::value(hash))

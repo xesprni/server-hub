@@ -281,9 +281,11 @@ pub(super) async fn edit(tx: &Tx, a: &Actor, v: &V, edit: bool) -> Result<V> {
             prior.spec.proxy_groups.is_none() || p.spec.proxy_groups.is_some(),
             conflict("cannot remove group definitions"),
         )?;
+        tx.record_version(&json!(prior), "system").await?;
         p.id = prior.id;
         p.revision = prior.revision;
     }
+    studio::validate_groups(tx, a, &p).await?;
     let sources = resolve_sources(tx, a, &p).await?;
     ensure(v["versions"] == manifest(&sources), CONFLICT)?;
     let outcome = outlets::live(tx, a, &p, &sources, prepare::status(&p, &sources)?).await?;
@@ -310,6 +312,8 @@ pub(super) async fn edit(tx: &Tx, a: &Actor, v: &V, edit: bool) -> Result<V> {
         tx.reseal_plan(&saved).await?;
     }
     let mut out = json!(saved);
+    tx.record_version(&out, &a.name).await?;
+    tx.notify_bindings(saved.id).await?;
     out["health"] = health;
     Ok(out)
 }

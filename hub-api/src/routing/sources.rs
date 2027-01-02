@@ -41,6 +41,7 @@ fn describe(a: &Actor, s: &Source, mut info: V, shared_retry: i64) -> V {
         status => status,
     };
     json!({"id":s.id,"name":s.name,"group":s.group,"revision":s.revision,"origin":s.origin,
+ "system":shared::routing::registry::SOURCES.iter().any(|r|r[1]==s.origin.repo&&r[2]==s.origin.reference&&r[3]==s.origin.path&&r[4]==s.origin.adapter),
  "canEnable":s.writable(a) && rights::can_enable(s,info["referenceOnly"]==true),
  "canSync":s.writable(a) && s.enabled && s.running==0 && sync_retry==0 && allowed,
  "syncRetryAt":if allowed {sync_retry}else{retry},"canSchedule":rights::can_fetch(&s.origin,true),

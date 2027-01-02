@@ -177,6 +177,15 @@ impl Bundle {
             out.extend(r.lines(mi));
         }
         for s in self.sets.iter().filter(|s| s.path != profile.ads) {
+            if spec.distribution.is_some()
+                && spec
+                    .sources
+                    .iter()
+                    .flat_map(|source| &source.items)
+                    .any(|item| item.path == s.path && !item.enabled)
+            {
+                continue;
+            }
             let (n, flag) = lookup[&s.path];
             out.push(format!("RULE-SET,{n},{}{flag}", s.target));
             if let Some(ip) = self.inline.get(&s.path) {

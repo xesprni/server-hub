@@ -8,5 +8,7 @@ use crate::{domain::*, repository::*};
 use entity::{routing_files as files, routing_history as history, routing_versions as versions};
 mod links;
 mod plans;
+mod studio;
+mod subscriptions;
 
 mod sources;

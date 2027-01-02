@@ -12,6 +12,10 @@ async fn preview_checked(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
     let mut result = data.report.clone();
     let outcome = outlets::live(tx, a, &plan, &sources, data.report["health"].clone()).await?;
     outcome.present(&mut result, plan.spec.client == "mihomo")?;
+    let extra = domain::inspector::conflicts(&plan.spec, outcome.resolved.as_deref());
+    if let Some(list) = result["conflicts"].as_array_mut() {
+        list.extend(extra);
+    }
     if v["kind"] == "rules" {
         for key in ["groupPreview", "groupResolution", "policy"] {
             result.as_object_mut().ok_or(DOWN)?.remove(key);

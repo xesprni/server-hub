@@ -3,6 +3,32 @@ use axum::Router;
 pub(crate) fn routes() -> Router<Hub> {
     admin::<super::Routing>(&[
         ("post", "/routing/import", "routingImport"),
+        (
+            "get",
+            "/api/routing/plans/{plan_id}/history",
+            "routingHistory",
+        ),
+        (
+            "patch",
+            "/api/routing/plans/{plan_id}/draft",
+            "routingDraft",
+        ),
+        ("post", "/api/routing/plans/{plan_id}/diff", "routingDiff"),
+        (
+            "post",
+            "/api/routing/plans/{plan_id}/simulate-match",
+            "routingSimulate",
+        ),
+        (
+            "post",
+            "/api/routing/plans/{plan_id}/publish",
+            "routingPublish",
+        ),
+        (
+            "post",
+            "/api/routing/plans/{plan_id}/rollback",
+            "routingRollback",
+        ),
         ("get", "/routing/definitions", "routingDefinitions"),
         ("get", "/routing/sources", "sources"),
         ("post", "/routing/sources", "sourceCreate"),
@@ -48,6 +74,41 @@ pub(crate) fn routes() -> Router<Hub> {
         ("patch", "/routing/links/{link_id}", "routingToggle"),
         ("post", "/routing/links/{link_id}/rotate", "routingRotate"),
     ])
+    .merge(admin::<super::Desk>(&[
+        ("get", "/api/subscriptions", "deskList"),
+        ("post", "/api/subscriptions", "deskCreate"),
+        (
+            "post",
+            "/api/subscriptions/preview-coverage",
+            "deskCoverage",
+        ),
+        ("get", "/api/subscriptions/options", "deskOptions"),
+        ("get", "/api/subscriptions/{sub_id}", "deskDetail"),
+        ("patch", "/api/subscriptions/{sub_id}", "deskEdit"),
+        ("delete", "/api/subscriptions/{sub_id}", "deskDelete"),
+        (
+            "get",
+            "/api/subscriptions/{sub_id}/delivery",
+            "deskDelivery",
+        ),
+        (
+            "get",
+            "/api/subscriptions/{sub_id}/preview-config",
+            "deskPreview",
+        ),
+        (
+            "post",
+            "/api/subscriptions/{sub_id}/test-delivery",
+            "deskTest",
+        ),
+        ("post", "/api/subscriptions/{sub_id}/resync", "deskResync"),
+        (
+            "post",
+            "/api/subscriptions/{sub_id}/rotate-link",
+            "deskRotate",
+        ),
+    ]))
+    .route("/subscribe/{sub_id}/{ticket}", get(ticket))
     .route("/routing/download/{token}", get(download))
     .route(
         "/routing/providers/{link_id}/{resource}/{signature}",
@@ -66,6 +127,10 @@ use axum::{
 
 fn response(doc: Document) -> Response {
     let (mime, file) = match doc.format.as_str() {
+        "clashmeta" | "clash" | "singbox" => (
+            "application/json; charset=utf-8",
+            "inline; filename=nodes.json",
+        ),
         "yaml" | "classical" | "domain" => (
             "application/yaml; charset=utf-8",
             "inline; filename=routing.yaml",
@@ -103,6 +168,22 @@ fn delivery(result: Result<Document>) -> Response {
             .into_response(),
         Err(_) => MISSING.into_response(),
     }
+}
+async fn ticket(
+    State(hub): State<Hub>,
+    Path((id, ticket)): Path<(i64, String)>,
+    axum::extract::Query(q): axum::extract::Query<crate::controller::Params>,
+) -> Response {
+    delivery(
+        super::delivery::nodes(
+            &hub,
+            id,
+            &ticket,
+            q.get("format").map_or("clashmeta", String::as_str),
+            false,
+        )
+        .await,
+    )
 }
 async fn download(State(hub): State<Hub>, Path(token): Path<String>) -> Response {
     if !shared::digest(&token) {

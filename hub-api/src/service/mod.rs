@@ -92,7 +92,16 @@ impl Hub {
                 .and_then(|result| A::created_target(cmd.operation, result))
                 .unwrap_or(cmd.target),
             request_id: Some(cmd.request_id),
-            result: r.as_ref().map_or_else(|e| e.0.code(), |_| 200),
+            result: r.as_ref().map_or_else(
+                |e| e.0.code(),
+                |v| {
+                    if cmd.operation == "groupDelete" && v["references"].is_object() {
+                        409
+                    } else {
+                        200
+                    }
+                },
+            ),
         };
         if r.is_ok() {
             tx.audit(audit).await?;

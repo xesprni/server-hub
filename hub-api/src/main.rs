@@ -44,7 +44,13 @@ async fn main() -> anyhow::Result<()> {
     );
     let cors = CorsLayer::new()
         .allow_origin(origin.clone())
-        .allow_methods([Method::POST, Method::GET, Method::PUT, Method::PATCH])
+        .allow_methods([
+            Method::POST,
+            Method::GET,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+        ])
         .allow_headers([
             header::AUTHORIZATION,
             header::CONTENT_TYPE,

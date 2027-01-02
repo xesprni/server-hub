@@ -16,6 +16,9 @@ fn address(v: &V) -> Result<&str> {
 
 pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     a.require("nodes")?;
+    if op.starts_with("group") {
+        return groups::handle(tx, a, op, v).await;
+    }
     match op {
         "machine" => {
             let secret = token();
@@ -53,17 +56,20 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             });
         }
         "nodes" => {
-            return tx
+            let rows = tx
                 .nodes(
                     a,
                     now() - setting("NODE_OFFLINE_SECONDS", 180),
                     after_id(v)?,
+                    v["unassigned"] == "true" || v["unassigned"] == true,
                 )
-                .await;
+                .await?;
+            return groups::decorate(tx, a, rows).await;
         }
         "nodeGroups" => return Ok(json!(tx.groups_of_nodes(a, after(v)).await?)),
         _ => (),
     }
+    tx.serialize("routing:mutations").await?;
     let mut prior = None;
     let mut values = if op == "editNode" {
         let id = num(v, "node_id")?;
@@ -126,6 +132,14 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             || p.address != node.address
     });
     let secret = prior.is_none().then(token);
+    let reassign = prior
+        .as_ref()
+        .is_none_or(|(_, old)| old.group != node.group);
+    let region = groups::region(
+        v,
+        &node.name,
+        prior.as_ref().is_none_or(|(_, old)| old.name != node.name),
+    )?;
     let id = tx
         .save_node(
             prior.map(|(id, _)| id),
@@ -138,6 +152,9 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
             },
         )
         .await?;
+    tx.assign_node(id, region, reassign && v.get("add_group_ids").is_none())
+        .await?;
+    groups::membership(tx, a, id, v).await?;
     Ok(match secret {
         Some(s) => json!({"id":id,"key":s}),
         None => json!({"id":id}),

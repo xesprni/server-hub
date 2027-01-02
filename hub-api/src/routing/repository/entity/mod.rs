@@ -1,6 +1,9 @@
+pub(super) mod routing_drafts;
 pub(super) mod routing_files;
 pub(super) mod routing_history;
 pub(super) mod routing_links;
 pub(super) mod routing_plans;
+pub(super) mod routing_revisions;
 pub(super) mod routing_sources;
 pub(super) mod routing_versions;
+pub(super) mod subscription_profiles;

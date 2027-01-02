@@ -11,7 +11,7 @@ mod provider;
 pub(super) fn configured() -> bool {
     std::env::var("ROUTING_SIGNING_KEY").is_ok_and(|s| shared::digest(&s))
 }
-fn signer(domain: &str, payload: &str) -> Result<Hmac<Sha256>> {
+pub(super) fn signer(domain: &str, payload: &str) -> Result<Hmac<Sha256>> {
     let key = std::env::var("ROUTING_SIGNING_KEY").map_err(|_| conflict("missing signing key"))?;
     ensure(shared::digest(&key), conflict("missing signing key"))?;
     let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).map_err(|_| DOWN)?;
@@ -69,7 +69,7 @@ impl Hub {
         let tx = self.store.snapshot().await?;
         let link = tx.lookup_link(digest).await?;
         self.authenticated(digest)?;
-        resolve(self, tx, link, None).await
+        resolve(self, tx, link, None, false).await
     }
     pub(super) async fn routing_provider(
         &self,
@@ -90,7 +90,7 @@ impl Hub {
             .verify_slice(&bytes)
             .map_err(|_| MISSING)?;
         self.authenticated(&link.digest)?;
-        resolve(self, tx, link, Some(key)).await
+        resolve(self, tx, link, Some(key), false).await
     }
 }
 async fn authorize(
@@ -163,7 +163,13 @@ async fn authorize(
     };
     Ok((plan, sources, grant))
 }
-async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<Document> {
+pub(super) async fn resolve(
+    hub: &Hub,
+    tx: Tx,
+    link: Link,
+    child: Option<&str>,
+    redact: bool,
+) -> Result<Document> {
     let (plan, sources, initial) = authorize(&tx, &link, false).await?;
     tx.commit().await?;
     let stamp = outlets::stamp(initial.as_ref().map(|g| g.nodes.as_slice()));
@@ -218,7 +224,7 @@ async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<D
         fresh.revision == link.revision && fresh.digest == link.digest,
         MISSING,
     )?;
-    let (current, versions, grant) = authorize(&check, &fresh, child.is_none()).await?;
+    let (current, versions, grant) = authorize(&check, &fresh, child.is_none() && !redact).await?;
     // A still-authorized parent can refresh after a concurrent plan
     // change. Never signal a retry for an obsolete signed child.
     ensure(
@@ -290,7 +296,18 @@ async fn resolve(hub: &Hub, tx: Tx, link: Link, child: Option<&str>) -> Result<D
         return render::ad_module(&plan.spec, &urls[0])
             .map(|doc| notices::document(doc, &sources, &plan.spec, data.resources()));
     }
-    let grant = grant.ok_or(MISSING)?;
+    let mut grant = grant.ok_or(MISSING)?;
+    let mut urls = urls;
+    if redact {
+        grant.credential = "REDACTED".into();
+        for node in &mut grant.nodes {
+            node["address"] = json!("redacted.invalid");
+            node["port"] = json!(1);
+        }
+        for (i, url) in urls.iter_mut().enumerate() {
+            *url = format!("https://redacted.invalid/provider/set-{i}");
+        }
+    }
     render::merged(
         &plan.spec,
         &data,

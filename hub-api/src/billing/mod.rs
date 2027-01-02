@@ -8,6 +8,9 @@ use crate::{
 };
 pub(crate) use routes::routes;
 mod formats;
+pub(crate) use domain::SubConfig;
+pub(crate) use formats::render as format_nodes;
+pub(crate) use subscriptions::manage;
 mod subscriptions;
 mod traffic;
 pub(crate) use traffic::report;
@@ -34,7 +37,7 @@ impl Action for Billing {
 }
 
 mod domain;
-use domain::{SubConfig, Subscription, Usage};
+use domain::{Subscription, Usage};
 mod repository;
 use crate::registry::{NodeCatalog, Server};
 

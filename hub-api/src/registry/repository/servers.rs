@@ -80,15 +80,21 @@ impl NodeCatalog for Tx {
             .all(self.connection())
             .await?)
     }
-    async fn nodes(&self, a: &Actor, online_after: i64, after: i64) -> Result<V> {
-        let rows = Self::visible_nodes(a)
+    async fn nodes(&self, a: &Actor, online_after: i64, after: i64, unassigned: bool) -> Result<V> {
+        let mut visible = Self::visible_nodes(a);
+        if unassigned {
+            visible = visible.filter(Expr::cust(
+                "NOT EXISTS(SELECT FROM node_group_roster m WHERE m.node_id=nodes.id)",
+            ));
+        }
+        let rows = visible
             .filter(N::Id.gt(after))
             .order_by_asc(N::Id)
             .limit(500)
             .all(self.connection())
             .await?;
         Ok(V::Array(rows.into_iter().map(|n|json!({
-        "id":n.id,"name":n.name,"address":n.address,"port":n.port,"grp":n.grp,"enabled":n.enabled,"machine":n.machine,
+        "id":n.id,"name":n.name,"region_code":n.region_code,"address":n.address,"port":n.port,"grp":n.grp,"enabled":n.enabled,"machine":n.machine,
         "host":n.host,"service":n.service,"routes":n.routes,"ready":n.ready,"seen":n.seen,"synced":n.synced,"ack_at":n.ack_at,
         "kernel_running":n.kernel_running,"release_floor":n.release_floor,"protocol":"shadowsocks","revoked":n.revoked,"generation":n.generation,"online":n.enabled&&!n.revoked&&n.seen.is_some_and(|t|t>online_after)
     })).collect()))

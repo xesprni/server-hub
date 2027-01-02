@@ -8,6 +8,7 @@ pub struct Model {
     pub address: String,
     pub port: i32,
     pub grp: String,
+    pub region_code: String,
     pub enabled: bool,
     pub revoked: bool,
     pub generation: i64,

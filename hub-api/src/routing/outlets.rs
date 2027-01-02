@@ -54,8 +54,11 @@ pub fn selectable(p: &Plan) -> bool {
             group.members.iter().all(|m| {
                 matches!(
                     m,
-                    proxy::Member::Builtin { .. } | proxy::Member::Group { .. }
-                ) || group.include_all && matches!(m, proxy::Member::Filter { .. })
+                    proxy::Member::Builtin { .. }
+                        | proxy::Member::Group { .. }
+                        | proxy::Member::NodeGroup { .. }
+                        | proxy::Member::Filter { .. }
+                )
             })
         })
 }
@@ -93,8 +96,11 @@ pub fn evaluate(p: &Plan, s: &[Source], health: V, snapshot: Option<Snapshot>) -
             group.members.iter().all(|m| {
                 matches!(
                     m,
-                    proxy::Member::Builtin { .. } | proxy::Member::Group { .. }
-                ) || (group.include_all && matches!(m, proxy::Member::Filter { .. }))
+                    proxy::Member::Builtin { .. }
+                        | proxy::Member::Group { .. }
+                        | proxy::Member::NodeGroup { .. }
+                        | proxy::Member::Filter { .. }
+                )
             })
         });
     let h = &mut out.health;

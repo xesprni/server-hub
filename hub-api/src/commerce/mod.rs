@@ -72,6 +72,9 @@ impl Action for Commerce {
         let product = Self::idempotent(cmd.operation)
             && !operations::handles(cmd.operation)
             && cmd.operation.starts_with("commerce.products.");
+        if product {
+            tx.serialize("routing:mutations").await?;
+        }
         let before = if product && cmd.operation != "commerce.products.create" {
             let id = string(cmd.body, "resource")?.parse().map_err(|_| BAD)?;
             repository::price_snapshot(tx, a, id).await?

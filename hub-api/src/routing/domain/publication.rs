@@ -96,7 +96,14 @@ pub(super) fn validate(spec: &Spec) -> Result<()> {
     let mut keys = BTreeSet::new();
     for item in spec.sources.iter().flat_map(|s| &s.items) {
         ensure(
-            keys.insert(&item.path) && item.enabled && item.target != "Advertising",
+            keys.insert(&item.path)
+                && item.target != "Advertising"
+                && (item.enabled
+                    || !policy.reject.contains(&item.path)
+                        && !policy.direct.contains(&item.path)
+                        && !d.dns.contains(&item.path)
+                        && item.path != d.terminal_set
+                        && item.path != d.profile.ads),
             BAD,
         )?;
     }

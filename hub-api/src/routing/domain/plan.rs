@@ -4,6 +4,12 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Spec {
+    #[serde(
+        rename = "node_group_ids",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub node_group_ids: Vec<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distribution: Option<publication::Distribution>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -229,7 +235,9 @@ impl Spec {
         ensure(input.to_string().len() <= 256 * 1024, BAD)?;
         let spec: Self = serde_json::from_value(input.clone()).map_err(|_| BAD)?;
         ensure(
-            matches!(spec.client.as_str(), "mihomo" | "shadowrocket")
+            spec.node_group_ids.len() <= 100
+                && spec.node_group_ids.iter().all(|id| *id > 0)
+                && matches!(spec.client.as_str(), "mihomo" | "shadowrocket")
                 && matches!(spec.mode.as_str(), "hybrid" | "manual" | "fallback")
                 && (spec.client == "mihomo" || !spec.ad_block)
                 && spec.rules.len() + spec.additions.len() <= 512

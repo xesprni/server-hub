@@ -119,7 +119,7 @@ try:
             "SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend' "
             "AND usename='postgres' AND pid<>pg_backend_pid()",
         )
-        == "19\n32\n0"
+        == "21\n32\n0"
     )
     run("run", "--rm", "--no-deps", "--pull", "never", "migrate")
     run("restart", "hub", "portal-api")

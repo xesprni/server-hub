@@ -25,6 +25,7 @@ pub(crate) fn admin<A: Action>(routes: &[(&str, &str, &'static str)]) -> Router<
             "post" => post(handle::<A>),
             "patch" => patch(handle::<A>),
             "put" => put(handle::<A>),
+            "delete" => axum::routing::delete(handle::<A>),
             _ => unreachable!("unregistered method"),
         };
         router = router.route(path, r.layer(Extension(Op(op))));
@@ -92,7 +93,14 @@ async fn handle<A: Action>(
     }
     .await;
     let mut response = result
-        .map(|v| Json(output::admin(A::issued(op), v)))
+        .map(|v| {
+            let status = if op == "groupDelete" && v["references"].is_object() {
+                StatusCode::CONFLICT
+            } else {
+                StatusCode::OK
+            };
+            (status, Json(output::admin(A::issued(op), v)))
+        })
         .into_response();
     response
         .headers_mut()

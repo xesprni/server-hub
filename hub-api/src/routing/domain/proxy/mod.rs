@@ -39,15 +39,24 @@ pub struct Group {
     deny_unknown_fields
 )]
 pub enum Member {
+    #[serde(rename = "node_group")]
+    NodeGroup {
+        #[serde(rename = "group_id")]
+        group_id: i64,
+    },
     Node {
+        #[serde(alias = "node_id")]
         node_id: i64,
     },
+    #[serde(alias = "policy_group")]
     Group {
+        #[serde(alias = "group_id")]
         group_id: String,
     },
     Builtin {
         value: String,
     },
+    #[serde(alias = "region_filter")]
     Filter {
         field: String,
         mode: String,
@@ -76,6 +85,17 @@ impl Resolution {
         self.authorized && self.errors.is_empty()
     }
 }
+pub fn restrict(spec: &Spec, pool: &mut Vec<V>) {
+    if !spec.node_group_ids.is_empty() {
+        pool.retain(|n| {
+            n["group_ids"].as_array().is_some_and(|ids| {
+                spec.node_group_ids
+                    .iter()
+                    .any(|id| ids.contains(&json!(id)))
+            })
+        });
+    }
+}
 pub fn resolve(spec: &Spec, authorized: Option<&[V]>) -> Result<Resolution> {
     let mi = spec.client == "mihomo";
     let mut out = Resolution {
@@ -84,7 +104,8 @@ pub fn resolve(spec: &Spec, authorized: Option<&[V]>) -> Result<Resolution> {
     };
     let defs = spec.proxy_groups.as_deref().ok_or(BAD)?;
     let depths = graph::check(spec, defs, &mut out);
-    let pool = nodes(authorized.unwrap_or_default())?;
+    let mut pool = filters::pool(authorized.unwrap_or_default())?;
+    restrict(spec, &mut pool);
     let mut available = BTreeMap::new();
     let mut exported = BTreeSet::new();
     for n in &pool {
@@ -139,6 +160,19 @@ pub fn resolve(spec: &Spec, authorized: Option<&[V]>) -> Result<Resolution> {
                         out.error("unsupported-builtin", &g.id);
                     }
                     candidates.push(value.clone());
+                }
+                Member::NodeGroup { group_id } => {
+                    ensure(*group_id > 0, BAD)?;
+                    scans += pool.len();
+                    ensure(scans <= 500_000, conflict("filter budget"))?;
+                    for n in &pool {
+                        if n["group_ids"]
+                            .as_array()
+                            .is_some_and(|ids| ids.contains(&json!(group_id)))
+                        {
+                            candidates.push(available[&num(n, "id")?].clone());
+                        }
+                    }
                 }
                 Member::Node { node_id } => {
                     if let Some(name) = available.get(node_id) {
@@ -255,6 +289,11 @@ pub fn config(resolution: &Resolution, mi: bool) -> Result<V> {
         let mut row = json!({"name":name,"type":kind,"proxies":g["ordered"]});
         if mi && kind == "load-balance" {
             row["strategy"] = json!("consistent-hashing");
+        }
+        for k in ["lazy", "strategy"] {
+            if !g["probe"][k].is_null() {
+                row[k] = g["probe"][k].clone();
+            }
         }
         let list = g["ordered"]
             .as_array()

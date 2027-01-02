@@ -9,7 +9,8 @@ pub(super) const HUB: &str =
  artifacts releases locks tasks machines nodes subscriptions reports usage resets metric_1h
  archive_cursors incidents quota_events file_transfers transfer_steps upgrades monitor_settings
  command_keys live_events display_grants routing_sources routing_versions routing_files
- routing_history routing_plans routing_links billing_window balances entitlements";
+ routing_history routing_plans routing_links billing_window balances entitlements
+ node_groups node_group_members node_group_roster subscription_profiles routing_drafts routing_revisions";
 const PORTAL: &str = "_sqlx_migrations brand_versions publications live_site operations currencies
  products plans skus checkout_policy live_catalog customers sessions challenges recovery_codes
  security_events rate_limits customer_directory session_control commerce_policy cart_items

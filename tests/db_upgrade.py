@@ -8,6 +8,7 @@ import os, subprocess, sys, secrets
 docker, url = local_pg()
 base = Path(sys.argv[1]).resolve()
 latest = Path("target/debug/hub-api").resolve()
+automatic = sys.argv[2:] == ["--automatic"]
 owner = os.environ["LAB_OWNER_URL"]
 assert (
     urlsplit(owner).hostname == "127.0.0.1"
@@ -47,11 +48,11 @@ def migrate(exe):
         "BOOTSTRAP_DATABASE_URL": owner[:-3] + db,
         "BOOTSTRAP_KEY": os.environ["BOOTSTRAP_KEY"],
     }
-    if exe == base:
+    if exe == base and not automatic:
         # The archived binary predates separate bootstrap and runtime URLs.
         env["DATABASE_URL"] = env.pop("BOOTSTRAP_DATABASE_URL")
     subprocess.run([exe, "migrate"], check=True, env=env)
-    if exe == base:
+    if exe == base and not automatic:
         # Reproduce only the historical grants in this new scratch database.
         sql(
             "GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO hub_app;"
@@ -87,17 +88,24 @@ def snapshot():
 
 migrate(base)
 source_count = sql("select count(*) from _sqlx_migrations")
-assert source_count in {"12", "15", "16"}
+assert source_count == "19" if automatic else source_count in {"12", "15", "16"}
 key, report, sub = run_app(db, seed, base)
 original = snapshot()
 history = "SELECT version,checksum,installed_on,execution_time FROM _sqlx_migrations ORDER BY version"
 before = sql(history).splitlines()
+if automatic:
+    portal_history = history.replace("FROM _sqlx", "FROM portal._sqlx")
+    previous = sql(portal_history)
+    assert len(previous.splitlines()) == 32
 migrate(latest)
 migrate(latest)
-assert sql("select count(*) from _sqlx_migrations") == "19"
+assert sql("select count(*) from _sqlx_migrations") == "21"
 assert sql(history).splitlines()[: len(before)] == before
 assert sql("select count(*) from portal._sqlx_migrations") == "32"
 assert snapshot() == original
+if automatic:
+    assert sql(portal_history) == previous
+    assert sql("SELECT count(*) FROM node_group_roster") == "1"
 
 
 def check():
@@ -106,6 +114,8 @@ def check():
     lab.hub = os.environ["TEST_HUB"]
     assert lab.req("/agent/poll", {"protocol": 1}, key)["task"]["op"] == "summary"
     assert lab.req("/api/server/report", report, None)["duplicate"]
+    assert lab.req("/api/subscriptions/" + str(sub["id"]))["used_bytes"] == 444
+    assert lab.req("/api/node-groups")["items"][0]["total_count"] == 1
     assert lab.req("/subscriptions/" + str(sub["id"]))["up"] == 123
     assert lab.req(sub["link"], None, None, raw=True)
 
@@ -113,5 +123,5 @@ def check():
 run_app(db, check, latest)
 assert snapshot() == original
 print(
-    f"PASS migrations {source_count} -> 19 -> 19, upgraded and retained the same identity, task, subscription link, 444 bytes and one report via hub_app"
+    f"PASS migrations {source_count} -> 21 -> 21, upgraded and retained the same identity, task, subscription link, 444 bytes and one report via hub_app"
 )

@@ -1,7 +1,11 @@
 mod activation;
+mod coverage;
+mod delivery;
 mod diagnostics;
 mod domain;
 mod download;
+mod subscriptions;
+use subscriptions::Desk;
 mod integration;
 mod outlets;
 mod plans;
@@ -13,6 +17,7 @@ mod rights;
 mod routes;
 mod service;
 mod sources;
+mod studio;
 mod sync;
 use crate::{
     accounts::Principals,
@@ -70,6 +75,17 @@ impl Action for Routing {
             } else {
                 Err(e)
             };
+        }
+        if matches!(
+            op,
+            "routingDraft"
+                | "routingHistory"
+                | "routingDiff"
+                | "routingSimulate"
+                | "routingPublish"
+                | "routingRollback"
+        ) {
+            return studio::run(tx, a, op, v).await;
         }
         match op {
             "sources" | "sourceValidation" | "sourceHistory" | "sourceDiff" | "routingCatalog"

@@ -11,8 +11,10 @@ SET LOCAL ROLE hub_owner;
 -- The owner can see only the restricted subscription ids, no customer data.
 CREATE OR REPLACE VIEW public.balances WITH (security_barrier=true) AS
  SELECT b.id,b.name,b.token,b.credential,b.enabled,b.expires,b.quota,b.period,b.since,
- b.nodes,b.groups,b.changed,b.up,b.down,b.active AND h.subscription_id IS NULL AS active
- FROM public.billing_window b LEFT JOIN portal.suspended_services h ON h.subscription_id=b.id;
+ b.nodes,CASE WHEN p.subscription_id IS NOT NULL AND b.name LIKE 'svc-%' THEN ARRAY[]::text[]
+ ELSE b.groups END AS groups,b.changed,b.up,b.down,b.active AND h.subscription_id IS NULL AS active
+ FROM public.billing_window b LEFT JOIN portal.suspended_services h ON h.subscription_id=b.id
+ LEFT JOIN public.subscription_profiles p ON p.subscription_id=b.id;
 -- Recheck review authority against the current principal without exposing
 -- credentials, memberships or other Hub tables to the portal owner.
 CREATE OR REPLACE FUNCTION public.commerce_authorized(actor_name text,op text) RETURNS boolean
@@ -34,13 +36,19 @@ CREATE OR REPLACE FUNCTION public.supply_service(service_id uuid,offer jsonb,sub
   deadline timestamptz,disable boolean,undo boolean) RETURNS jsonb
  LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE grp_name text=offer->>'group_code'; plan bigint=(offer->>'routing_id')::bigint;
- spec_data jsonb; clock_s bigint=floor(extract(epoch FROM clock_timestamp())); expiry bigint=floor(extract(epoch FROM deadline));
+ roster_id bigint; spec_data jsonb; clock_s bigint=floor(extract(epoch FROM clock_timestamp())); expiry bigint=floor(extract(epoch FROM deadline));
  sid bigint=sub; lid bigint=link; service_name text='svc-'||service_id::text;
 BEGIN
  IF session_user<>'hub_fulfill' THEN RAISE EXCEPTION 'private delivery only' USING ERRCODE='42501'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtext('routing:mutations'));
  IF NOT undo THEN
-   PERFORM 1 FROM public.nodes WHERE grp=grp_name AND enabled AND NOT revoked AND ready
-     ORDER BY id LIMIT 1 FOR SHARE;
+   IF sid IS NULL THEN
+     SELECT id INTO roster_id FROM public.node_groups WHERE slug=grp_name FOR SHARE;
+   END IF;
+   PERFORM 1 FROM public.nodes n WHERE n.enabled AND NOT n.revoked AND n.ready AND
+    CASE WHEN roster_id IS NULL THEN n.grp=grp_name
+      ELSE EXISTS(SELECT FROM public.node_group_roster m WHERE m.group_id=roster_id AND m.node_id=n.id)
+    END ORDER BY n.id LIMIT 1 FOR SHARE;
    IF NOT FOUND THEN RAISE EXCEPTION 'no usable delivery group'; END IF;
    IF plan IS NOT NULL THEN
      SELECT spec INTO spec_data FROM public.routing_plans WHERE id=plan AND enabled AND grp=grp_name
@@ -58,6 +66,10 @@ BEGIN
    VALUES(service_name,encode(sha256(uuid_send(gen_random_uuid())),'hex'),gen_random_uuid()::text,true,
     expiry,(offer->>'quota_gb')::bigint*1000000000,(offer->>'period_days')::bigint*86400,clock_s,
     ARRAY[]::bigint[],ARRAY[grp_name],clock_s) RETURNING id INTO sid;
+   IF roster_id IS NOT NULL THEN
+     INSERT INTO public.subscription_profiles(subscription_id,display_name,node_group_ids)
+      VALUES(sid,'MtCloud · '||sid,ARRAY[roster_id]);
+   END IF;
    IF plan IS NOT NULL THEN
      -- Reserve a real merged binding, with no usable download capability.
      -- Customer link issuance and rotation are separate, later operations.

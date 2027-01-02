@@ -88,7 +88,7 @@ def standalone(sql):
     old = histories_one(sql, "hub", "public")
     simultaneous(sql, 2)
     after = histories(sql)
-    assert [len(rows) for rows in after.values()] == [19, 32] and after["public"][:18] == old
+    assert [len(rows) for rows in after.values()] == [21, 32] and after["public"][:18] == old
     assert (
         sql("SELECT proowner::regrole FROM pg_proc WHERE oid='public.service_usage()'::regprocedure")
         == "postgres"
@@ -116,7 +116,7 @@ def upgrade(sql, version):
         reject(*service(portal, False), "runtime")
     simultaneous(sql, 6)
     after = histories(sql)
-    assert [len(rows) for rows in after.values()] == [19, 32]
+    assert [len(rows) for rows in after.values()] == [21, 32]
     for key, rows in old.items():
         assert after[key][: len(rows)] == rows
     assert sql("SELECT name FROM public.roles WHERE name='fixture'") == "fixture"
@@ -244,7 +244,7 @@ def explicit(sql):
         list(executor.map(migrate, range(6)))
     idle(sql)
     simultaneous(sql, 2, False)
-    assert [len(rows) for rows in histories(sql).values()] == [19, 32]
+    assert [len(rows) for rows in histories(sql).values()] == [21, 32]
     print("PASS atomic rollback, 6 concurrent migrators on 3 targets and runtime-only startup")
 
     sql("CREATE ROLE limited_installer LOGIN; GRANT CONNECT ON DATABASE postgres TO limited_installer")
@@ -271,7 +271,7 @@ def cold(sql):
     simultaneous(sql, 8)
     matrix(sql)
     original = histories(sql)
-    assert [len(rows) for rows in original.values()] == [19, 32]
+    assert [len(rows) for rows in original.values()] == [21, 32]
     marker = """SELECT xmin FROM hub_bootstrap.state;
         SELECT xmin FROM pg_authid WHERE rolname IN ('hub_app','portal_runtime','portal_hook',
         'hub_fulfill','portal_settlement') ORDER BY rolname;
@@ -285,7 +285,7 @@ def cold(sql):
         idle(sql)
     simultaneous(sql, 2, False)
     assert histories(sql) == original and sql(marker) == before
-    print("PASS 51 checksums, unchanged histories, role and admin rows, no high sessions")
+    print("PASS 53 checksums, unchanged histories, role and admin rows, no high sessions")
     negative(sql)
     lock_timeout(sql)
     sql(

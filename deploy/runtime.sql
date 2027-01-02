@@ -14,6 +14,11 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC,hub_app;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC,hub_app;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC,hub_app;
 GRANT USAGE ON SCHEMA public TO hub_app;
+GRANT SELECT ON public.node_group_roster TO hub_app;
+GRANT SELECT,INSERT ON public.routing_revisions TO hub_app;
+GRANT SELECT,INSERT,UPDATE ON public.subscription_profiles TO hub_app;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.node_groups,public.node_group_members,public.routing_drafts TO hub_app;
+GRANT USAGE ON SEQUENCE public.node_groups_id_seq TO hub_app;
 GRANT SELECT ON public.balances,public.entitlements TO hub_app;
 GRANT SELECT,INSERT ON public.audit,public.resets,public.quota_events,public.routing_history,
  public.reports,public.usage,public.routing_versions,public.routing_files TO hub_app;

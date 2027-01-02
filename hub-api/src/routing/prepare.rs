@@ -49,6 +49,9 @@ async fn inputs(tx: &Tx, a: &Actor, cmd: &Command<'_>) -> Result<Vec<Plan>> {
     let v = cmd.body;
     match cmd.operation {
         "routingPlans" => tx.routing_plans(a).await,
+        "routingDiff" | "routingSimulate" | "routingPublish" | "routingRollback" => {
+            Ok(vec![studio::candidate(tx, a, cmd.operation, v).await?])
+        }
         "routingLinks" => {
             let ids = tx
                 .routing_links(a)
@@ -104,6 +107,10 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
     if !matches!(
         cmd.operation,
         "routingPlans"
+            | "routingDiff"
+            | "routingSimulate"
+            | "routingPublish"
+            | "routingRollback"
             | "routingLinks"
             | "sourceImpact"
             | "sourceEdit"
@@ -176,7 +183,10 @@ pub async fn stage(hub: &Hub, cmd: &Command<'_>) -> Result<Stage> {
     tx.commit().await?;
     let mut stage = Stage::default();
     use futures_util::{StreamExt, stream};
-    let preview = cmd.operation == "routingPreview";
+    let preview = matches!(
+        cmd.operation,
+        "routingPreview" | "routingDiff" | "routingSimulate"
+    );
     let q = cmd.body["q"].as_str().unwrap_or_default();
     // Each compiler has its own short snapshot. Bound both the number of
     // outstanding futures and the lifetime of completed diagnostics.

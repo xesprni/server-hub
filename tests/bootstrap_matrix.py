@@ -22,25 +22,25 @@ def allowed():
         grant(role, "hub_bootstrap", "history state", "SELECT")
     for role in (hub, delivery):
         grant(role, "schema", "public", "USAGE")
-    grant(hub, "public", "balances entitlements", "SELECT")
+    grant(hub, "public", "balances entitlements node_group_roster", "SELECT")
     grant(
         hub,
         "public",
-        "audit resets quota_events routing_history reports usage routing_versions routing_files",
+        "routing_revisions audit resets quota_events routing_history reports usage routing_versions routing_files",
         "SELECT INSERT",
     )
     grant(
         hub,
         "public",
         """roles principals policies artifacts releases machines nodes
-        subscriptions hosts instances monitor_settings routing_sources routing_plans
+        subscriptions subscription_profiles hosts instances monitor_settings routing_sources routing_plans
         routing_links tasks incidents transfer_steps upgrades""",
         "SELECT INSERT UPDATE",
     )
     grant(
         hub,
         "public",
-        "sessions locks metric_1h archive_cursors file_transfers command_keys live_events display_grants",
+        "node_groups node_group_members routing_drafts sessions locks metric_1h archive_cursors file_transfers command_keys live_events display_grants",
         "SELECT INSERT UPDATE DELETE",
     )
     grant(
@@ -49,7 +49,7 @@ def allowed():
         " ".join(
             name + "_id_seq"
             for name in (
-                "audit artifacts releases tasks machines nodes subscriptions reports resets upgrades "
+                "node_groups audit artifacts releases tasks machines nodes subscriptions reports resets upgrades "
                 "live_events routing_sources routing_history routing_plans routing_links"
             ).split()
         ),

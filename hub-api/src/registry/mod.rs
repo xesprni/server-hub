@@ -16,7 +16,7 @@ pub(crate) trait NodeCatalog {
         service: &str,
     ) -> Result<std::collections::HashMap<String, Vec<String>>>;
     async fn groups_of_nodes(&self, a: &Actor, after: &str) -> Result<Vec<String>>;
-    async fn nodes(&self, a: &Actor, online_after: i64, after: i64) -> Result<V>;
+    async fn nodes(&self, a: &Actor, online_after: i64, after: i64, unassigned: bool) -> Result<V>;
     async fn save_node(
         &self,
         id: Option<i64>,
@@ -52,6 +52,8 @@ pub(crate) trait NodeCredentials {
 }
 
 pub(crate) struct Endpoint {
+    pub region: String,
+    pub group_ids: Vec<i64>,
     pub group: String,
     pub name: String,
     pub address: String,

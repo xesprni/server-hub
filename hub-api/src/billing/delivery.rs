@@ -129,7 +129,7 @@ impl Roster {
                         nodes.push(V::Null);
                         continue;
                     }
-                    nodes.push(json!({"id":id,"name":n.name,"address":n.address,"port":n.port}));
+                    nodes.push(json!({"id":id,"name":n.name,"address":n.address,"port":n.port,"region_code":n.region,"group_ids":n.group_ids}));
                 }
             }
             if !nodes.is_empty() {

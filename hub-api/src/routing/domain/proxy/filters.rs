@@ -2,11 +2,18 @@ use super::*;
 use regex::{RegexSet, RegexSetBuilder};
 
 pub fn nodes(input: &[V]) -> Result<Vec<V>> {
+    let mut options = pool(input)?;
+    for n in &mut options {
+        n.as_object_mut().ok_or(DOWN)?.remove("group_ids");
+    }
+    Ok(options)
+}
+pub(super) fn pool(input: &[V]) -> Result<Vec<V>> {
     input
         .iter()
         .map(|n| {
             let name = key(n, "name")?;
-            Ok(json!({"id":num(n,"id")?,"name":name,"region":groups::region(name)}))
+            Ok(json!({"id":num(n,"id")?,"name":name,"region":n["region_code"].as_str().unwrap_or_else(||groups::region(name)),"group_ids":n["group_ids"]}))
         })
         .collect()
 }
@@ -44,10 +51,9 @@ pub(super) fn matching<'a>(
             mode == "keyword"
                 && include.len() <= 16
                 && exclude.len() <= 16
-                && include
-                    .iter()
-                    .chain(exclude)
-                    .all(|s| REGIONS.contains(&s.as_str()) && s != "All"),
+                && include.iter().chain(exclude).all(|s| {
+                    s == "Other" || s.len() == 2 && s.bytes().all(|x| x.is_ascii_uppercase())
+                }),
             BAD,
         )?;
         for n in pool {

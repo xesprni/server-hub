@@ -1,5 +1,5 @@
 use super::*;
-pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
+pub(crate) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     a.require(match op {
         "reset" => "reset",
         "rotate" | "credential" => "rotate",
@@ -24,6 +24,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         }
         "subscription" | "editSub" => save(tx, v, op == "editSub").await,
         "rotate" => {
+            tx.serialize("routing:mutations").await?;
             let secret = token();
             tx.link(num(v, "sub_id")?, hash(&secret)).await?;
             Ok(json!({"link":format!("/subscribe/{secret}")}))
@@ -41,6 +42,7 @@ pub(super) async fn manage(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
     }
 }
 async fn save(tx: &Tx, v: &V, edit: bool) -> Result<V> {
+    tx.serialize("routing:mutations").await?;
     let id = if edit { Some(num(v, "sub_id")?) } else { None };
     let prior = if let Some(id) = id {
         Some(tx.subscription(id).await?)
@@ -60,7 +62,7 @@ async fn save(tx: &Tx, v: &V, edit: bool) -> Result<V> {
     })
 }
 impl Hub {
-    pub(super) async fn download(&self, digest: String, group: Option<&str>) -> Result<SubConfig> {
+    pub(crate) async fn download(&self, digest: String, group: Option<&str>) -> Result<SubConfig> {
         self.store.download(digest, group).await
     }
 }

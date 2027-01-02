@@ -12,6 +12,17 @@ pub(crate) fn routes() -> Router<Hub> {
         ("post", "/nodes", "node"),
         ("patch", "/nodes/{node_id}", "editNode"),
         ("get", "/node-groups", "nodeGroups"),
+        ("get", "/api/nodes", "nodes"),
+        ("get", "/api/node-groups", "groupList"),
+        ("post", "/api/node-groups", "groupCreate"),
+        ("get", "/api/node-groups/{node_group_id}", "groupDetail"),
+        ("patch", "/api/node-groups/{node_group_id}", "groupEdit"),
+        (
+            "post",
+            "/api/node-groups/{node_group_id}/members/batch",
+            "groupBatch",
+        ),
+        ("delete", "/api/node-groups/{node_group_id}", "groupDelete"),
     ])
     .merge(protocol())
 }
@@ -176,12 +187,12 @@ async fn stream(hub: Hub, mut socket: WebSocket, auth: NodeIdentity) -> Result<(
             refresh = tokio::time::Instant::now()
                 + Duration::from_secs(setting("NODE_PULL", 60).min(60) as u64)
         }
-        for (id, config, entries) in data {
+        for (id, config, entries, pending) in data {
             if snapshots.get(&id) != Some(&config) {
                 send(&mut socket,json!({"event":"sync.config","data":{"node_id":id,"timestamp":now(),"config":config}})).await?;
                 snapshots.insert(id, config);
             }
-            if reconcile || users.get(&id) != Some(&entries) {
+            if pending || reconcile || users.get(&id) != Some(&entries) {
                 send(&mut socket,json!({"event":"sync.users","data":{"node_id":id,"timestamp":now(),"users":entries}})).await?;
                 users.insert(id, entries);
             }
