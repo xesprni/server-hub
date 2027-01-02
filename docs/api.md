@@ -80,7 +80,11 @@
 | POST /machines/{machine_id}/rotate-key、POST /machines/{machine_id}/revoke | nodes 加机器归属。轮换只显示一次新密钥。撤销禁用机器身份，单节点凭据独立 |
 | POST /nodes/{node_id}/rotate-key、POST /nodes/{node_id}/revoke | nodes、目标组、关联机器及主机权限。撤销也禁用节点，重新轮换后仍需显式启用 |
 | GET、POST /nodes、PATCH /nodes/{node_id} | nodes。name、address、port、grp、enabled、routes，可带 machine。关联 host 与 service 另需主机可见与接管。手动节点仍需节点组授权。创建或改绑时检查旧归属和新归属，支持 DNS、IPv4、无方括号 IPv6 |
-| GET /node-groups | nodes。列出已有组名 |
+| GET /node-groups | nodes。列出旧版业务权限范围，用于兼容原接入工具 |
+| GET /api/nodes | nodes。沿用主机和业务授权，扩展地区、在线状态和多分组，支持 unassigned=true 与 after |
+| GET、POST /api/node-groups | 全局管理员。分组清单、健康统计、未分组数量及创建 |
+| GET、PATCH、DELETE /api/node-groups/{node_group_id} | 全局管理员。明细、修改及受引用保护的删除 |
+| POST /api/node-groups/{node_group_id}/members/batch | 全局管理员。加入和移出一个或多个节点 |
 | GET、POST /subscriptions、GET 或 PATCH /subscriptions/{sub_id} | subscriptions。name、nodes 编号数组和 groups 名称数组，支持 enabled、expires、quota 字节、period 秒。零值表示无到期、无限额或无周期 |
 | POST /subscriptions/{sub_id}/rotate-link | rotate。一次返回新链接，旧链接失效。节点认证标识与历史用量保持 |
 | POST /subscriptions/{sub_id}/rotate-credential | rotate。替换节点协议身份，保留下载链接与用量。旧设备需重新刷新 |
@@ -132,3 +136,7 @@ GET /notifications 仅返回获授权组的站内事件与邮件尝试和送达�
 
 - Agent 在 POST /agent/result 携带 protocol、id、result。已超期、取消和重复的同身份旧结果获得消费确认，不能反复应用。激活升级候选还需返回 activate=true。跨主机任务返回 404，已撤销凭据返回 401。控制核验需带原任务号、挑战、两次一致的运行状态和 samples=2。resolved 的 applied 记录 start、stop 或文件目标是否达到，restart 保留空值。
 - POST /api/server/report 的计量确认包含正整数 report。已提交的同一事件及内容重放返回 duplicate=true。具名错误码和 HTTP 状态必须一起判读。400 invalid_usage、403 usage_unbound、409 event_conflict 要保留凭据以外的原包待核。400 future_usage 等待时间校正。401、普通 403、429、服务故障与缺少确认不得判作已入账。详见[节点恢复](node.md)。
+
+## 分组、分流方案和订阅工作台
+
+[工作台接口契约](routing-workspace.md) 说明分组纳管与权限边界、草稿并发校验、语义对比、服务端命中模拟、双模式交付及客户托管约束。
