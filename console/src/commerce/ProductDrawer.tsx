@@ -54,6 +54,14 @@ export function ProductDrawer({
       }
       close={close}
     >
+      {item && !item.listed && !p?.routing_id && mode !== "remove" && (
+        <p className="attention" role="status">
+          {txt(
+            "该套餐当前仅下发节点。分组迁移可能清除失效的分流绑定，重新上架前请确认分流方案。",
+            "This offer currently delivers nodes only. A group move can clear an invalid binding. Review routing before publishing.",
+          )}
+        </p>
+      )}
       {mode === "view" && item && p ? (
         <>
           <div className="actions">

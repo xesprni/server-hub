@@ -62,7 +62,7 @@ export function Studio({ store, current }: { store: Store; current: Plan }) {
           set(initial);
           saved(initial);
           groups(d);
-          pool(ns.filter((n) => n.grp === current.group));
+          pool(ns.filter((n) => !n.revoked && n.enabled));
           subs(allowed);
         }
       })

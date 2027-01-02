@@ -9,6 +9,8 @@ type Result = {
   format: string;
   elapsed_ms: number;
   bytes: number;
+  node_count: number;
+  rule_count: number;
   preview?: string;
 };
 export function Delivery({ s }: { s: Subscription }) {
@@ -186,7 +188,13 @@ function Controls({
           >
             HTTP {result.status} · {result.elapsed_ms} ms{" "}
             {result.status === 200
-              ? "· " + result.format
+              ? "· " +
+                result.format +
+                " · " +
+                result.node_count +
+                " 个节点 · " +
+                result.rule_count +
+                " 条规则"
               : "· 请检查节点就绪、有效期及上游状态"}
           </span>
         )}

@@ -166,6 +166,7 @@ export function GroupSheet({
         <label>
           颜色
           <input
+            className="nx-color"
             type="color"
             value={color}
             onChange={(e) => tint(e.target.value)}
@@ -341,13 +342,15 @@ export function Remove({
           </label>
           {force && (
             <label className="is-bad">
-              仅依赖该分组的订阅将失去节点，仅限此分组的方案将停用。输入{" "}
+              仅依赖该分组的订阅将失去节点。失去全部出口或首选变为拒绝的策略组会导致方案停用。输入{" "}
               {g.slug} 确认
               <input value={confirm} onChange={(e) => type(e.target.value)} />
             </label>
           )}
           {!!g.ref_counts.commerce_plans && (
-            <p className="is-warn">受影响套餐需重新核对后上架。</p>
+            <p className="is-warn">
+              受影响套餐会下架。范围不符或版本已过期的分流绑定会清除，请重新确认分流方案后再上架。
+            </p>
           )}
         </>
       )}

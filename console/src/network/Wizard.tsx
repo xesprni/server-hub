@@ -294,34 +294,36 @@ export function Wizard({
           </div>
           <details>
             <summary>追加 / 排除单个节点</summary>
-            {store.nodes.map((n) => (
-              <label className="nx-check" key={n.id}>
-                <b className="nx-grow">{n.name}</b>
-                <select
-                  value={
-                    exclude.includes(n.id)
-                      ? "omit"
-                      : include.includes(n.id)
-                        ? "include"
-                        : ""
-                  }
-                  onChange={(e) => {
-                    add([
-                      ...include.filter((x) => x !== n.id),
-                      ...(e.target.value === "include" ? [n.id] : []),
-                    ]);
-                    omit([
-                      ...exclude.filter((x) => x !== n.id),
-                      ...(e.target.value === "omit" ? [n.id] : []),
-                    ]);
-                  }}
-                >
-                  <option value="">跟随分组</option>
-                  <option value="include">追加</option>
-                  <option value="omit">排除</option>
-                </select>
-              </label>
-            ))}
+            {store.nodes
+              .filter((n) => !n.revoked)
+              .map((n) => (
+                <label className="nx-check" key={n.id}>
+                  <b className="nx-grow">{n.name}</b>
+                  <select
+                    value={
+                      exclude.includes(n.id)
+                        ? "omit"
+                        : include.includes(n.id)
+                          ? "include"
+                          : ""
+                    }
+                    onChange={(e) => {
+                      add([
+                        ...include.filter((x) => x !== n.id),
+                        ...(e.target.value === "include" ? [n.id] : []),
+                      ]);
+                      omit([
+                        ...exclude.filter((x) => x !== n.id),
+                        ...(e.target.value === "omit" ? [n.id] : []),
+                      ]);
+                    }}
+                  >
+                    <option value="">跟随分组</option>
+                    <option value="include">追加</option>
+                    <option value="omit">排除</option>
+                  </select>
+                </label>
+              ))}
           </details>
         </>
       )}

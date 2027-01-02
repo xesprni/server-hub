@@ -161,6 +161,22 @@
   font-weight: 500;
   font-size: 12.5px;
 }
+.nx label:has(> .nx-color) {
+  flex: 0 0 36px;
+}
+.nx input.nx-color[type="color"] {
+  width: 36px;
+  min-width: 36px;
+  padding: 3px;
+  cursor: pointer;
+}
+.nx input.nx-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.nx input.nx-color::-webkit-color-swatch {
+  border: 0;
+  border-radius: 4px;
+}
 .nx input:is([type="checkbox"], [type="radio"]) {
   width: 15px;
   height: 15px;

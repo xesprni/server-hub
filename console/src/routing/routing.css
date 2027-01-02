@@ -189,6 +189,14 @@
   justify-content: space-between;
   gap: 12px;
 }
+.rt-strip > .rt-bar > .rt-stack-sm {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.rt-strip > .rt-bar > .rt-actions {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
 .rt-strip > .rt-bar > .rt-stack-sm > .rt-actions > svg,
 .rt h2 svg {
   color: var(--accent);

@@ -34,7 +34,7 @@ export function Nodes({ store, group, reload, edit, show }: Props) {
     [members, choose] = useState<number[]>([]),
     [draft, open] = useState<Partial<Group>>(),
     [remove, guard] = useState<Group>(),
-    [target, pick] = useState(""),
+    [target, pick] = useState<Pick<Group, "id" | "revision">>(),
     [list, asList] = useState(false);
   const { busy, run, error } = useAction();
   const matches = (s: string) =>
@@ -48,7 +48,7 @@ export function Nodes({ store, group, reload, edit, show }: Props) {
       ) &&
       (!filter ||
         (filter === "none"
-          ? !n.groups.length
+          ? !n.revoked && !n.groups.length
           : n.groups.some((g) => g.id === +filter))),
   );
   const displayed = groups.filter((g) =>
@@ -57,12 +57,15 @@ export function Nodes({ store, group, reload, edit, show }: Props) {
   const done = () => {
     open(undefined);
     guard(undefined);
+    pick(undefined);
     choose([]);
     reload();
   };
   const batch = (add: boolean) =>
     run(async () => {
-      await change("node-groups/" + target + "/members/batch", {
+      if (!target) return;
+      await change("node-groups/" + target.id + "/members/batch", {
+        revision: target.revision,
         [add ? "add_node_ids" : "remove_node_ids"]: members,
       });
       done();
@@ -208,8 +211,10 @@ export function Nodes({ store, group, reload, edit, show }: Props) {
               <b>已选 {members.length} 个节点</b>
               <select
                 aria-label="目标分组"
-                value={target}
-                onChange={(e) => pick(e.target.value)}
+                value={target?.id ?? ""}
+                onChange={(e) =>
+                  pick(groups.find((g) => g.id === Number(e.target.value)))
+                }
               >
                 <option value="">选择目标分组</option>
                 {groups.map((g) => (
@@ -285,7 +290,11 @@ export function Nodes({ store, group, reload, edit, show }: Props) {
                     </div>
                   </td>
                   <td>
-                    <span className={n.online ? "is-ok" : "is-warn"}>
+                    <span
+                      className={
+                        n.online_status === "online" ? "is-ok" : "is-warn"
+                      }
+                    >
                       ●{" "}
                       {n.revoked
                         ? "已撤销"
@@ -319,7 +328,7 @@ export function Nodes({ store, group, reload, edit, show }: Props) {
       {draft && (
         <GroupSheet
           initial={draft}
-          nodes={nodes}
+          nodes={nodes.filter((n) => !n.revoked)}
           close={() => open(undefined)}
           done={done}
         />

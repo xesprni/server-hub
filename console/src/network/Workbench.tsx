@@ -41,6 +41,21 @@ export function Workbench({
     [confirm, type] = useState(""),
     [version, bump] = useState(0),
     [notice, note] = useState("");
+  const [cooldown, setCooldown] = useState<Record<number, number>>({});
+  useEffect(() => {
+    const until = Object.values(cooldown);
+    if (!until.length) return;
+    const timer = window.setTimeout(
+      () =>
+        setCooldown((old) =>
+          Object.fromEntries(
+            Object.entries(old).filter(([, end]) => end > Date.now()),
+          ),
+        ),
+      Math.max(0, Math.min(...until) - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [cooldown]);
   const { run, busy, error } = useAction(),
     path = "subscriptions/" + id;
   useEffect(() => {
@@ -198,16 +213,28 @@ export function Workbench({
                 {!s.managed && (
                   <B
                     variant="outline"
-                    disabled={busy}
+                    disabled={busy || !!cooldown[n.id]}
                     onClick={() =>
                       run(async () => {
-                        await change(path + "/resync", { node_id: n.id });
-                        note(n.name + " 将在下一次连接时重新确认凭据");
+                        const result = await change<{
+                          cooldown_seconds: number;
+                          deduplicated: boolean;
+                        }>(path + "/resync", { node_id: n.id });
+                        setCooldown((old) => ({
+                          ...old,
+                          [n.id]: Date.now() + result.cooldown_seconds * 1000,
+                        }));
+                        note(
+                          n.name +
+                            (result.deduplicated
+                              ? " 已请求同步，请稍后再试"
+                              : " 将在下一次连接时重新确认凭据"),
+                        );
                         update();
                       })
                     }
                   >
-                    重试同步
+                    {cooldown[n.id] ? "已请求同步" : "重试同步"}
                   </B>
                 )}
               </td>

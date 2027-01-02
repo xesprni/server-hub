@@ -66,7 +66,10 @@ export function Rules({
             if (!c.signal.aborted) result(x);
           })
           .catch((e) => {
-            if (!c.signal.aborted) fail(message(e));
+            if (!c.signal.aborted)
+              fail(
+                e?.status === 429 ? "模拟请求已限流，请稍后重试。" : message(e),
+              );
           }),
       350,
     );
@@ -178,6 +181,11 @@ export function Rules({
             placeholder="输入域名或 IP，匹配首条规则"
           />
         </label>
+        {q && diff?.health.state === "limited" && (
+          <small className="is-warn">
+            方案处于受限模式，仅按可下发的规则模拟。请求限流时请稍后重试。
+          </small>
+        )}
         {q && (
           <div className="nx-flow" role="status">
             {hit ? (
@@ -194,7 +202,7 @@ export function Rules({
               </>
             ) : (
               error ||
-              (!diff || diff.health.state === "ready"
+              (!diff || ["ready", "limited"].includes(diff.health.state)
                 ? "正在判定…"
                 : "请先检查方案与上游同步状态")
             )}
