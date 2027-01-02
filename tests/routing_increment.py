@@ -136,6 +136,87 @@ print(
     "PASS cross-grp coverage, Studio, exact plan intersection, bare and merged counts and RBAC denials"
 )
 
+# The legacy, non-graph preview masks addresses and names before rendering.
+# The subscription grants JP/US, the plan allows JP/HK. Only JP may survive.
+sid = int(path.rsplit("/", 1)[1])
+source = next(
+    s for s in req("/routing/sources")["items"] if s["origin"]["adapter"] == "v2fly"
+)
+binding = {"path": "telegram", "target": "DIRECT", "enabled": True}
+legacy = {
+    "name": prefix + "legacy",
+    "group": base["group"],
+    "spec": {
+        "mode": "manual",
+        "client": "mihomo",
+        "terminal": "Final",
+        "node_group_ids": [first["id"], second["id"]],
+        "sources": [{"id": source["id"], "items": [binding]}],
+    },
+}
+approval = req("/routing/preview", dict(legacy, kind="plan"))
+assert approval["valid"]
+saved = req("/routing/plans", dict(legacy, versions=approval["versions"]))
+assert "proxyGroups" not in saved["spec"]
+merged = {
+    "kind": "merged",
+    "plan": saved["id"],
+    "format": "yaml",
+    "subscription": sid,
+    "name": legacy["name"],
+}
+result = req("/routing/preview", merged)
+assert (
+    result["valid"] and result["health"]["state"] == "ready" and result["deliveryProof"]
+)
+masked = yaml.safe_load(result["preview"])["proxies"]
+assert len(masked) == 1 and masked[0]["name"] == "redacted-0"
+assert (
+    masked[0]["server"] == "redacted.invalid" and "group_ids" not in result["preview"]
+)
+ticket = req(
+    "/routing/links",
+    dict(
+        merged,
+        confirmed=True,
+        planRevision=saved["revision"],
+        versions=result["versions"],
+        review=result["deliveryProof"],
+    ),
+)
+actual = yaml.safe_load(req(ticket["link"], key=None, raw=True))["proxies"]
+assert [n["name"] for n in actual] == [prefix + "-JP-" + str(jp)]
+outside = req("/subscriptions", {"name": prefix + "us", "nodes": [extra]})
+for args, actor in [
+    (dict(merged, subscription=outside["id"]), {}),
+    (merged, {"key": scoped}),
+]:
+    blocked = req("/routing/preview", args, **actor)
+    assert (
+        not blocked["valid"]
+        and "deliveryProof" not in blocked
+        and "preview" not in blocked
+    )
+print("PASS legacy merged preview signs only a nonempty authorized intersection")
+
+# Reject a restricted actor before simulation resolves the bound roster.
+bound = plan("bound")
+bound["spec"]["groupSubscription"] = sid
+simulate = api(bound) + "simulate-match"
+target = {"target": "api.anthropic.com"}
+req(simulate, dict(bound, **target), scoped, status=403)
+approval = req("/routing/preview", dict(bound, kind="plan"))
+req(
+    "/routing/plans/" + str(bound["id"]),
+    dict(bound, versions=approval["versions"], groupProof=approval["groupProof"]),
+    method="PATCH",
+)
+req(simulate, target, scoped, status=403)
+assert req(simulate, target)["layer"] == "upstream"
+print(
+    "PASS restricted simulation denied for supplied and persisted subscription bindings"
+)
+
 candidate = deepcopy(limited)
 rules = candidate["spec"]
 
@@ -185,12 +266,16 @@ print(
 
 # Test both current and draft policies. Do not leave an active group that
 # silently switches to REJECT when its preferred explicit roster is removed.
-for fallback in ("reject", "empty", "unmatched", "matched"):
+for fallback in ("reject", "empty", "unmatched", "matched", "filter"):
     item = group("caller" + fallback, member_ids=[jp])
     p = plan("direct" + fallback, [item["id"], second["id"]])
     first_group = p["spec"]["proxyGroups"][0]
     first_group["members"] = [{"kind": "node_group", "group_id": item["id"]}]
-    if fallback in ("unmatched", "matched"):
+    if fallback == "filter":
+        # Same scope, but only the control keeps the default include-all selectors.
+        control = plan("defaultPools", [item["id"], second["id"]])
+        first_group.update(includeAll=False, members=[])
+    if fallback in ("unmatched", "matched", "filter"):
         first_group["members"].append(
             dict(
                 kind="filter",
@@ -210,12 +295,24 @@ for fallback in ("reject", "empty", "unmatched", "matched"):
         method="PATCH",
     )
     req(api(p) + "draft", saved, method="PATCH")
+    if fallback == "filter":
+        before = req(api(p) + "diff", {})["resolution"]["groups"][0]
+        assert before["ordered"] == [prefix + "-JP-" + str(jp), "REJECT"]
     req(url(item), dict(force_unbind=True), method="DELETE")
     assert loaded(p)["enabled"] == (fallback == "matched")
     assert req(api(p) + "history")["draft"]["body"]["enabled"] == (
         fallback == "matched"
     )
     assert loaded(p)["spec"]["node_group_ids"] == [second["id"]]
+    if fallback == "filter":
+        kept = loaded(control)
+        assert kept["enabled"] and kept["spec"]["node_group_ids"] == [second["id"]]
+        region = next(g for g in kept["spec"]["proxyGroups"] if g["id"] == "JP")
+        assert region["includeAll"]
+        config = yaml.safe_load(req(api(control) + "diff", {})["preview"])
+        pool = next(g for g in config["proxy-groups"] if g["name"] == region["name"])
+        assert pool["include-all"] and pool["empty-fallback"] == "REJECT"
+        print("PASS JP filter lost its grant, default include-all pools remain enabled")
 draft_only = group("draft")
 p = plan("remove")
 p["spec"]["node_group_ids"] = [draft_only["id"]]

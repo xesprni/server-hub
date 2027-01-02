@@ -2,8 +2,10 @@
 
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import subprocess
+from time import sleep
 from portal_db import sql
 from isolated import local_pg
 
@@ -27,9 +29,16 @@ def acknowledge(physical):
     WHERE n.id={physical}""")
 
 
-@contextmanager
+PLAN_LOCK = "pg_advisory_xact_lock(hashtext('routing:mutations'))"
+
+
 def block_plan_writes():
     """Prove node resync can complete while a different Hub holds the plan lock."""
+    return hold(PLAN_LOCK)
+
+
+@contextmanager
+def hold(source):
     engine, _ = local_pg()
     cmd = [
         *engine[:-1],
@@ -51,17 +60,35 @@ def block_plan_writes():
         stderr=subprocess.DEVNULL,
         text=True,
     ) as p:
-        p.stdin.write(
-            "BEGIN; SELECT 'locked' FROM pg_advisory_xact_lock(hashtext('routing:mutations'));\n"
-        )
+        p.stdin.write(f"BEGIN; SELECT (SELECT pg_backend_pid() FROM {source});\n")
         p.stdin.flush()
         try:
-            assert p.stdout.readline().strip() == "locked"
-            yield
+            yield int(p.stdout.readline())
         finally:
             p.stdin.write("ROLLBACK;\n")
             p.stdin.close()
             assert p.wait(timeout=10) == 0
+
+
+def in_order(first, second, action):
+    """Observe a real lock wait, then verify the second row is still free."""
+    with ThreadPoolExecutor(1) as worker:
+        with hold(first) as pid:
+            request = worker.submit(action)
+            for _ in range(40):
+                if (
+                    sql(
+                        f"SELECT EXISTS(SELECT FROM pg_stat_activity WHERE usename='hub_app' AND {pid}=ANY(pg_blocking_pids(pid)))"
+                    )
+                    == "t"
+                ):
+                    break
+                assert not request.done()
+                sleep(0.05)
+            else:
+                raise AssertionError("request never waited for the first lock")
+            assert sql(f"SELECT 1 FROM {second} FOR UPDATE NOWAIT") == "1"
+        return request.result()
 
 
 if __name__ == "__main__":

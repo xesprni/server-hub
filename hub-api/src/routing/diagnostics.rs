@@ -57,7 +57,10 @@ async fn preview_checked(tx: &Tx, a: &Actor, v: &V) -> Result<V> {
         }
         let doc = service::preview(tx, a, &plan, &data, v, outcome.resolved.as_deref()).await?;
         let doc = notices::document(doc, &sources, &plan.spec, data.resources());
-        if result["health"]["state"] == "limited" || plan.spec.proxy_groups.is_some() {
+        if result["health"]["state"] == "limited"
+            || plan.spec.proxy_groups.is_some()
+            || (v["kind"] == "merged" && !plan.spec.node_group_ids.is_empty())
+        {
             result["deliveryProof"] = json!(review::receipt(&plan, &sources, v, &a.name)?);
         }
         result["preview"] = json!(doc.body.chars().take(5000).collect::<String>());

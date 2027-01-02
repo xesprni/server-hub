@@ -111,7 +111,7 @@ pub(super) async fn preview(
             if groups.is_some() {
                 json!({"id":n["id"],"name":n["name"],"group_ids":n["group_ids"],"address":"redacted.invalid","port":1})
             } else {
-                json!({"id":i,"name":"redacted","address":"redacted.invalid","port":1})
+                json!({"id":i,"name":"redacted","group_ids":n["group_ids"],"address":"redacted.invalid","port":1})
             }
         })
         .collect::<Vec<_>>();

@@ -7,7 +7,7 @@ from uuid import uuid4
 import yaml
 from isolated import local_pg
 from lab import role
-from group_ack_fixture import acknowledge, block_plan_writes
+from group_ack_fixture import PLAN_LOCK, acknowledge, block_plan_writes, in_order
 from routing_samples import bind, poll
 from service_center import fixture, pull, req, sql, write
 
@@ -82,7 +82,13 @@ assert not pending(a) and pending(b) and synced()
 sql(
     f"UPDATE subscription_resyncs SET requested_at=now()-interval '31 seconds' WHERE subscription_id={a}"
 )
-assert not req(path, pair)["deduplicated"] and pending(a) and synced()
+queued = in_order(
+    f"nodes WHERE id={physical} FOR UPDATE",
+    f"subscriptions WHERE id={a}",
+    lambda: req(path, pair),
+)
+assert not queued["deduplicated"] and pending(a) and synced()
+print("PASS resync waits for the node before locking the subscription")
 print(
     "PASS same physical node, isolated proofs, 8 concurrent resyncs admitted once while the routing lock was held, per-pair expiry and customer readiness"
 )
@@ -101,7 +107,13 @@ items = req("/commerce/products")["items"]
 sale = next(item for item in items if item["product"]["routing_id"])
 assert len(items) == 4
 assert len(req(subs + "/options")["offers"]) == 4
-req(current, dict(migrate_to_group_id=target["id"]), method="DELETE")
+product = f"portal.products WHERE id='{sale['id']}'"
+in_order(
+    PLAN_LOCK,
+    product,
+    lambda: req(current, dict(migrate_to_group_id=target["id"]), method="DELETE"),
+)
+print("PASS group migration waits for routing before locking the product")
 assert sql(purchase) == before and addresses(original) == ["192.0.2.97"]
 assert all(
     x["routing_revision"] is None
@@ -157,8 +169,23 @@ def purchase_new():
     path = "products/" + sale["id"]
     item = next(x for x in req("/commerce/products")["items"] if x["id"] == sale["id"])
     data = dict(item["product"], routing_id=plan["id"])
-    updated = write(path, dict(expected=item["revision"], product=data), method="PUT")
-    write(path + "/visibility", dict(expected=updated["revision"], listed=True))
+    updated = in_order(
+        PLAN_LOCK,
+        product,
+        lambda: write(
+            path, dict(expected=item["revision"], product=data), method="PUT"
+        ),
+    )
+    in_order(
+        PLAN_LOCK,
+        product,
+        lambda: write(
+            path + "/visibility", dict(expected=updated["revision"], listed=True)
+        ),
+    )
+    print(
+        "PASS product edit and publication wait for routing before locking the product"
+    )
     offers = req(subs + "/options")["offers"]
     assert (
         len(offers) == 1

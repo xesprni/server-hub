@@ -73,12 +73,13 @@ impl Tx {
     ) -> Result<bool> {
         use super::entity::subscription_resyncs as requests;
         let db = self.connection();
-        // Authorize the exact pair, including retries, before consulting the
-        // cooldown. A concurrent deletion must finish first or wait for us.
+        // Lock the node in the inner query before taking the subscription
+        // lock, matching node edits. Reauthorize even on cooldown retries.
         let pair=db.query_one(statement(
             "SELECT portal.managed_resource('subscriptions',s.id)
-             FROM subscriptions s JOIN balances b ON b.id=s.id JOIN nodes n ON n.id=$2
-             WHERE s.id=$1 AND NOT n.revoked
+             FROM (SELECT id,grp,applied_ids FROM nodes WHERE id=$2 AND NOT revoked FOR NO KEY UPDATE) n
+             CROSS JOIN subscriptions s JOIN balances b ON b.id=s.id
+             WHERE s.id=$1
                AND NOT EXISTS(SELECT FROM subscription_profiles p WHERE p.subscription_id=s.id AND p.deleted)
                AND (n.id=ANY(b.nodes) OR n.grp=ANY(b.groups) OR s.id=ANY(n.applied_ids))
              FOR SHARE OF s",

@@ -62,6 +62,8 @@ pub(super) async fn rewrite(tx: &Tx, plan: &mut V, id: i64, to: Option<i64>) -> 
     if let Some(groups) = spec.get_mut("proxyGroups").and_then(V::as_array_mut) {
         for g in groups {
             let active = g["disabled"] != true;
+            // Client-side include-all selectors deliberately allow empty pools.
+            let check_scope = narrowed && g["includeAll"] != true;
             let Some(ms) = g["members"].as_array_mut() else {
                 continue;
             };
@@ -79,10 +81,10 @@ pub(super) async fn rewrite(tx: &Tx, plan: &mut V, id: i64, to: Option<i64>) -> 
                 seen.insert(m["group_id"].as_i64())
             });
             let affected = touched
-                || narrowed
-                    && ms
-                        .iter()
-                        .any(|m| m["kind"] == "node" || m["kind"] == "node_group");
+                || check_scope
+                    && ms.iter().any(|m| {
+                        matches!(m["kind"].as_str(), Some("node" | "node_group" | "filter"))
+                    });
             if active && affected && to.is_none() && !disable {
                 if pool.is_none() {
                     pool = Some(tx.remaining_nodes(grant, scope.clone()).await?);

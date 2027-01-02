@@ -28,7 +28,7 @@ pub(super) async fn candidate(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<Pla
     let current = tx.routing_plan(id, false).await?;
     a.group(&current.group)?;
     if current.spec.group_subscription.is_some() {
-        a.require("subscriptions")?;
+        ensure(a.unrestricted(), DENY)?;
     }
     let mut body = if op == "routingRollback" || v.get("version").is_some() {
         tx.version_record(id, num(v, "version")?).await?
@@ -47,6 +47,10 @@ pub(super) async fn candidate(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<Pla
     body["plan_id"] = json!(id);
     body["revision"] = json!(current.revision);
     let p = plans::parse(a, &body)?;
+    ensure(
+        a.unrestricted() || p.spec.group_subscription.is_none(),
+        DENY,
+    )?;
     ensure(
         p.group == current.group && p.spec.client == current.spec.client,
         BAD,
@@ -116,9 +120,6 @@ pub(super) async fn run(tx: &Tx, a: &Actor, op: &str, v: &V) -> Result<V> {
         )?;
     }
     let p = candidate(tx, a, op, v).await?;
-    if !a.unrestricted() {
-        ensure(p.spec.group_subscription.is_none(), DENY)?;
-    }
     let sources = plans::resolve_sources(tx, a, &p).await?;
     if op == "routingDraft" {
         ensure(v.get("spec").is_some(), BAD)?;
