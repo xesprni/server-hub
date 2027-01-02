@@ -201,3 +201,84 @@ fn moving_an_existing_direct_to_a_child_slot_requires_consent() {
     );
     verify(&old, &next, true).unwrap();
 }
+
+#[test]
+fn duplicate_predicates_must_keep_both_positions_on_redirect() {
+    for layer in ["guards", "exceptions", "bypass", "before", "after"] {
+        let mut input = json!(pair());
+        input["profile"] = json!({(layer):[
+           {"condition":"DOMAIN,same.example","target":"Child"},
+           {"condition":"DOMAIN,same.example","target":"Pool"}
+        ]});
+        let old: Spec = serde_json::from_value(input.clone()).unwrap();
+        input["proxyGroups"][0]["disabled"] = json!(true);
+        input["proxyGroups"][1]["members"][0]["groupId"] = json!("Pool");
+        input["profile"][layer][0]["target"] = json!("Pool");
+        verify(&old, &serde_json::from_value(input.clone()).unwrap(), false).unwrap();
+        input["profile"][layer].as_array_mut().unwrap().remove(0);
+        let deleted = serde_json::from_value(input).unwrap();
+        assert_eq!(
+            verify(&old, &deleted, false),
+            Err(conflict("protected rule"))
+        );
+    }
+}
+
+fn regional() -> Spec {
+    spec(json!([
+        {"id":"Kid","name":"Kid","type":"select","members":[{"kind":"group","groupId":"Pool"}]},
+        {"id":"Regional","name":"Regional","type":"select","members":[
+            {"kind":"filter","field":"region","include":["JP"],"exclude":[],"mode":"keyword","sort":"id-asc"}
+        ]}
+    ]))
+}
+
+#[test]
+fn unbound_filter_can_return_or_materialize_in_an_empty_inventory() {
+    let active = regional();
+    let mut off = active.clone();
+    off.proxy_groups.as_mut().unwrap()[1].disabled = true;
+    verify(&active, &off, false).unwrap();
+    verify(&off, &active, false).unwrap();
+    let mut legacy = active.clone();
+    legacy.proxy_groups = None;
+    verify(&legacy, &active, false).unwrap();
+    let mut empty = active.clone();
+    empty.proxy_groups.as_mut().unwrap()[1].members.clear();
+    for previous in [&legacy, &off] {
+        assert_eq!(
+            verify(previous, &empty, false),
+            Err(conflict("empty-group"))
+        );
+    }
+    let mut bound = active.clone();
+    bound.group_subscription = Some(1);
+    assert_eq!(verify(&off, &bound, false), Err(conflict("empty-group")));
+}
+
+#[test]
+fn a_partial_inventory_only_tolerates_unchanged_unrelated_filters() {
+    let pool = [json!({"id":1,"name":"HK-01","region_code":"HK"})];
+    let old = regional();
+    let mut new = old.clone();
+    new.proxy_groups.as_mut().unwrap()[0].disabled = true;
+    let test = |spec: &Spec| {
+        check(
+            &old,
+            spec,
+            &disabling(&old, spec),
+            Some(&pool),
+            Some(&pool),
+            false,
+        )
+    };
+    test(&new).unwrap();
+    assert!(!resolve(&new, Some(&pool)).unwrap().valid());
+    let members = &mut new.proxy_groups.as_mut().unwrap()[1].members;
+    if let Member::Filter { include, .. } = &mut members[0] {
+        include.push("TW".into());
+    }
+    assert_eq!(test(&new), Err(conflict("empty-group")));
+    new.proxy_groups.as_mut().unwrap()[1].members = vec![Member::Node { node_id: 2 }];
+    assert!(test(&new).is_err());
+}

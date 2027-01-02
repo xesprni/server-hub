@@ -61,14 +61,17 @@ pub(super) async fn capture(
     let preview = op == "routingDiff";
     let direct = op == "routingEdit";
     let policy = !direct && v["policyChange"] == true;
-    // A standalone diff of an explicit body compares against the live plan.
-    // A concurrent draft save does not change either input to that read.
-    let draft = if preview && !policy && (v.get("spec").is_some() || v.get("version").is_some()) {
+    // Live edits and explicit standalone diffs never consume the Studio draft.
+    let draft = if direct
+        || (preview && !policy && (v.get("spec").is_some() || v.get("version").is_some()))
+    {
         V::Null
     } else {
         tx.draft_record(p.id).await?
     };
-    if op == "routingDraft" || policy {
+    if direct {
+        ensure(v["revision"] == active.revision, CONFLICT)?;
+    } else if op == "routingDraft" || policy {
         revision(v, &active, &draft)?;
     }
     let previous = if direct || draft.is_null() || (preview && !policy) {
@@ -95,9 +98,6 @@ pub(super) async fn capture(
         && draft["body"]["legacySnapshot"] == hash(json!(p).to_string());
     let check = !clear && !restore_legacy && (policy || (!preview && !disabled.is_empty()));
     if check {
-        if direct {
-            revision(v, &active, &draft)?;
-        }
         ensure(
             direct
                 || a.unrestricted()
@@ -187,10 +187,15 @@ impl Input {
                 outcome.issue = Some(e.1);
             }
             if self.preview && self.next.proxy_groups.is_some() {
-                outcome.graph = Some(proxy::resolve(
-                    &self.next,
-                    pool.filter(|ns| !ns.is_empty()),
-                )?);
+                let mut graph = proxy::resolve(&self.next, pool.filter(|ns| !ns.is_empty()))?;
+                // Only the policy preflight may reuse the transition's vacancy allowance.
+                if self.check && outcome.issue.is_none() {
+                    graph.errors.retain(|err| {
+                        !proxy::transition::vacant(&self.previous, &self.next, pool, err)
+                    });
+                    graph.structure_valid = graph.errors.is_empty();
+                }
+                outcome.graph = Some(graph);
                 outcome.matches = proxy::transition::matches(&self.next, pool)?;
             }
             Ok(outcome)

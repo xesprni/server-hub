@@ -25,6 +25,7 @@ struct Route<'a> {
     enabled: bool,
     optional: bool,
     transport: Option<(bool, bool)>,
+    layer_len: usize,
 }
 
 fn routes(spec: &Spec) -> BTreeMap<String, Route<'_>> {
@@ -38,6 +39,7 @@ fn routes(spec: &Spec) -> BTreeMap<String, Route<'_>> {
                 enabled: r.enabled,
                 optional: true,
                 transport: None,
+                layer_len: 0,
             },
         );
     }
@@ -56,6 +58,7 @@ fn routes(spec: &Spec) -> BTreeMap<String, Route<'_>> {
                     enabled: b.enabled,
                     optional: false,
                     transport: None,
+                    layer_len: 0,
                 },
             );
         }
@@ -69,6 +72,7 @@ fn routes(spec: &Spec) -> BTreeMap<String, Route<'_>> {
                 enabled: d.enabled,
                 optional: false,
                 transport: None,
+                layer_len: 0,
             },
         );
     }
@@ -86,6 +90,8 @@ fn routes(spec: &Spec) -> BTreeMap<String, Route<'_>> {
                     enabled: true,
                     optional: false,
                     transport: Some((r.udp, r.udp_only)),
+                    // A duplicate predicate may otherwise slide into a deleted slot.
+                    layer_len: items.len(),
                 },
             );
         }
@@ -146,6 +152,31 @@ fn dynamic(g: &Group) -> bool {
         .any(|m| !matches!(m, Member::Group { .. } | Member::Builtin { .. }))
 }
 
+// Only unbound, structurally nonempty pools can be temporarily vacant.
+pub fn vacant(previous: &Spec, next: &Spec, pool: Option<&[V]>, err: &V) -> bool {
+    let Some(pool) = pool else { return false };
+    let groups = next.proxy_groups.as_deref().unwrap_or_default();
+    let Some(g) = groups.iter().find(|g| err["group"] == g.id) else {
+        return false;
+    };
+    if next.group_subscription.is_some() || g.members.is_empty() {
+        return false;
+    }
+    let code = err["code"].as_str().unwrap_or_default();
+    let filter =
+        code == "empty-group" && g.members.iter().all(|m| matches!(m, Member::Filter { .. }));
+    let empty = pool.is_empty();
+    let existing = filter || (empty && matches!(code, "empty-group" | "unavailable-member"));
+    let Some(old) = &previous.proxy_groups else {
+        return empty && filter;
+    };
+    old.iter().any(|o| {
+        o.id == g.id
+            && ((empty && filter) || (!o.disabled && existing))
+            && json!(o.members) == json!(g.members)
+    })
+}
+
 pub fn check(
     previous: &Spec,
     next: &Spec,
@@ -161,30 +192,13 @@ pub fn check(
         .filter(|g| affected(g, disabled))
         .map(|g| g.id.clone())
         .collect::<BTreeSet<_>>();
-    ensure(
-        next.proxy_groups.is_some(),
-        conflict("cannot remove group definitions"),
-    )?;
+    let Some(groups) = &next.proxy_groups else {
+        return Err(conflict("cannot remove group definitions"));
+    };
     let layout = resolve_including(next, after, &parents)?;
-    // An empty authorized inventory still resolves dynamic members. Allow
-    // unrelated unbound pools to remain temporarily vacant in a draft.
     for err in &layout.errors {
-        let vacant = after.is_some_and(<[V]>::is_empty)
-            && next.group_subscription.is_none()
-            && matches!(
-                err["code"].as_str(),
-                Some("empty-group" | "unavailable-member")
-            )
-            && next.proxy_groups.iter().flatten().any(|g| {
-                err["group"] == g.id
-                    && !g.members.is_empty()
-                    && !parents.contains(&g.id)
-                    && previous.proxy_groups.iter().flatten().any(|old| {
-                        old.id == g.id && !old.disabled && json!(old.members) == json!(g.members)
-                    })
-            });
         ensure(
-            vacant,
+            !parents.iter().any(|id| err["group"] == *id) && vacant(previous, next, after, err),
             if err["code"] == "empty-group" {
                 conflict("empty-group")
             } else {
@@ -205,7 +219,10 @@ pub fn check(
             continue;
         };
         ensure(
-            old.optional || (old.label == row.label && old.transport == row.transport),
+            old.optional
+                || (old.label == row.label
+                    && old.transport == row.transport
+                    && old.layer_len == row.layer_len),
             conflict("protected rule"),
         )?;
         ensure(!old.enabled || row.enabled, conflict("rule was disabled"))?;
@@ -237,7 +254,6 @@ pub fn check(
         }
     }
 
-    let groups = next.proxy_groups.as_deref().ok_or(BAD)?;
     ensure(
         !groups.iter().any(|g| affected(g, disabled)),
         conflict("unresolved parent"),
